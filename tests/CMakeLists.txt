@@ -1149,6 +1149,10 @@ if(TARGET deepeel AND TARGET m0recomp)
     add_test(NAME native_film COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/native_film.py $<TARGET_FILE:deepeel>)
     set_tests_properties(native_film PROPERTIES TIMEOUT 900
       ENVIRONMENT "M0BOY_DIR=${M0BOY_DIR};SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
+    # a generated host's *.partial.cov is read back by deepeel's campaign
+    add_test(NAME partial_cov_read COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/partial_cov_read.py $<TARGET_FILE:deepeel>)
+    set_tests_properties(partial_cov_read PROPERTIES TIMEOUT 180 LABELS conformance
+      ENVIRONMENT "M0BOY_DIR=${M0BOY_DIR};SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
     # the SRAM of the faithful and port builds, written by one process and read back by the next
     add_test(NAME gba_sram_save COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/gba_sram.py
       $<TARGET_FILE:m0recomp> ${CMAKE_CURRENT_BINARY_DIR})

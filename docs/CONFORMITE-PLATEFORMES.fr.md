@@ -63,10 +63,14 @@ Les valeurs entre parenthèses sont celles de `memscan/tests/bench_reference.jso
   vectrex dos meta pokitto` dans `memscan/tests/CMakeLists.txt:1160-1164` ; script
   `memscan/tests/cov_loop.py:138-171` (`head_limit` exige exactement zéro instruction pour la couverture
   vide et exactement une pour une seule tête, ou le refus explicite « no instruction start » de la
-  couverture vide ; `refuses_non_v1` refuse tout profil sans en-tête v1), `:400-455` (couverture deepeel,
-  fichier de manques v1, reconstruction avec les manques, zéro manque restant, empreintes comparées).
-  Limite : il compare deux constructions natives (première partiellement traduite, seconde traduite),
-  pas `--interp`.
+  couverture vide ; `refuses_non_v1` refuse tout profil sans en-tête v1), `:400-460` (couverture deepeel,
+  fichier de manques v1, reconstruction avec les manques, zéro manque restant — liste blanche DOS
+  supprimée —, empreintes comparées entre la première construction partiellement traduite, la seconde
+  traduite et le passage `--interp` du même hôte). La relecture par deepeel d'un `*.partial.cov` produit
+  par un hôte est vérifiée par `partial_cov_read.py` (CTest `partial_cov_read`) : campagne sur une
+  fixture GB avec un rapport partiel déposé dans le dossier de sortie, annonce « instructions first
+  seen by generated binaries (*.partial.cov) » et octet marqué code naturel conservé dans la
+  couverture exportée.
 - `bench_<p>` : déclaré pour `gb gbc nes snes md pce sg1000 sms gg msx neogeo neogeo68k ngp ws ws_port
   vectrex dos dos_com meta pokitto` dans `memscan/tests/CMakeLists.txt:1182-1189` ; mesure par
   `perf stat -e instructions:u` (`memscan/tests/bench_platforms.py:45-55`), comparaison à
@@ -95,7 +99,8 @@ Les valeurs entre parenthèses sont celles de `memscan/tests/bench_reference.jso
   fidèle et au `--interp`. Le `state_hash` du harnais (`targets/meta/host/gbl_host.c:78-82,783-795`)
   matérialise TIMA par `gbl_io_rd(0x05)` avant le mélange et omet `gbr.pc`, non défini au milieu
   d'une instruction ; le build rapide peut différer par ses drapeaux morts et n'est pas comparé à
-  `--interp` pour `state_hash`. `cov_loop.py:400-453` compare deux passes natives, pas `--interp`.
+  `--interp` pour `state_hash`. `cov_loop.py` compare aussi le passage `--interp` du même hôte aux
+  empreintes des deux passes traduites.
 - (d) Traducteur unique SM83 : `meta_emitter.cpp:2142-2143` ; `test_one_translator.py:16-17` vérifie
   sa présence et l'appel `run_meta_target` dans `main.cpp`. Test : `one_translator_per_processor`.
 - (e) `memscan/tests/bench_platforms.py:181-204` (fixture SM83 synthétique, K=128/256, 20 trames, cible
@@ -350,8 +355,7 @@ Les valeurs entre parenthèses sont celles de `memscan/tests/bench_reference.jso
   `m0boy/tests/test_dos_e2e.py:76-87`.
 - (b) `m0boy/targets/dos/host/dos_gen_host.c:121-146` : en-tête v1 DOS et `m0_cov_add` par instruction
   interprétée (`:144`). Tests : `cov_loop_dos` et `dos_end_to_end`
-  (`tests/test_dos_e2e.py:114-141` : en-tête v1, `# rom`, reconstruction, aucun manque résiduel hors
-  opcodes contrôlés).
+  (`tests/test_dos_e2e.py:114-141` : en-tête v1, `# rom`, reconstruction, aucun manque résiduel).
 - (c) Régions : `system/dos/emitter.cpp:421-455` (plan), `:1126-1129` (émission) ; tests
   `dos_end_to_end` (`tests/test_dos_e2e.py:88-110`, `run_hash`/`state_hash`/image/RAM = `--interp`) et
   `dos_random` (`tests/test_dos_random.py:235-243`).
@@ -434,6 +438,15 @@ Section corrigée à la relecture : le relevé initial a été fait dans une cop
    écrit les banques WRAM/VRAM et lance un GDMA. Contrôle : `cov_loop_gbc` (`1` ligne initiale,
    `36` manques compilés, aucun manque restant, `--interp` identique) et `bench_gbc --check`.
 
+5. **Couverture de test incomplète pour `cov_loop`** — comblé le 28 décembre 2026. La liste blanche
+   d'opcodes DOS (`declined`) est supprimée : `cov_loop_dos` exige zéro manque restant. Tous les
+   `cov_loop_*` comparent désormais aussi les empreintes du passage `--interp` du même hôte ; un
+   nouveau CTest `partial_cov_read` (`memscan/tests/partial_cov_read.py`) fait relire par deepeel un
+   `*.partial.cov` de la forme écrite par `m0_partial_cov.h` et vérifie l'annonce et la conservation
+   de l'octet marqué. Contrôles : les 19 `cov_loop_*` passent (dont `dos` : 7 lignes initiales,
+   47 manques compilés, aucun manque restant, `--interp` identique) et `partial_cov_read` passe
+   (0x150 conservé code naturel).
+
 6. **`test_one_translator.py` incomplet** (coût : petit script) — comblé le 28 décembre 2026.
    Le script inclut les sources `.c`, ajoute `pico8` (`system/pico8/p8c.c`, entrée `int p8c_main(`,
    appel `system/pico8/generator.cpp`) à la table (11 processeurs vérifiés) et cherche toute fonction
@@ -457,13 +470,6 @@ Section corrigée à la relecture : le relevé initial a été fait dans une cop
 
 ## Manques classés du plus petit au plus gros
 
-5. **Couverture de test incomplète pour `cov_loop`** (coût : petit test). `cov_loop_dos` garde une
-   liste blanche d'opcodes `declined=(0xCD,0xEE,0x8E)` (`cov_loop.py:382`) qui autorise encore des
-   manques alors que `test_dos_e2e.py:132-141` vérifie leur absence ; `cov_loop.py` ne fait pas relire
-   les fichiers de manques par deepeel (`eat_partial_file`, `memscan/src/explore/auto.c:615-638`) et
-   ne compare jamais à `--interp`. Action : supprimer la liste blanche DOS, ajouter un test de
-   relecture deepeel d'un `*.partial.cov` produit par un hôte, et ajouter un passage `--interp` aux
-   empreintes de `cov_loop`.
 8. **Game Boy/GBC : marche d'octets rtcode dans `m0recomp`** (coût : moyen). `meta_emitter.cpp:782-786`
    découpe les octets de `--rtcode` avec `op_length`, et `build.cpp:607` transmet automatiquement le
    fichier `.rtcode` ; c'est une découverte de débuts d'instruction dans `m0recomp`. Action :

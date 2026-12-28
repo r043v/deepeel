@@ -223,12 +223,13 @@ def build_project(spec, rom, out, coverage):
     return exe
 
 
-def run_host(spec, host, rom, frames, miss):
+def run_host(spec, host, rom, frames, miss, extra=()):
     args = [host]
     if spec.get("rom_arg"):
         args.append(rom)
     if spec.get("bios"):
         args += ["--bios", rom.with_name("system.bin")]
+    args += list(extra)
     args += [spec.get("length", "--frames"), str(frames)]
     dumps = [miss.with_suffix(suffix) for suffix in spec.get("dumps", [])]
     for dump in dumps:
@@ -402,7 +403,7 @@ def neogeo_fixture(path):
 SPECS = {
     "gbc": dict(tag="gb", system="gameboy", target="pc", cli=["explore"], fixture=gbc_fixture, ext=".gbc", frames=4, precise=True, host="loop_host", generate_extra=["--cgb"]),
     "vectrex": dict(no_tokens=True, system="vectrex", target="pc", cli=["vectrex", "explore"], fixture=vectrex_fixture, ext=".vec", frames=4, precise=True, bios=True, host="vectrex_pc", dumps=[".ppm", ".wav"]),
-    "dos": dict(no_tokens=True, declined=(0xCD, 0xEE, 0x8E), system="dos", target="desktop", cli=["dos", "explore-hle"], fixture=dos_fixture, ext=".exe", frames=100000, length="--steps"),
+    "dos": dict(no_tokens=True, system="dos", target="desktop", cli=["dos", "explore-hle"], fixture=dos_fixture, ext=".exe", frames=100000, length="--steps"),
     "meta": dict(no_tokens=True, system="meta", target="pc", cli=["m0plus", "explore"], explore_extra=["--board", "meta"], fixture=lambda p: m0plus_fixture(p, 0x4000, 0x20000000), ext=".bin", frames=3, host="m0_headless"),
     "pokitto": dict(no_tokens=True, system="pokitto", target="pc", cli=["m0plus", "explore"], explore_extra=["--board", "pokitto"], fixture=lambda p: m0plus_fixture(p, 0, 0x10000000), ext=".bin", frames=40, length="--steps", host="m0_native_pc"),
     "gb": dict(system="gameboy", target="meta", cli=["explore"], fixture=gb_fixture, ext=".gb", frames=4, precise=True, host="loop_host"),
@@ -462,19 +463,19 @@ def loop(root, platform, spec=None):
     host = build_project(spec, rom, p2, [init, miss1])
     miss2 = root / "miss2.cov"
     out2 = run_host(spec, host, rom, spec["frames"], miss2)
-    # instructions the translator leaves to the interpreter by design
-    # (INT, OUT and segment loads of the DOS translator) may stay misses
-    image = rom.read_bytes() if "declined" in spec else b""
-    left = [line for line in cov_rows(miss2)
-            if not ("declined" in spec and image[int(line.split()[1], 16)] in spec["declined"])]
+    left = cov_rows(miss2)
     if left:
         raise AssertionError(f"{platform}: misses remain after recompilation: {left[:4]}\n{out2}")
     # the first build interprets what it was not given, the second runs it
-    # translated: both must print the same fingerprints
+    # translated: both and the interpreter oracle must print the same fingerprints
     hashes1, hashes2 = fingerprints(out1), fingerprints(out2)
     if not hashes1 or hashes1 != hashes2:
         raise AssertionError(f"{platform}: interpreted and translated runs differ:\n{out1}\n{out2}")
-    print(f"{platform}: {len(cov_rows(init))} initial lines, {len(rows1)} misses compiled, none left")
+    out_interp = run_host(spec, host, rom, spec["frames"], root / "miss_interp.cov", extra=("--interp",))
+    hashes_interp = fingerprints(out_interp)
+    if not hashes_interp or hashes_interp != hashes2:
+        raise AssertionError(f"{platform}: --interp oracle differs from translated run:\n{out_interp}\n{out2}")
+    print(f"{platform}: {len(cov_rows(init))} initial lines, {len(rows1)} misses compiled, none left, --interp identical")
 
 
 def sms_bank_fixture(path):

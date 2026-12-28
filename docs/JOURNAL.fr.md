@@ -3241,3 +3241,14 @@ La campagne écrit à la fin le compte de ses tâches et l’origine des octets 
 conserve les fichiers des workers, ne sauvegarde pas la pile et fait sortir avec le code 1. `DEEPEEL_CAMPAIGN_TRACE` trace
 la boucle en JSONL, `DEEPEEL_CAMPAIGN_SCRIPT` rejoue des commandes de fenêtre, `tools/campaign_bench.py` mesure. Relevés et
 limites dans le [plan permanent](plans/DEEPEEL.fr.md).
+
+## Conformité : couverture de `cov_loop` complétée (28/12)
+
+- Suppression de la liste blanche DOS (`declined`) dans `tests/cov_loop.py` : tous les manques
+  restants font échouer la boucle ; les 19 `cov_loop_*` passent, y compris `dos` (7 lignes
+  initiales, 47 manques compilés, aucun manque restant).
+- Chaque `cov_loop_*` compare maintenant aussi les empreintes du passage `--interp` du même hôte
+  (en plus des deux passes natives) ; les 19 passent.
+- Nouveau CTest `partial_cov_read` (`tests/partial_cov_read.py`) : deepeel relit un `*.partial.cov`
+  de la forme écrite par `m0_partial_cov.h` dans une campagne GB, annonce les instructions vues par
+  les binaires générés et garde l'octet marqué `# rom 150` dans la couverture exportée.
