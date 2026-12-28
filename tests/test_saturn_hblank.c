@@ -72,9 +72,14 @@ int main(void)
     }
     saturn_devices_tick(s, 30 * 4);                       // dot 360: past the 352 visible dots
     if (!(saturn_peek(s, SATURN_VDP2_REGS + 5) & 4)) { printf("FAIL hres hblank late\n"); fail = 1; }
-    // SCU timers: T0C = 5 -> source 3 once per frame on line 5; T1MD = 1 -> source 4 every line
+    // SCU timers: T0C = 5 -> source 3 once per frame (after VBlank OUT has established the frame
+    // count); T1MD = 1 with T1S = 1 -> source 4 every line (ST-097 2.2, ST-210 No. 31: T1S is loaded
+    // at H-Blank when the stopped timer starts, 1 count at about 7 MHz).
     saturn_reset(s, 0x06004000u, 0x06008000u);
+    saturn_devices_tick(s, saturn_frame_cycles(s));       // settle the Timer 0 count past VBlank OUT
+    DP_SAT_IRQ_PENDING_M(&s->state) = 0;
     saturn_poke(s, SATURN_SCU + 0x93, 5);                 // T0C = 5 (big-endian word at +$90)
+    saturn_poke(s, SATURN_SCU + 0x97, 1);                 // T1S = 1
     saturn_poke(s, SATURN_SCU + 0x9b, 1);                 // T1MD bit 0
     unsigned t0n = 0, t1n = 0;
     for (int line = 0; line < 263; line++) {
@@ -82,6 +87,8 @@ int main(void)
         if (DP_SAT_IRQ_PENDING_M(&s->state) & (1u << 3)) { t0n++; DP_SAT_IRQ_PENDING_M(&s->state) &= ~(1u << 3); }
         if (DP_SAT_IRQ_PENDING_M(&s->state) & (1u << 4)) { t1n++; DP_SAT_IRQ_PENDING_M(&s->state) &= ~(1u << 4); }
     }
+    saturn_devices_tick(s, 4);                            // the last line's T1S = 1 expires four cycles after HBlank
+    if (DP_SAT_IRQ_PENDING_M(&s->state) & (1u << 4)) t1n++;
     if (t0n != 1 || t1n != 263) { printf("FAIL timers t0=%u t1=%u (want 1, 263)\n", t0n, t1n); fail = 1; }
     // MOV.W @R1,R0 followed by BRA and its NOP slot.
     static const uint8_t poll[] = {0x60, 0x11, 0xaf, 0xfd, 0x00, 0x09};

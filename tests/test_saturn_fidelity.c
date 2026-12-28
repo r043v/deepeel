@@ -325,6 +325,95 @@ static void sysres(Saturn *s)
     check(s->state.backup[0x801], 0xa5u, "SYSRES HLE keeps the battery-backed RAM");
 }
 
+// SCU User's Manual 2.2, figure 2.12 and ST-210 No. 30: Timer 0 is cleared by V-Blank-OUT and increments on
+// H-Blank-IN; T0C 1..263 selects the line (T0C=1 the HBlank before the first effective line, 5 five lines later,
+// 0 the V-Blank-OUT timing, >263 never).  ST-097 2.2, figures 2.13-2.14 and ST-210 No. 31: Timer 1 reloads T1S at
+// H-Blank when stopped and counts down at about 7 MHz (one count per four master clocks; 0 means 512).
+static void scu_timers(Saturn *s)
+{
+    const unsigned lc = saturn_line_cycles(s);
+    for (unsigned t0c = 1; t0c <= 2; t0c++) {
+        saturn_reset(s, 0x06004000u, 0x06008000u);
+        saturn_devices_tick(s, saturn_frame_cycles(s));
+        DP_SAT_IRQ_PENDING_M(&s->state) = 0;
+        p32(s, SCU + 0x90, t0c == 1 ? 1u : 5u);
+        unsigned line = 0;
+        while (line < saturn_frame_lines(s) && !(DP_SAT_IRQ_PENDING_M(&s->state) & (1u << 3))) {
+            saturn_devices_tick(s, lc); line++;
+        }
+        check(line, 8u + 4u * (t0c - 1u), t0c == 1 ? "Timer 0 T0C=1 at the first effective line" : "Timer 0 T0C=5 four lines later");
+    }
+    saturn_reset(s, 0x06004000u, 0x06008000u);
+    saturn_devices_tick(s, saturn_frame_cycles(s));
+    DP_SAT_IRQ_PENDING_M(&s->state) = 0;
+    p32(s, SCU + 0x90, 0);
+    unsigned line = 0;
+    while (line < saturn_frame_lines(s) && !(DP_SAT_IRQ_PENDING_M(&s->state) & (1u << 3))) {
+        saturn_devices_tick(s, lc); line++;
+    }
+    check(line, 8u, "Timer 0 T0C=0 at V-Blank-OUT");
+    saturn_reset(s, 0x06004000u, 0x06008000u);
+    saturn_devices_tick(s, saturn_frame_cycles(s));
+    DP_SAT_IRQ_PENDING_M(&s->state) = 0;
+    p32(s, SCU + 0x90, 264);
+    for (unsigned i = 0; i < saturn_frame_lines(s); i++) saturn_devices_tick(s, lc);
+    check(DP_SAT_IRQ_PENDING_M(&s->state) & (1u << 3), 0u, "Timer 0 T0C=264 never fires");
+
+    saturn_reset(s, 0x06004000u, 0x06008000u);
+    saturn_devices_tick(s, lc);                          // cross H-Blank line 1: load T1S
+    p32(s, SCU + 0x94, 100);                             // T1S = 100 (loaded at the next HBlank)
+    p32(s, SCU + 0x98, 1);                               // TENB, every line
+    saturn_devices_tick(s, lc);                          // next line loads 100
+    check(DP_SAT_IRQ_PENDING_M(&s->state) & (1u << 4), 0u, "Timer 1 did not expire before its count");
+    saturn_devices_tick(s, 399);
+    check(DP_SAT_IRQ_PENDING_M(&s->state) & (1u << 4), 0u, "Timer 1 T1S=100 needs 400 clocks at 7 MHz");
+    saturn_devices_tick(s, 1);
+    check(DP_SAT_IRQ_PENDING_M(&s->state) & (1u << 4), 1u << 4, "Timer 1 expires after T1S*4 clocks");
+    saturn_reset(s, 0x06004000u, 0x06008000u);
+    p32(s, SCU + 0x98, 1);                               // T1S=0 -> 512
+    saturn_devices_tick(s, lc);                          // load 512 at line 1
+    saturn_devices_tick(s, 2047);
+    check(DP_SAT_IRQ_PENDING_M(&s->state) & (1u << 4), 0u, "Timer 1 T1S=0 means 512 counts");
+    saturn_devices_tick(s, 1);
+    check(DP_SAT_IRQ_PENDING_M(&s->state) & (1u << 4), 1u << 4, "Timer 1 expires after 512 counts");
+    // T1MD bit 8: Timer 1 interrupt only on lines selected by Timer 0 (ST-097 table 3.6).
+    saturn_reset(s, 0x06004000u, 0x06008000u);
+    saturn_devices_tick(s, saturn_frame_cycles(s));
+    DP_SAT_IRQ_PENDING_M(&s->state) = 0;
+    p32(s, SCU + 0x90, 5);                               // Timer 0 line 5
+    p32(s, SCU + 0x94, 1);
+    p32(s, SCU + 0x98, 0x101);                           // TENB + sync with Timer 0
+    unsigned sync = 0;
+    for (unsigned i = 0; i < saturn_frame_lines(s); i++) {
+        saturn_devices_tick(s, lc);
+        if (DP_SAT_IRQ_PENDING_M(&s->state) & (1u << 4)) { sync++; DP_SAT_IRQ_PENDING_M(&s->state) &= ~(1u << 4); }
+    }
+    check(sync, 1u, "Timer 1 sync mode fires once on the Timer 0 line");
+}
+
+// ST-210 No. 21 and ST-097 table 3.4: DMA start factor 5 starts on the Sound Request edge.  The edge is
+// remembered so a request level that stays high does not restart the transfer.
+static void dma_sound_request(Saturn *s)
+{
+    saturn_reset(s, 0x06004000u, 0x06008000u);
+    p32(s, 0x06007000u, 0x13572468u);
+    dma_setup(s, 0x06007000u, 0x06006000u, 4, 0x102, 5);
+    dma_enable(s, 0x100);
+    s->state.snd.on = 1;
+    s->state.scsp[0x42a] = 0x04; s->state.scsp[0x42c] = 0x04;   // MCIEB/MCIPD bit 10: sound request line active
+    saturn_devices_tick(s, 1);
+    check(g32(s, 0x06006000u), 0x13572468u, "DMA start factor 5 on the Sound Request edge");
+    p32(s, 0x06006000u, 0);
+    saturn_devices_tick(s, 1);
+    check(g32(s, 0x06006000u), 0u, "a held Sound Request does not restart factor 5 DMA");
+    s->state.scsp[0x42c] = 0;
+    saturn_devices_tick(s, 1);
+    s->state.scsp[0x42c] = 0x04;
+    saturn_devices_tick(s, 1);
+    check(g32(s, 0x06006000u), 0x13572468u, "a new Sound Request edge triggers factor 5 again");
+    s->state.snd.on = 0;
+}
+
 // ST-TECH-46 1 and 6: a data cartridge ROM sits on A-bus CS0 ($02000000, cache-through $22000000), its system ID
 // starts at +0, and its checksum covers +100 to the end.  Reads past the supplied image are open bus ($FF); the ROM
 // ignores writes.  saturn_reset keeps the host-supplied cartridge attached.
@@ -518,6 +607,7 @@ int main(int argc, char **argv)
         { "exceptions", exceptions }, { "ftcsr-write", ftcsr_write }, { "ocr-read", ocr_read }, { "divu-interrupt", divu_interrupt },
         { "dsp-dma-vdp2", dsp_dma_vdp2 }, { "dma-long-table", dma_long_table }, { "wtcsr-reserved", wtcsr_reserved }, { "nmi-request", nmi_request },
         { "cart-rom", cart_rom }, { "dma-abus-sources", dma_abus_sources }, { "sysres", sysres },
+        { "scu-timers", scu_timers }, { "dma-sound-request", dma_sound_request },
     };
     Saturn *s = calloc(1, sizeof *s);
     if (!s) return 1;

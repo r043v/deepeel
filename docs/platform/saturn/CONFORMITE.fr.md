@@ -136,8 +136,8 @@ niveau sont approchés par une demande par période de blanking.
 
 | N° | Écart | Pourquoi pas maintenant |
 |----|-------|-------------------------|
-| SCU-04a | Timer 0 compté depuis le début de trame et non depuis VBlank OUT | ST-210 n° 30 le confirme. Mais le modèle émet lui-même les HBlank sur les lignes 1 à 224 alors que VBlank OUT est à la ligne 8 : à corriger ensemble, touche les temps |
-| SCU-04b | Timer 1 : ni T1S ni décompte à 7 MHz | ST-210 n° 31. Touche les temps |
+| SCU-04a | Timer 0 compté depuis le début de trame et non depuis VBlank OUT | ST-210 n° 30 le confirme. Corrigé : compteur remis à zéro à VBlank OUT et incrémenté à chaque HBlank, T0C=0 au VBlank OUT et 1..263 sur les lignes (`test_saturn_fidelity` `scu-timers`) ; les IRQ HBlank source 2 restent sur les lignes actives par défaut |
+| SCU-04b | Timer 1 : ni T1S ni décompte à 7 MHz | ST-210 n° 31. Corrigé : T1S chargé au HBlank si arrêté (0 = 512), décompte à 7 MHz (4 horloges maître), T1MD bit 8 (`test_saturn_fidelity` `scu-timers`) |
 | SCU-05a | ASR0, ASR1, AREF jamais appliqués | touche les temps, aucune mesure |
 | CD-06b | Seek immédiat, sans état SEEK | touche les temps ; modèle calé sur Saturnus |
 | SMPC-03a | `SYSRES` absent | corrigé (`test_saturn_fidelity` `sysres`) : reset général après 100 ms, HLE et BIOS, RAM de sauvegarde conservée (ST-169 §2.3) |
@@ -259,7 +259,7 @@ Une ligne « écarté » donne sa raison ; « inchangé » : aucun document ni m
 | SCU-01c | Mode indirect : ordre des champs du descripteur inversé par rapport … | réfuté | ici | ST-210 n° 25 (§3) |
 | SCU-01d | Indirect : table > 256 entrées sans code de fin tronquée … | confirmé | ici | corrigé (`dma-long-table`) ; garde à 16384 entrées pour une table sans fin — `saturn_devices.c:439` ; SCU manual §2.1 |
 | SCU-01e | Sources/destinations autorisées trop restrictives : A-bus … | confirmé | ici | corrigé : RAM cart (§3, `dma-abus`), ROM CS0 et espace factice acceptés en source DMA, écriture A-bus refusée (`test_saturn_fidelity` `dma-abus-sources`) ; ST-210 n° 1, ST-097 figure 2.2 |
-| SCU-02a | Facteurs de démarrage Timer 0 (3), Timer 1 (4) et Sound Req (5) … | confirmé | ici | Timer 0 et 1 corrigés (§3, `test_saturn_fidelity` `dma-timer`) ; Sound Request à faire (mémoriser le front) |
+| SCU-02a | Facteurs de démarrage Timer 0 (3), Timer 1 (4) et Sound Req (5) … | confirmé | ici | corrigé : Timer 0/1 (`dma-timer`) et Sound Request sur front montant mémorisé (`dma-sound-request`) ; ST-210 n° 21, ST-097 §2.2 |
 | SCU-02b | DSTP $05FE0060 (DMA force-stop) sans effet | réfuté | ici | ST-210 n° 14 (§3) |
 | SCU-02c | DSTA $05FE007C (DMA status) reste à 0, jamais calculé | réfuté | ici | ST-210 n° 13 (§3) |
 | SCU-02d | Priorité des niveaux 2>1>0, préemption et standby (DxWT/DxBK) non … | confirmé | ici | écarté : touche les temps, sans mesure (modèle calé sur une référence) |
@@ -267,8 +267,8 @@ Une ligne « écarté » donne sa raison ; « inchangé » : aucun document ni m
 | SCU-03b | Interruptions : « System Manager jamais levé » — RÉFUTÉ | réfuté | ici | `saturn_devices.c:724` ; ST-097 tableau 2.1 |
 | SCU-03c | Interruptions : PAD interrupt (source 8) jamais levé | confirmé | ici | écarté : ligne du pistolet optique et des périphériques à verrou, non modélisés (SMPC-06a) — `saturn_devices.c:201` ; ST-097 §2.2 (PAD) |
 | SCU-03d | Latch SCU (SAT_SCU_LATCH) vs simple bit de statut : écart … | sans objet | ici | `saturn_devices.c:164` ; ST-097 §3.5 |
-| SCU-04a | Timer 0 : compteur simulé par k % frame_lines == T0C, référence de … | confirmé | ici | à faire : §3 |
-| SCU-04b | Timer 1 : pas de décompte à 7 MHz, T1S ignoré, IRQ émise à chaque … | confirmé | ici | à faire : §3 |
+| SCU-04a | Timer 0 : compteur simulé par k % frame_lines == T0C, référence de … | confirmé | ici | corrigé avec SCU-04a §3 (`scu-timers`) |
+| SCU-04b | Timer 1 : pas de décompte à 7 MHz, T1S ignoré, IRQ émise à chaque … | confirmé | ici | corrigé avec SCU-04b §3 (`scu-timers`, `saturn_hblank`) |
 | SCU-05a | A-bus : ASR0/ASR1/AREF stockés mais jamais appliqués aux accès … | confirmé | ici | à faire : §3 |
 | SCU-05b | RSEL/VER : VER non renseigné (et écriture acceptée), RSEL non exploité | confirmé | ici | écarté : le manuel donne une version 1 à 4 sans dire celle des consoles ; aucune preuve pour en choisir une — `saturn_devices.c:492` ; ST-097 figure 3.32 |
 | SCU-05c | AIACK / A-bus externe : pas de cycle d'acquittement, pas de … | confirmé | ici | écarté : aucun périphérique A-bus modélisé ne lève ces lignes — `saturn_devices.c:216` ; ST-097 §3.6, tableau 2.1 |

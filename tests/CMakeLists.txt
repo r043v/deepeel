@@ -966,7 +966,7 @@ add_test(NAME saturn_scu_dma COMMAND test_saturn_scu_dma)
 add_executable(test_saturn_fidelity test_saturn_fidelity.c)
 target_link_libraries(test_saturn_fidelity PRIVATE deepeel_lib)
 foreach(case address-error input-capture dma-update dma-timer dma-abus dsp-dma-zero scsp-dma scsp-interrupt-bits pal-clock scsp-key-on odd-field slave-blank
-             exceptions ftcsr-write ocr-read divu-interrupt dsp-dma-vdp2 dma-long-table wtcsr-reserved nmi-request cart-rom dma-abus-sources sysres)
+             exceptions ftcsr-write ocr-read divu-interrupt dsp-dma-vdp2 dma-long-table wtcsr-reserved nmi-request cart-rom dma-abus-sources sysres scu-timers dma-sound-request)
   add_test(NAME saturn_fidelity_${case} COMMAND test_saturn_fidelity ${case})
   set_tests_properties(saturn_fidelity_${case} PROPERTIES TIMEOUT 30)
 endforeach()
