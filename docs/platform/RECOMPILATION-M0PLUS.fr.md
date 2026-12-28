@@ -149,9 +149,15 @@ Relevé sur `r043v/gm0` (branches `aka` = `dd475c0`, `main` = `152ebe5`, `z80` =
 **Repris de plus récent que la copie intégrée, pour META et Pokitto : rien.** GO_IDLE de la carte SD
 semble commun avec le commit externe `4ad804d` (28 octobre), mais il était déjà dans m0boy à `832c8550`
 (27 octobre, 14 h 04). Les modules communs de l'étape 3 sont écrits d'après la documentation constructeur et
-les pilotes m0boy des deux consoles. **Pour l'AKA plus tard** (étape 7), reprendre `aka.c` externe demande
-l'accord explicite du propriétaire sur la licence de ces commits (`5fd8a25`, `a540e50`, `4ad804d`,
-`152ebe5`, `dd475c0`).
+les pilotes m0boy des deux consoles.
+
+**Accord du propriétaire (28 décembre 2026).** À la question « Es-tu d'accord pour que le code repris de ton
+dépôt gm0 soit publié sous licence MIT dans m0boy ? », il a répondu « oui ». L'accord est consigné dans
+`m0boy/targets/m0plus/gm0/LICENSE` avec son périmètre : ce que m0boy reprend effectivement (à cette date, la
+seule copie intégrée). Toute reprise ultérieure du dépôt externe, par exemple `aka.c` pour l'AKA à l'étape 7
+(commits `5fd8a25`, `a540e50`, `4ad804d`, `152ebe5`, `dd475c0`), y est ajoutée avec le fichier et le commit.
+Les avis MIT de `gamebuino-emulator` et de `PokittoEmu` suivent le code qu'ils couvrent ; la licence du dépôt
+gm0 ne change pas.
 
 ## Manques relevés à la relecture (28 décembre 2026)
 
