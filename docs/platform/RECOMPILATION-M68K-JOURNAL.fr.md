@@ -1177,3 +1177,11 @@ gain sur un jeu complet.
 - cmake --build build-nolto --target deepeel -j8 puis tests/neogeo_boot_desync.py vers output/m3phase2.
 - PC et WRAM identiques f282–324. Entrées, VRAM et image identiques sur les 45 trames f282–326.
 - Échec dès f325, 2 octets PC et 3 WRAM. Prochaine phase à $C18082.
+
+### 29 décembre 2026 — M3, phase 3
+- m0boy a490ed99, réduction verticale tous les deux VBlank et palette différée.
+- deepeel desync events --writes --with-pc sur output/m3fade/real.dsy et m3pal/hle.dsy.
+- Premier essai f329, 693 octets image différents, gris corrigé. Écritures palette HLE groupées en début de routine.
+- python3 tests/neogeo_boot_desync.py avec build-nolto/deepeel et Top Hunter euro, output/m3phase3b.
+- Cinq domaines identiques f282–356. À f357 PC 2 octets, WRAM 4 (+fcdd), VRAM et image identiques jusqu’à f358.
+- Suite : phase 4 à $C180DC.
