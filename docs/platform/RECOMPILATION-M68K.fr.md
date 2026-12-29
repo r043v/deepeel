@@ -20,7 +20,7 @@ M0 à M2bis, M4 et M5 sont faits (rejeu des films TAS de M5 à faire après M3, 
 avant la fin de M3.** Coûts à ne pas faire reculer (instructions hôte par instruction invitée) : `bench_md` 29,52,
 `bench_neogeo68k` 21,61.
 
-## Prochaine action : M3, le trou de lancement (`$C11432`)
+## Prochaine action : M3, le trou de lancement (`$C11432`), puis le tableau M6
 
 L'image HLE ne tient pas les gestionnaires des entrées 1 et 2 de la table de lancement (`$C11432`, `$C1149A`) : après
 SYSTEM_RETURN, le vrai BIOS exécute `$C11432` (`$10FD81`=2, son `$C1268A`, sauvegarde `$C123A8`/`$C1241E`), la HLE des
@@ -29,7 +29,6 @@ laquelle `menu_111ea` et `handoff_11286` semblent jamais exécutées. Les servir
 (appelés `$C1268A`, `$C123A8`, `$C1241E`, `$C12506`, `$C1255A`, `$C131AA` ; tables `$C124E6` déjà en C, `$C1251E`,
 `$C12572`, et `$C131B4`, binaire de la BCD donc calculable). Oracle : `deepeel desync events --exec` du vrai BIOS
 contre la trace HLE (`NG_HLE_TRACE=1`), trames 748-752 puis au-delà ; le premier écart restant nomme le trou suivant.
-Ensuite reprendre le tableau M6 dans l'ordre.
 
 ## M6, blocs restants
 
@@ -49,10 +48,9 @@ BIOS SNK**, sur un dépôt public, contre la règle « aucun octet du BIOS ». L
 - Les tableaux se suivent **sans ligne vide** : supprimer exactement le tableau, son commentaire et son `memcpy`.
 
 **Vérifier** : lancer avant et après la modification, et comparer les deux sorties (elles doivent être identiques) :
-`python3 tests/neogeo_boot_desync.py build-nolto/deepeel ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m6`.
-Le script rend un code non nul à cause de l’écart connu de M3 (trame 749) : ne pas le traquer maintenant.
-Puis, après un `ninja -C build-nolto` complet (un `m0recomp` non relié fait échouer `m68k_flow`),
-`ctest --test-dir build-nolto -R 'neogeo|^ng_|m68k_flow'`.
+`python3 tests/neogeo_boot_desync.py build-nolto/deepeel ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m6`
+(code non nul tant que le trou de M3 est là). Puis, après un `ninja -C build-nolto` complet (un `m0recomp` non relié
+fait échouer `m68k_flow`), `ctest --test-dir build-nolto -R 'neogeo|^ng_|m68k_flow'`.
 
 | Ordre | Bloc, tableaux | Octets | Exécuté par le scénario |
 |---|---|---:|---|
@@ -62,8 +60,7 @@ Puis, après un `ninja -C build-nolto` complet (un `m0recomp` non relié fait é
 | 4 | **jamais lues** (masquées par des interceptions C) : `credit_after_cb`, `credit_11836`, `credit_12912`, `credit_129c6`, `credit_121c6`, `credit_12be6` | 430 | non : supprimer |
 
 Un bloc « jamais exécuté » demande un test à lui (`tests/test_neogeo_credits.c` pour les crédits) : vérifier qu’un
-chemin du HLE l’atteint ; sinon le supprimer. Les tables de données ne se servent pas instruction par instruction :
-l’instruction qui les lit prend la valeur dans un tableau C (`launch_dispatch_table`, `header_slot_table`).
+chemin du HLE l’atteint ; sinon le supprimer. Une table de données se lit depuis un tableau C (`launch_dispatch_table`).
 
 Fait le 29 décembre : purge des manettes `$C18462`, attentes `$C1870C` et `$C184EC`, table aléatoire `$C04200`
 (table maison, celle du BIOS quand une image est chargée), bloc vidéo (`$C13A3C`, FIX_CLEAR `$C1835E`, LSP_1ST
