@@ -113,3 +113,9 @@ Le [plan M68K](../RECOMPILATION-M68K.fr.md) détaille les captures BizHawk
 la référence 279–1200. USER_REQUEST concorde avec le BIOS réel sur toute cette
 plage. À 570 le HLE manque $03 puis reste à $06 dès 571. Le correctif desync
 1223ea73 permet de suivre cet octet avec timeline --domain wram --extract 0xfd81.
+
+## 29 décembre 2026 — PC des accès du 68000
+
+Sur une capture `--dsy-events`, `deepeel desync events CAPTURE --with-pc --device main --address 0x10fd81`
+affiche le PC de l’instruction dont l’événement EXEC suit l’accès au même cycle, même si le filtre
+exclut son adresse. `pc=?` indique une attribution indisponible, notamment sur les autres périphériques.

@@ -1087,3 +1087,14 @@ gain sur un jeu complet.
 - BIOS euro 9036d879 contre HLE euro, sans TAS. `deepeel desync` confirme les entrées identiques f282–290.
 - Dès f282, PC différent et 60 octets de WRAM différents, premier à $10F2A1 (C1 contre 00).
   Image identique f282–284 puis 203664 octets différents f285. Test en échec attendu, cause encore inconnue.
+
+## 29 décembre 2026 — M3, retour de la requête 0
+
+- memscan dc650358, m0boy d06c1d85 inchangé. `cmake --build build --target deepeel -j6`.
+- Top Hunter euro sans TAS, `--dsy-events --dsy-boot 282`, début réel f279, HLE f282.
+  `deepeel desync` confirme les entrées identiques à la seule frontière commune f282.
+- `desync events --with-pc` associe l’EXEC de fin d’instruction au même cycle. Le PC précédent
+  désignait à tort la branche $C11416. Vérifié sur output/m3boot/{re,he}.dsy.
+- Après $C00444, le BIOS écrit FF à $10FEE1 depuis $C112D2 f281, puis 01 à $10FD81
+  depuis $C113D2 f282 (cycle 57088424). H_RETURN gare le HLE à $C1FF00, requête toujours 0.
+- Reste à corriger ce chemin et à mesurer son effet sur l’image f285.

@@ -1,5 +1,6 @@
 // desync events CAPTURE.dsy [--writes|--reads|--exec|--both|--all]
-//   [--first-frame N] [--last-frame N] [--address A]... [--device main|sound|video|board] [--max N]
+//   [--with-pc] [--first-frame N] [--last-frame N] [--address A]... [--device main|sound|video|board] [--max N]
+// --with-pc associates main CPU accesses with their same-cycle EXEC row.
 // desync events CAPTURE.dsy --summary
 // desync events CAPTURE.dsy --landmarks
 //
@@ -133,6 +134,7 @@ static void summary_row(Summary *s, long frame, const uint8_t *p) {
 int dp_desync_ng_events(int argc, char **argv) {
     const char *path = NULL;
     int want_write = 1, want_read = 0, want_exec = 0, summary = 0, landmarks = 0;
+    int with_pc = 0;
     long first_frame = 0, last_frame = 0x7fffffffL, max = 4096;
     uint32_t addr[256]; int naddr = 0; int device = -1;
     for (int i = 0; i < argc; i++) {
@@ -143,6 +145,7 @@ int dp_desync_ng_events(int argc, char **argv) {
         else if (!strcmp(a, "--exec")) { want_exec = 1; want_write = want_read = 0; }
         else if (!strcmp(a, "--both")) { want_read = 1; want_write = 1; }
         else if (!strcmp(a, "--all")) { want_read = 1; want_write = 1; want_exec = 1; }
+        else if (!strcmp(a, "--with-pc")) with_pc = 1;
         else if (!strcmp(a, "--summary")) summary = 1;
         else if (!strcmp(a, "--landmarks")) landmarks = 1;
         else if (!strcmp(a, "--first-frame")) first_frame = atol(NEXT);
@@ -158,7 +161,7 @@ int dp_desync_ng_events(int argc, char **argv) {
         else { fprintf(stderr, "desync events: unknown option %s\n", a); return 2; }
     }
     if (!path) {
-        fprintf(stderr, "usage: desync events CAPTURE.dsy [--writes|--reads|--exec|--both|--all] [--summary|--landmarks] [--first-frame N] [--last-frame N] [--address A]... [--device main|sound|video|board] [--max N]\n");
+        fprintf(stderr, "usage: desync events CAPTURE.dsy [--writes|--reads|--exec|--both|--all] [--summary|--landmarks] [--with-pc] [--first-frame N] [--last-frame N] [--address A]... [--device main|sound|video|board] [--max N]\n");
         return 2;
     }
     DsyReader r;
@@ -195,6 +198,20 @@ int dp_desync_ng_events(int argc, char **argv) {
                     hit |= address == addr[k];
                 }
                 if (!hit) continue;
+                if (with_pc) {
+                    // The 68000 emits EXEC after its bus accesses, at the same cycle.
+                    const uint8_t *exec = NULL;
+                    if (dev == 0) {
+                        for (size_t pos = off; pos + 28 <= ev->len; pos += 28) {
+                            const uint8_t *q = ev->d + pos;
+                            if (q[9] != dev) continue;
+                            if (row_u64(q, 0) != row_u64(p, 0) || q[8] == NGK_RESET) break;
+                            if (q[8] == NGK_EXEC) { exec = q; break; }
+                        }
+                    }
+                    if (exec) printf("pc=%06" PRIx32 " ", row_u32(exec, 12));
+                    else printf("pc=? ");
+                }
                 print_row(rec.frame, p);
                 if (++shown >= max) { dsy_rec_free(&rec); dsy_close(&r); return 0; }
             }
