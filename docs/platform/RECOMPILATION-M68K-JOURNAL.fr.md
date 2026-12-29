@@ -1265,3 +1265,14 @@ la trame 282 : le `bsr.w $C184EC` poussait `pc + 6` au lieu de `pc + 4` et le re
 Corrigé, avec les deux `move …,sr` qui relisent A7 quand le bit S bascule. Le trace `NG_HLE_TRACE` à 290 trames est
 identique cycle par cycle (130 903 lectures du BIOS), `neogeo_boot_desync.py` redonne la même comparaison avant et
 après (écart de M3 inchangé), les seize domaines HLE/HLE sont identiques, six tests `neogeo|^ng_` passent.
+
+### 29 décembre 2026 — M6 : l’en-tête de cartouche
+
+`scan_121d6`, `header_122d8` et `header_12322` (412 octets) sont supprimés. `bios_cart_header()` les sert, une
+instruction par appel, avec `hle_bus_read`/`hle_bus_write` (WRAM et sauvegarde en direct, le reste par
+`ng_bios_hle_peek`/`ng_poke`) et la table d’appel `$C124E6` en constante C. Écrit par un agent (GLM-5.4, raisonnement
+faible) : trace à 290 trames identique cycle par cycle (130 903 lectures), `neogeo_boot_desync.py` identique avant et
+après (écart de M3 inchangé), quinze domaines HLE/HLE identiques, six tests `neogeo|^ng_` passent. L’analyse de
+joignabilité (agent GLM-5.3-Flash) établit que les six tables `credit_*` jamais exécutées sont masquées par des
+interceptions en C (jamais lues), et que `menu_111ea` et `handoff_11286` ne sont pas atteintes à cause du trou de M3
+(`$C11432`, `$C1149A` absents de l’image : le vrai BIOS y exécute des gestionnaires, la HLE des zéros).
