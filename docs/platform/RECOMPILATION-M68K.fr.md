@@ -62,7 +62,8 @@ fourni localement (WRAM, VRAM, image, entrées ; les cycles seulement s'ils sont
 - [ ] crédits : `credit_*` (~430 o)
 - [ ] lecture de l'en-tête de cartouche : `scan_121d6`, `header_*` (~410 o)
 - [ ] vidéo : `vram_*`, `fix_clear_code`, `logo_clear` (~190 o)
-- [ ] son, attentes : `sound_11f94`, `wait_code`, `delay_184ec` (~140 o)
+- [ ] son : `sound_11f94` (~126 o)
+- [x] attentes : `$C1870C` (VBlank) et `$C184EC` (délai) en C, une instruction à la fois (29 décembre)
 - [x] manettes : la purge `$C18462` (`purge_code`) est en C (29 décembre)
 - [x] table aléatoire `$C04200` : table maison, celle du BIOS quand une image est chargée (décision du 29 décembre)
 - [ ] garde : un CTest qui échoue, BIOS présent, si l'image HLE reprend 16 octets consécutifs du BIOS

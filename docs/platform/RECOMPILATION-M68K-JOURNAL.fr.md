@@ -1235,3 +1235,10 @@ BIOS est chargée ; `neogeo_tables` le vérifie. Huit tests Neo Geo et `m68k_flo
 `purge_code` est supprimé de l’image HLE ; `$C18462` est servi en C, pour l’appel par la table (`$C004D4`) comme pour
 l’appel direct du lancement. `neogeo_boot_desync.py` (Top Hunter) donne la même comparaison avant et après, et les
 huit tests Neo Geo et 68000 passent. L’écart de VRAM à la trame 750 (239) n’est pas modifié : il reste à traiter.
+
+### 29 décembre 2026 — M6 : les deux attentes
+
+`wait_code` et `delay_184ec` sont supprimés. `bios_routine` les sert en C, une instruction par appel, avec la même
+pile, les mêmes drapeaux et les mêmes temps : les interruptions tombent au même endroit. C’est la méthode à suivre
+pour le code appelé par le jeu ou interruptible. `neogeo_boot_desync.py` donne la même comparaison avant et après ;
+huit tests Neo Geo et 68000 passent.
