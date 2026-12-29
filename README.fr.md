@@ -14,99 +14,45 @@ et mêmes sorties sur toutes les plateformes.
 deepeel jeu.gb             # de la ROM au binaire recompilé pour cet ordinateur
 ```
 
-## Niveau par plateforme
+## Niveau de couverture par plateforme
 
 <!-- levels:begin (tools/readme_levels.py in deepeel) -->
 
 Ces pourcentages sont une **grille de maturité**, et non la part du code d'un jeu qui est découverte ou compilée : ce total est inconnu et change d'un jeu à l'autre. Chaque critère pèse autant. ● fait, avec un test ou un rejeu documenté · ◐ partiel · ○ absent · — sans objet (hors calcul).
 
-| Plateforme source | Couverture | Recompilation |
-|---|---:|---:|
-| Game Boy | 90 % | 100 % |
-| Game Boy Color | 100 % | 70 % |
-| NES | 90 % | 100 % |
-| SNES | 70 % | 80 % |
-| SG-1000 | 60 % | 100 % |
-| Master System | 80 % | 100 % |
-| Game Gear | 80 % | 100 % |
-| MSX1 | 60 % | 100 % |
-| PC Engine | 70 % | 100 % |
-| PC Engine CD | 60 % | 60 % |
-| Mega Drive | 90 % | 100 % |
-| Neo Geo MVS | 100 % | 80 % |
-| Neo Geo Pocket | 80 % | 80 % |
-| WonderSwan | 90 % | 80 % |
-| Vectrex | 67 % | 60 % |
-| Saturn | 80 % | 70 % |
-| Game Boy Advance | 80 % | 60 % |
-| GP32 | 50 % | 50 % |
-| DOS | 67 % | 40 % |
-| META firmware (Cortex-M0+) | 67 % | 60 % |
-| Pokitto firmware (Cortex-M0+) | 67 % | 40 % |
-| PICO-8 (Lua) | — | 62 % |
-| **Ensemble** | **76 %** | **77 %** |
-
-### Couverture
-
-| Plateforme source | Exploré | Carte relue sans manque | Éclaireur natif | Films TAS | Film synchrone | % |
+| Plateforme source | Exploré | Carte relue | Éclaireur natif | Films TAS | Fidèle à la source | Couverture |
 |---|:---:|:---:|:---:|:---:|:---:|---:|
 | Game Boy | ● | ● | ● | ● | ◐ | 90 % |
-| Game Boy Color | ● | ● | ● | ● | ● | 100 % |
+| Game Boy Color | ● | ● | ● | ● | ◐ | 90 % |
 | NES | ● | ● | ● | ● | ◐ | 90 % |
-| SNES | ● | ● | ○ | ● | ◐ | 70 % |
+| SNES | ● | ● | ○ | ● | ● | 80 % |
 | SG-1000 | ● | ● | ○ | ● | ○ | 60 % |
 | Master System | ● | ● | ● | ● | ○ | 80 % |
 | Game Gear | ● | ● | ● | ● | ○ | 80 % |
 | MSX1 | ● | ● | ○ | ● | ○ | 60 % |
 | PC Engine | ● | ● | ○ | ● | ◐ | 70 % |
 | PC Engine CD | ● | ● | ○ | ● | ○ | 60 % |
-| Mega Drive | ● | ● | ● | ● | ◐ | 90 % |
-| Neo Geo MVS | ● | ● | ● | ● | ● | 100 % |
+| Mega Drive (68000) | ● | ● | ● | ● | ◐ | 90 % |
+| Neo Geo MVS (68000) | ● | ● | ● | ● | ● | 100 % |
 | Neo Geo Pocket | ● | ● | ● | ● | ○ | 80 % |
 | WonderSwan | ● | ● | ● | ● | ◐ | 90 % |
 | Vectrex | ● | ● | ○ | — | — | 67 % |
-| Saturn | ● | ○ | ● | ● | ● | 80 % |
-| Game Boy Advance | ● | ○ | ● | ● | ● | 80 % |
+| Saturn (SH-2) | ● | ◐ | ● | ● | ◐ | 80 % |
+| Game Boy Advance | ● | ◐ | ◐ | ● | ● | 80 % |
 | GP32 | ● | ◐ | ○ | — | — | 50 % |
 | DOS | ● | ● | ○ | — | — | 67 % |
 | META firmware (Cortex-M0+) | ● | ● | ○ | — | — | 67 % |
 | Pokitto firmware (Cortex-M0+) | ● | ● | ○ | — | — | 67 % |
 | PICO-8 (Lua) | — | — | — | — | — | — |
+| **Ensemble** | | | | | | **76 %** |
 
-### Recompilation
+**Exploré** : la machine tourne dans deepeel et s'explore par fourches. **Carte relue** : un CTest (`cov_loop_*`)
+explore une fixture générée, la recompile avec cette carte et vérifie qu'il ne reste rien à interpréter (◐ : montré
+sur un jeu seulement, ou à la main). **Éclaireur natif** : la campagne recompile le jeu et le fait explorer (◐ : sur
+les films TAS seulement). **Films TAS** : deepeel ouvre les films de la console. **Fidèle à la source** : un film donne
+les mêmes écrans ou la même mémoire que l'émulateur qui l'a enregistré (● jusqu'au bout, ◐ sur une partie).
 
-| Plateforme source | Natif vérifié | Mode portage | Coût surveillé | Vulkan | Console portable | % |
-|---|:---:|:---:|:---:|:---:|:---:|---:|
-| Game Boy | ● | ● | ● | ● | ● | 100 % |
-| Game Boy Color | ● | ◐ | ● | ● | ○ | 70 % |
-| NES | ● | ● | ● | ● | ● | 100 % |
-| SNES | ● | ● | ● | ● | ○ | 80 % |
-| SG-1000 | ● | ● | ● | ● | ● | 100 % |
-| Master System | ● | ● | ● | ● | ● | 100 % |
-| Game Gear | ● | ● | ● | ● | ● | 100 % |
-| MSX1 | ● | ● | ● | ● | ● | 100 % |
-| PC Engine | ● | ● | ● | ● | ● | 100 % |
-| PC Engine CD | ● | ○ | ● | ● | ○ | 60 % |
-| Mega Drive | ● | ● | ● | ● | ● | 100 % |
-| Neo Geo MVS | ● | ● | ● | ● | ○ | 80 % |
-| Neo Geo Pocket | ● | ● | ● | ● | ○ | 80 % |
-| WonderSwan | ● | ● | ● | ● | ○ | 80 % |
-| Vectrex | ● | ○ | ● | ○ | ● | 60 % |
-| Saturn | ● | ● | ◐ | ● | ○ | 70 % |
-| Game Boy Advance | ● | ◐ | ◐ | ● | ○ | 60 % |
-| GP32 | ● | ◐ | ◐ | ○ | ◐ | 50 % |
-| DOS | ● | ○ | ● | ○ | ○ | 40 % |
-| META firmware (Cortex-M0+) | ● | ○ | ● | ○ | ● | 60 % |
-| Pokitto firmware (Cortex-M0+) | ● | ○ | ● | ○ | ○ | 40 % |
-| PICO-8 (Lua) | ◐ | — | ● | ○ | ● | 62 % |
-
-**Couverture** (deepeel) : la machine tourne et s'explore par fourches ; le recompilateur relit la carte exportée et ne laisse aucune
-instruction à interpréter sur les fixtures ; les campagnes recompilent le jeu et le font explorer ; les films TAS
-de la plateforme s'ouvrent ; un film de référence se rejoue en synchro (● jusqu'au bout, ◐ sur une partie).
-
-**Recompilation** (m0boy) : code natif comparé à l'interpréteur ou à une machine de référence ; mode portage
-testé (le jeu comme programme C plutôt que machine émulée) ; instructions hôte par instruction invitée
-surveillées par CTest ; rendu Vulkan ; console portable en plus du PC.
+En quoi la carte est compilée, et à quel coût : [niveaux de recompilation dans m0boy](https://github.com/r043v/m0boy/blob/main/README.fr.md).
 
 <!-- levels:end -->
 
