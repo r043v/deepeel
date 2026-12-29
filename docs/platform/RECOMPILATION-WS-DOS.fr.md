@@ -411,5 +411,7 @@ une capture fidèle et une capture portage.
 jusqu’à 1 500 tours coupés par l’interruption VBlank (dont source `CS:`) et des `CALL FAR` par des segments alias du
 segment de code (appel proche sous ce `CS`, retour `RETF`). Huit cartouches, couverture complète et amincie, portage :
 état et RAM égaux à l’interpréteur. Ajouté ensuite : changement de banque de la fenêtre `$2000` entre deux appels à la même adresse (le test échoue si
-ce code ne s’exécute pas). **Restent pour l’étape 2** : dépassement d’`IP`, immédiat modifié sans toucher l’opcode, comparaison longueur/flot/destination entre analyse et traduction,
-factorisation et profil NEC.
+ce code ne s’exécute pas). Ajoutés ensuite : routine écrite en IRAM dont seul l’immédiat change entre deux appels, et dépassement d’`IP` en
+fin de segment (chute de `$FFFF` à `$0000` entre deux instructions, et instruction à cheval) ; natif et portage égaux
+à l’interpréteur sur trois cartouches. **Restent pour l’étape 2** : comparaison longueur/flot/destination entre analyse
+et traduction, factorisation et profil NEC ; les mêmes cas côté DOS.
