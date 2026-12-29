@@ -20,7 +20,7 @@ M0 à M2bis, M4 et M5 sont faits (rejeu des films TAS de M5 à faire après M3, 
 avant la fin de M3.** Coûts à ne pas faire reculer (instructions hôte par instruction invitée) : `bench_md` 29,52,
 `bench_neogeo68k` 21,61.
 
-## Prochaine action : M6, lancement 2/2 (ligne 1 du tableau)
+## Prochaine action : M6, menu et transfert au jeu (ligne 1 du tableau)
 
 M3, demande 1 ($C11432) faite dans m0boy 1c29444b, avec son et chargement de sauvegarde.
 Top Hunter neutre concorde sur les cinq domaines initiaux de 282 à 1500. La demande 2 ($C1149A)
@@ -52,10 +52,9 @@ fait échouer `m68k_flow`), `ctest --test-dir build-nolto -R 'neogeo|^ng_|m68k_f
 
 | Ordre | Bloc, tableaux | Octets | Exécuté par le scénario |
 |---|---|---:|---|
-| 1 | lancement 2/2 : `sub_dispatch`, `handler_11174`, `handler_111a0`, `menu_17e26` ; donnée `sub_table` | ~260 | oui |
-| 2 | `menu_111ea`, `handoff_11286` : entrées confirmées par desync events --exec | 230 | oui, trame 749 |
-| 3 | crédits : `credit_apply`, `credit_1183c` | 166 | en partie (`test_neogeo_credits`) |
-| 4 | **jamais lues** (masquées par des interceptions C) : `credit_after_cb`, `credit_11836`, `credit_12912`, `credit_129c6`, `credit_121c6`, `credit_12be6` | 430 | non : supprimer |
+| 1 | `menu_111ea`, `handoff_11286` : entrées confirmées par desync events --exec | 230 | oui, trame 749 |
+| 2 | crédits : `credit_apply`, `credit_1183c` | 166 | en partie (`test_neogeo_credits`) |
+| 3 | **jamais lues** (masquées par des interceptions C) : `credit_after_cb`, `credit_11836`, `credit_12912`, `credit_129c6`, `credit_121c6`, `credit_12be6` | 430 | non : supprimer |
 
 Un bloc « jamais exécuté » demande un test à lui (`tests/test_neogeo_credits.c` pour les crédits) : vérifier qu’un
 chemin du HLE l’atteint ; sinon le supprimer. Une table de données se lit depuis un tableau C (`launch_dispatch_table`).
@@ -64,7 +63,9 @@ Fait le 29 décembre : purge des manettes `$C18462`, attentes `$C1870C` et `$C18
 (table maison, celle du BIOS quand une image est chargée), bloc vidéo (`$C13A3C`, FIX_CLEAR `$C1835E`, LSP_1ST
 `$C1839A`, boucle `$C18392`, appels du logo `$C17F62`), bloc son (`$C11F94`, `$C11FB2`, lecture du bus par
 `ng_bios_hle_peek`), en-tête de cartouche (`$C121D6`, `$C122D8`, `$C12322`, `hle_bus_read`/`hle_bus_write`),
-lancement 1/2 (`$C112D2`, `dispatch_call` et sa table de sept entrées, `$C11396`).
+lancement 1/2 (`$C112D2`, `dispatch_call` et sa table de sept entrées, `$C11396`),
+lancement 2/2 (m0boy `f1a750b1`, `bios_launch_return`, test `neogeo_launch`). Le chemin hors scénario
+vers `$C11612` est testé jusqu’à l’appel seulement.
 
 **Dernière étape de M6, la garde** : un CTest qui échoue, BIOS présent, si l’image HLE reprend 16 octets consécutifs
 du BIOS. Ne plus ajouter de bloc recopié.

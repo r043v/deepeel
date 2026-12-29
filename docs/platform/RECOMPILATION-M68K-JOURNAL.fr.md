@@ -1295,3 +1295,12 @@ statique en mémoire, le vrai processeur met aussi N, V et C à 0 (sans effet ic
 - `deepeel desync events --exec --device main` sur les captures BIOS et HLE : trame 749, mêmes cycles à $C11432 (151735512), $C111EA (151743204) et $C11286 (151743324).
 - $C1149A absent de cette fenêtre. Les écarts de GLM dès 282 (clocks, lspc, sram, zram, z80_regs) restent hors du test.
 - CTest ciblé après reconstruction : six succès, m68k_flow interrompu à la limite globale de 295 s, sans verdict.
+
+## 29 décembre 2026 — M6, lancement 2/2
+
+- m0boy `f1a750b1`, deepeel sur `c23e6924`. `bios_launch_return` remplace quatre blocs et leur table, soit 216 octets retirés de l’image HLE ($C11142, $C11168, $C11174, $C111A0, $C17E26).
+- Le tableau de $C11174 omettait le déplacement du branchement $C1119C. La cible $C11286 est confirmée dans le BIOS euro.
+- `ninja -C build-nolto` et `python3 tests/neogeo_boot_desync.py build-nolto/deepeel ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m6launch/after` : sortie identique à before, dix domaines concordent avec le BIOS de 282 à 800.
+- `deepeel desync` entre les deux hle.dsy : quinze domaines inchangés, y compris les cinq déjà divergents du BIOS.
+- `ctest --test-dir build-nolto -R '^neogeo_launch$'` passe. Trois requêtes, trois valeurs de $114, deux issues du contrôle de slot, liste du menu et pile. Le test s’arrête à l’entrée de $C11612.
+- Suite ciblée CTest (neogeo, ^ng_, m68k_flow) lancée avant ajout du nouveau test : six succès, m68k_flow sans verdict après 295 s.
