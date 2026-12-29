@@ -1170,3 +1170,10 @@ gain sur un jeu complet.
 - Entrée euro $122 de 56 756 140 à 56 756 274 cycles. Autres variantes inchangées pour cette entrée.
 - cmake --build build-nolto --target deepeel -j8 puis tests/neogeo_boot_desync.py vers output/m3entry.
 - PC et WRAM identiques f282–314, VRAM et image f282–315. Échec f315, PC et 3 octets WRAM, phase 2.
+
+### 29 décembre 2026 — M3, maintien du logo en phase 2
+- m0boy 41284781. Desync events --exec et --writes --with-pc sur output/m3hold/real.dsy.
+- Décompte de 10 à 0, 188 cycles par passage puis 202 à la transition f324. D0 conserve l’index de dispatch.
+- cmake --build build-nolto --target deepeel -j8 puis tests/neogeo_boot_desync.py vers output/m3phase2.
+- PC et WRAM identiques f282–324. Entrées, VRAM et image identiques sur les 45 trames f282–326.
+- Échec dès f325, 2 octets PC et 3 WRAM. Prochaine phase à $C18082.
