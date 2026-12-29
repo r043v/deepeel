@@ -2,11 +2,13 @@
 
 ## Reprise : lire ceci d’abord (après chaque remise à zéro de la session)
 
-**Où travailler.** Toujours dans `/home/m/dev/memscan` (`master`) et `/home/m/dev/m0boy` (`main`). Pas de clone,
-pas de copie dans `/tmp`, pas de branche annexe. Les autres agents travaillent ailleurs.
+**Aucune copie.** Travailler uniquement dans `/home/m/dev/memscan` (`master`) et `/home/m/dev/m0boy` (`main`), sur
+les fichiers eux-mêmes. Ni `git clone`, ni `git worktree`, ni `cp` du dépôt, ni `/tmp`, ni branche annexe. Seules les
+sorties de construction et de test vont ailleurs. Les autres agents travaillent dans leurs propres dossiers.
 
-**Au début.** `git status` puis `git pull --rebase` dans les deux dépôts. Des fichiers modifiés ou neufs trouvés là
-sont le travail de la session précédente : les finir et les commiter, ne pas les contourner.
+**Au début, avant toute autre chose.** Dans les deux dépôts : `git status`, puis `git pull --rebase`, puis relire ce
+plan (il a pu changer). Des fichiers modifiés ou neufs trouvés là sont le travail de la session précédente : les finir
+et les commiter avant le `pull`, ne pas les contourner.
 
 **Ce plan est le contexte permanent.** Une session remise à zéro ne connaît que lui : tout ce qu’il faut pour
 reprendre doit y être écrit.
