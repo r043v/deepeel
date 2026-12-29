@@ -1210,7 +1210,7 @@ if(TARGET deepeel AND TARGET m0recomp)
       $<TARGET_FILE:deepeel> $<TARGET_FILE:m0recomp>)
     set_tests_properties(ws_recomp_proof PROPERTIES TIMEOUT 900 LABELS conformance
       ENVIRONMENT "M0BOY_DIR=${M0BOY_DIR};SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
-    foreach(platform gb gbc nes snes md pce pcecd sg1000 sms gg msx neogeo neogeo68k ngp ws ws_port vectrex dos dos_com meta pokitto)
+    foreach(platform gb gbc nes snes md pce pcecd sg1000 sms gg msx neogeo neogeo68k ngp ws ws_port vectrex dos dos_com meta pokitto gba gp32)
       add_test(NAME bench_${platform} COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/bench_platforms.py
         --m0recomp $<TARGET_FILE:m0recomp> --deepeel $<TARGET_FILE:deepeel>
         --work ${CMAKE_CURRENT_BINARY_DIR}/bench/${platform}

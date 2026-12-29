@@ -98,3 +98,9 @@ code écrite par deepeel est lue directement ; carte vide puis à une ligne (GBA
 les 40 sont les routines du HLE) ; le projet à une instruction restitue ses manques dans le même format (68 lignes GBA,
 92 GP32) ; recompilé avec eux, il ne lui manque plus rien ; empreintes égales aux trois passes. (a), (b) et (f) sont
 prouvés. L’étape 11 (vidéo GBA) reste à faire : elle demande `desync` sur 24 trames.
+
+## Étape 13 — 29 décembre 2026
+
+`bench_gba` et `bench_gp32` (CTests, références dans `bench_reference.json`) : instructions hôte x86-64 par
+instruction ARM invitée, GBA **32,23** natif (393 interprété), GP32 **33,27** (453). Une seule boucle ARM
+synthétique, sans Thumb ni accès ROM : point de départ pour l’étape 14, pas une mesure sur jeu.

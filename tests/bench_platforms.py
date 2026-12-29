@@ -1928,7 +1928,115 @@ def bench_pico8(args):
                        ", ".join(f"{n} {c:.2f}" for n, c in costs.items())}
 
 
+# --------------------------------------------------------------------------
+# GBA and GP32 (ARMv4T): m0recomp reads deepeel's code map
+# --------------------------------------------------------------------------
+def arm_words(words):
+    return b"".join(struct.pack("<I", w) for w in words)
+
+
+def arm_branch(cond, here, target):
+    return cond | 0x0A000000 | ((target - here - 2) & 0x00FFFFFF)
+
+
+ARM_BODY = [0xE5935000, 0xE0855004, 0xE0255185, 0xE5835000,   # ldr; add; eor lsl; str
+            0xE20560FF, 0xE1877006, 0xE2888001, 0xE2544001]   # and; orr; add; subs
+
+
+def arm_module(name):
+    """The m0boy native test of a console, without running its main(): its cartridge wrappers."""
+    tests = pathlib.Path(os.environ.get("M0BOY_DIR") or ROOT.parent / "m0boy") / "tests"
+    source = (tests / f"test_{name}_native.py").read_text()
+    module = {"__name__": "fixture", "__file__": str(tests / f"test_{name}_native.py")}
+    cut = source.rindex("\nif __name__") if "\nif __name__" in source else len(source.rstrip().removesuffix("main()"))
+    exec(source[:cut], module)
+    return module
+
+
+def arm_project(args, system, rom, work, tag, interpreted):
+    """deepeel's map, the native project from it (from an empty map when `interpreted`), the built host."""
+    code = work / f"{tag}.code"
+    if not code.exists():
+        run(args.deepeel, system, "explore", rom, "--code", code, "--cov", work / f"{tag}.cov",
+            "--max-total", "20000", "--max-steps", "2000")
+    profile = code
+    if interpreted:
+        profile = work / f"{tag}.none.code"
+        profile.write_text("".join(l + "\n" for l in code.read_text().splitlines()
+                                   if l.startswith(("#", "base ", "image "))))
+        image = code.with_name(code.name + ".image.bin")
+        if image.exists():
+            shutil.copy(image, profile.with_name(profile.name + ".image.bin"))
+    out = work / (tag + ("-interp" if interpreted else "-native"))
+    run(args.m0recomp, rom, "--target", "desktop", "-o", out, "--coverage", profile)
+    options = ["-DM0_GBA_WINDOW=OFF"] if system == "gba" else ["-DM0_GP32_LTO=OFF"]
+    run("cmake", "-S", out, "-B", out / "build", "-DCMAKE_BUILD_TYPE=Release", *options)
+    name = "m0_gba" if system == "gba" else "m0_gp32_bench"
+    run("cmake", "--build", out / "build", *([] if system == "gba" else ["--target", name]))
+    return next(p for p in (out / "build").rglob(name) if p.is_file())
+
+
+def bench_gba(args):
+    work = pathlib.Path(args.work) / "gba"
+    work.mkdir(parents=True, exist_ok=True)
+    K1, K2, frames = 64, 128, 20
+    head = arm_module("gba")["cartridge"]()[:0xC0]
+    vals, steps = {}, {}
+    for K in (K1, K2):
+        code = [0xE3A00301, 0xE3A01008, 0xE1C010B4,           # VBlank interrupt source in DISPSTAT
+                0xE2802C02, 0xE3A01001, 0xE1C210B0,           # IE = VBlank, IME stays 0
+                0xE3A03402]                                   # r3 = $02000000
+        frame = len(code)
+        code.append(0xE3A04000 | K)
+        loop = len(code)
+        code += ARM_BODY
+        code.append(arm_branch(0x10000000, len(code), loop))  # bne
+        code += [0xEF020000, 0xE3A01001, 0xE1C210B2]          # SWI Halt; acknowledge
+        code.append(arm_branch(0xE0000000, len(code), frame))
+        rom = work / f"gba{K}.gba"
+        rom.write_bytes(head + arm_words(code))
+        for mode in ("native", "interp"):
+            exe = arm_project(args, "gba", rom, work, f"k{K}", mode == "interp")
+            cmd = [exe, rom, "--frames", str(frames)]
+            vals[K, mode] = perf_instructions(cmd)
+            steps[K, mode] = int(re.search(r"steps=(\d+)", run(*cmd)).group(1))
+    guest = steps[K2, "native"] - steps[K1, "native"]
+    assert guest == steps[K2, "interp"] - steps[K1, "interp"] > 0, steps
+    return {"native": (vals[K2, "native"] - vals[K1, "native"]) / guest,
+            "interp": (vals[K2, "interp"] - vals[K1, "interp"]) / guest,
+            "guest_delta": guest,
+            "fixture": "GBA VBlank halt + 9-instruction ARM loop with WRAM K=64/128 20 frames"}
+
+
+def bench_gp32(args):
+    work = pathlib.Path(args.work) / "gp32"
+    work.mkdir(parents=True, exist_ok=True)
+    N1, N2 = 2_000_000, 6_000_000
+    code = [0xE3A03303, 0xE2833601]                           # r3 = $0C100000
+    frame = len(code)
+    code.append(0xE3A04080)
+    loop = len(code)
+    code += ARM_BODY
+    code.append(arm_branch(0x10000000, len(code), loop))
+    code.append(arm_branch(0xE0000000, len(code), frame))
+    rom = work / "loop.fxe"
+    # the 28-byte start header the loader wants: branch over it, load address, then the end of code, BSS, image
+    end = 0x0C000000 + 0x1C + 4 * len(code)
+    rom.write_bytes(arm_module("gp32")["fxe"](arm_words([0xEA000005, 0x0C000000] + [end] * 5 + code)))
+    vals = {}
+    for mode in ("native", "interp"):
+        exe = arm_project(args, "gp32", rom, work, "loop", mode == "interp")
+        for N in (N1, N2):
+            vals[N, mode] = perf_instructions([exe, "--hle", str(N), "--exec", rom])
+    return {"native": (vals[N2, "native"] - vals[N1, "native"]) / (N2 - N1),
+            "interp": (vals[N2, "interp"] - vals[N1, "interp"]) / (N2 - N1),
+            "guest_delta": N2 - N1,
+            "fixture": "GP32 9-instruction ARM loop with SDRAM, 2 M then 6 M steps"}
+
+
 PLATFORMS = {
+    "gba": bench_gba,
+    "gp32": bench_gp32,
     "pico8": bench_pico8,
     "gb": bench_gb,
     "gbc": lambda a: bench_gb(a, True),

@@ -173,8 +173,8 @@ n'ont pas été refaits sur fixture synthétique sont retirés du tableau et sig
 | Cortex-M0+ META | 12,11 | 229,33 | fixture Thumb-1 synthétique (boucle de 9 instructions : 2 lectures RAM, 1 écriture, arithmétique, BNE), K=100 000/200 000, arrêt par encodage réservé ; hash et cycles identiques natif/interpréteur ; compilation `-O2` comme les projets générés m0boy |
 | Cortex-M0+ Pokitto | 19,00 | 206,00 | même fixture Thumb-1 et même boucle, hôte généré `m0_native_pc` en chaînes par pages (`--interp` comme oracle), K=100 000/200 000, sans LTO (relevé du 28 décembre ; 18,67/200,67 avec le LTO par défaut du script) ; avant le 28 décembre : 107,22/198,78 mesuré avec LTO |
 | Saturn (SH-2) | 103,83 | 351,69 | fixture SH-2 synthétique (boucle de 9 instructions : ALU, `BRA` et `NOP` de délai) émise par `saturn_emit_code` et liée au runtime Saturn du build m0boy ; 100 000/200 000 instructions, hash d'état identique ; l'ancien 55 venait d'une observation HLE sur Burning Rangers (jeu), hors règle et non comparable |
-| GP32 (ARMv4T) | non mesuré | non mesuré | l'ancien 35,29 venait de Pinball Dreams (jeu), retiré de ce tableau ; `test_gp32_native.py` fournit une application synthétique exploitable pour un banc |
-| GBA (ARMv4T) | non mesuré | non mesuré | l'ancien 60,29/87,60 venait de Super Mario Advance 2 (jeu), retiré de ce tableau ; `test_gba_native.py` fournit une cartouche synthétique exploitable pour un banc |
+| GP32 (ARMv4T) | 33,27 | 453 | `bench_gp32` : boucle ARM synthétique de 9 instructions (SDRAM), différence entre 2 M et 6 M pas |
+| GBA (ARMv4T) | 32,23 | 393 | `bench_gba` : même boucle (WRAM) avec arrêt au VBlank, différence entre 64 et 128 tours |
 
 ## L’analyse statique par plateforme
 
