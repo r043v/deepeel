@@ -263,13 +263,14 @@ def check(deepeel, recomp, system, root, seed):
             if inner_only:
                 # Cross each interpreter boundary independently and in sequence.
                 for suffix, omitted in (("rts", {0x760}), ("caller", {word_return}),
-                                        ("both", {0x760, word_return})):
+                                        ("both", {0x760, word_return}),
+                                        ("first", {0x648}), ("chain", {0x648, 0x760, word_return})):
                     variant = f"{tag}_{suffix}"
                     reduced = work / (variant + ".cov")
                     reduced.write_text(''.join(line for line in profile.read_text().splitlines(True)
                                                if keep(line, omitted)))
                     rows = cov_rows(reduced).keys()
-                    assert not omitted & rows and {0x760, word_return, word_return + 2} - omitted <= rows
+                    assert not omitted & rows and {0x648, 0x760, word_return, word_return + 2} - omitted <= rows
                     direct_cases[variant] = direct_cases[tag]
                     cases.append((reduced, variant, omitted))
     for cov, tag, omitted in cases:
@@ -302,7 +303,7 @@ def check(deepeel, recomp, system, root, seed):
             for direct_pc in stale_returns:
                 probe += br' if (m->pc == 0x%xu) fprintf(stderr, "flow-stale\n");' % direct_pc
             if inner_only:
-                for pc in (0x760, word_return):
+                for pc in (0x648, 0x760, word_return):
                     probe += br' if (m->pc == 0x%xu) fprintf(stderr, "flow-direct=step,%%x,%%x\n", m->pc, m->a[7]);' % pc
             elif omitted:
                 probe += br' if (m->pc == 0x71e || m->pc == 0x720 || m->pc == 0x722 || m->pc == 0x740 || m->pc == 0x744) fprintf(stderr, "flow-step%x=%x\n", m->pc, m->a[7]);'
@@ -360,11 +361,17 @@ def check(deepeel, recomp, system, root, seed):
                 # Instruction probes report PC, SP and call depth.
                 path_events = [f'pc,600,{sp - 4:x},1']
                 if inner_only:
-                    path_events.extend([
-                        f'pc,640,{sp - 8:x},2', f'pc,648,{sp - 8:x},2',
-                        f'guard,606,760,{sp - 4:x},0',
-                        f'guard,{word_return:x},760,{sp - 4:x},0',
-                    ])
+                    path_events.append(f'pc,640,{sp - 8:x},2')
+                    # Both guards see the same PC and stack before dispatch resumes.
+                    if 0x648 in omitted:
+                        exit_pc, exit_sp = 0x648, sp - 8
+                    else:
+                        path_events.append(f'pc,648,{sp - 8:x},2')
+                        exit_pc, exit_sp = 0x760, sp - 4
+                    path_events.extend(f'guard,{pc:x},{exit_pc:x},{exit_sp:x},0'
+                                       for pc in reversed(returns))
+                    if 0x648 in omitted:
+                        path_events.append(f'step,648,{sp - 8:x}')
                     for pc, stack in ((0x760, sp - 4), (word_return, sp)):
                         path_events.append(f'step,{pc:x},{stack:x}' if pc in omitted
                                            else f'pc,{pc:x},{stack:x},0')

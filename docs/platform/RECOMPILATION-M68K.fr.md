@@ -674,3 +674,20 @@ le témoin et les trois variantes comptent 14, 15, 15 et 16 replis.
 **Suite M4.** Retirer le RTS interne en $648 et vérifier la sortie
 des deux appels directs avant son exécution interprétée, puis la
 reprise en $760 avec A7−4. M3 reste en suspens.
+
+### 29 décembre 2026 — M4, sortie avant le RTS interne
+
+Bases deepeel `fa8634b6` et m0boy `e92cc718`. Aucun film rejoué.
+`port_inner_first` retire le RTS en $648. Les deux contrôles de retour
+voient PC=$648 et A7−8 avec du budget restant avant le premier repli.
+Après ce RTS interprété, le natif reprend en $760 avec A7−4.
+`port_inner_chain` fait aussi interpréter le RTS en $760 et le MOVEQ
+de la continuation externe. Le JSR reprend en natif avec A7 restauré.
+
+Essai ciblé de `tests/m68k_flow.py`, graine 68000, profils `port_inner`,
+`port_inner_first` et `port_inner_chain`. Les six comparaisons
+`deepeel desync` avec `--interp` passent sur MD et Neo Geo avec
+respectivement 14, 15 et 17 replis par plateforme.
+
+**Suite M4.** Retirer le MOVE.L en $642 pour vérifier que l’interpréteur
+réécrit le retour sur la pile avant le RTS natif en $648. M3 reste en suspens.
