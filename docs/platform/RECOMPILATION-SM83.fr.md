@@ -1,6 +1,6 @@
 # SM83 — recompilation GB et GBC, contexte permanent et plan de reprise
 
-**Prochaine action — S4** (S1 à S3 sont faits, journal en fin de document).
+**Prochaine action — S5** (S1 à S4 sont faits, journal en fin de document).
 
 Audit du 28 décembre 2026 sur deepeel `514f5c3c` et `../m0boy` `6af54083`. Arbres locaux avec modifications, notamment le noyau et les tests de deepeel. Les révisions identifient les sources consultées. Les binaires locaux ont été utilisés sans reconstruction.
 
@@ -203,3 +203,11 @@ interruption et bloc HDMA ; sur l’ancien PPU : « slice stop 111, 15231380 001
 
 Limite relevée : un DMA OAM sur CGB interruptions actives perd l’empilement en WRAM chez
 l’interpréteur, pas dans le code traduit ; la cartouche l’évite avec `DI`, comme les jeux.
+
+## Journal S4 — 29 décembre 2026
+
+CTest `gb_campaign` (cartouche synthétique MBC1 avec RAM sur pile : compteur de démarrages, manette lue à chaque
+VBlank, fond et note), entrées fixes, 90 trames, couverture deepeel. Quatre profils : DMG, hybride sans et avec
+`--cgb`, CGB seule ; projets précis et portage, avec et sans `--interp`. Résultat : image, WRAM, son (WAV) et
+sauvegarde identiques partout ; sauvegarde relue au démarrage suivant ; `--state-test 30 30` identique à l’exécution
+continue. Durée courte et cartouche synthétique : ce n’est pas une preuve sur des jeux.
