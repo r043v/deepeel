@@ -1471,3 +1471,10 @@ Prochaine comparaison neutre à 6000.
 - Neuf tests 68000 et Saturn son, trois chaînes de bout en bout, `ng_wake`, `megadrive_full_bus`.
   `neogeo_boot_desync.py` identique sur 519 trames et, à table commune, sur 5 219. Aucun film rejoué, aucune ROM MD.
 - Construction neuve de deepeel cassée depuis m0boy `6ce2efcf` : `cmake/m0boy-tas-compat.patch` régénéré.
+
+## 29 décembre 2026 — M5, film Mega Drive en natif
+
+- Cœur m0boy `5d50ef65`. Sonic 1 REV00 local. `md_pc --interp --coverage` puis projets fidèle et `--md-port`.
+- Attract 3000 trames, puis entrées de 5121M (`deepeel tasdb emu s1.md 60053 --id 5121M` : BizHawk 2.8) converties au
+  script `trame masque` de `md_pc --input` (bits Up, Down, Left, Right, A, B, C, Start), 6000 trames.
+- `tests/drp_desync.py` : « identical » dans les quatre cas. Entrées natives 4 345 017 et 3 182 708, repli 0.

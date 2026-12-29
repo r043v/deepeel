@@ -31,10 +31,14 @@ Fait (m0boy, `tests/m68k_vectors_test.c`) : interpréteur contre les vecteurs in
 longues. Non modélisés, écrits dans `../m0boy/docs/M68K.fr.md` : erreur d'adresse (vecteur 3, 55 606 vecteurs) et
 ordre des mots d'une écriture longue (30 850).
 
-Reste : entrée d'IRQ contre une référence indépendante (les vecteurs n'en ont pas) ; film TAS de référence Mega Drive
-avec métadonnées TASVideos et première trame de rupture, borné.
-Prochaine action — rejouer un court film ou des entrées enregistrées en natif et en `--interp` sur une cartouche réelle
-MD (trace DRP1, `deepeel desync`), puis ouvrir la traduction du 68000 en WRAM (limite de M2).
+Fait : Sonic 1 (REV00), natif contre `--interp` par `deepeel desync`, fidèle et portage : attract sur 3000 trames et
+entrées du film 5121M (résolu par `tasdb emu`, BizHawk 2.8) sur 6000 trames, aucun écart, aucun repli. La
+synchronisation du film avec BizHawk n'est pas vérifiée.
+
+Reste : entrée d'IRQ contre une référence indépendante (les vecteurs n'en ont pas) ; première trame de rupture des
+films contre leur émulateur (MD et Neo Geo) ; erreur d'adresse et ordre des écritures longues (voir ci-dessus).
+Hors étapes, limite de M2 : le 68000 copié en WRAM reste interprété. Le traduire demande une base d'adresse à
+`emit_m68k_ram` (sa table d'entrées part de 0) et des lignes de couverture portant les octets, côté `md_pc` et deepeel.
 
 ## M6, garde active
 
