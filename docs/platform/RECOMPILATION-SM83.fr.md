@@ -1,6 +1,6 @@
 # SM83 — recompilation GB et GBC, contexte permanent et plan de reprise
 
-**Prochaine action — S2** (S1 est fait, journal en fin de document).
+**Prochaine action — S3** (S1 et S2 sont faits, journal en fin de document).
 
 Audit du 28 décembre 2026 sur deepeel `514f5c3c` et `../m0boy` `6af54083`. Arbres locaux avec modifications, notamment le noyau et les tests de deepeel. Les révisions identifient les sources consultées. Les binaires locaux ont été utilisés sans reconstruction.
 
@@ -161,3 +161,18 @@ Risque confirmé puis corrigé : en portage CGB, la lecture à adresse constante
 maintenant ces registres au bus. CTest `gb_cgb_ports` (couverture de deepeel ; projets précis et portage, avec et sans
 `--interp`, lecture par `LDH A,(a8)` et `LDH A,(C)`) : avant correction le portage différait, après les quatre
 exécutions ont la même empreinte de WRAM. Cartouche synthétique seulement ; des jeux GBC portés ont pu être touchés.
+
+## Journal S2 — 29 décembre 2026
+
+CTest `gb_banks_ramcode` (cartouche synthétique MBC1) : même PC dans trois banques, `JP HL`, routines réécrites en
+WRAM et HRAM. Les quatre exécutions (précis, portage, avec et sans `--interp`) donnent la même WRAM. Trois défauts
+trouvés et corrigés :
+
+- recompilateur : la couverture de deepeel ne marque pas les points d’entrée ; dans une banque commutée, le début de
+  chaque suite couverte est maintenant une entrée (58 → 26 instructions interprétées) ;
+- deepeel : la clé de l’archive `--rtcode` mélangeait `pc` et premier octet par un ou exclusif, `($C102, $12)` et
+  `($C103, $13)` se confondaient et une instruction disparaissait (toutes plateformes écrivant cette archive) ;
+- recompilateur : la suite commune de plusieurs versions d’une routine n’était rattachée qu’à la dernière.
+
+Après réinjection des replis et de l’archive : 0 instruction interprétée. Les banques VRAM/WRAM (VBK, SVBK) restent
+couvertes par `cov_loop` gbc et `gb_cgb_ports`.

@@ -3,7 +3,8 @@
 #include "ramarch.h"
 
 static uint64_t key_of(uint16_t pc, const uint8_t *b, int len) {
-    uint64_t h = 1469598103934665603ull ^ pc;
+    // the pc is multiplied in before the first byte: xored together, ($C102, $12) and ($C103, $13) were one key
+    uint64_t h = (1469598103934665603ull ^ pc) * 1099511628211ull;
     for (int i = 0; i < len; i++) h = (h ^ b[i]) * 1099511628211ull;
     return h | 1;
 }
