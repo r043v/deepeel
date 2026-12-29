@@ -1,5 +1,6 @@
 // desync screens A B [--changes] [--range N] [--window N] [--tol N] [--pct P] [--cells WxH] [--limit N] [--in-progress]: compares two picture streams whose frame
-// numbers need not agree.  A stream is a .scr record (DSC1), a fifo of one, a DSY4 capture with a picture block, or any video ffmpeg can read (a published recording is the only
+// numbers need not agree.  A stream is a .scr record (DSC1), a fifo of one, a DSY4 capture with a picture block, a numbered picture
+// sequence (a %05d pattern), or any video ffmpeg can read (a published recording is the only
 // witness of a movie when the emulator that made it cannot be run).  The offset between the two is followed along the way: a lag frame
 // one side has and the other has not opens a new segment, and the frame where no offset fits any more is the divergence.
 #include "desync/util.h"
@@ -135,12 +136,26 @@ static int load_video(const char *path, Strip *s, const Opt *o) {
 
 static int load(const char *path, Strip *s, const Opt *o) {
     FILE *f = fopen(path, "rb"); char m[4]; int ok;
-    if (!f) { fprintf(stderr, "desync screens: cannot open %s\n", path); return 0; }
-    if (fread(m, 1, 4, f) == 4 && !memcmp(m, "DSC1", 4)) { ok = load_scr(f, s, o); fclose(f); }
+    // a numbered picture sequence (frames/i%05d.ppm) names no file: ffmpeg reads the pattern itself
+    if (!f && strchr(path, '%')) ok = load_video(path, s, o);
+    else if (!f) { fprintf(stderr, "desync screens: cannot open %s\n", path); return 0; }
+    else if (fread(m, 1, 4, f) == 4 && !memcmp(m, "DSC1", 4)) { ok = load_scr(f, s, o); fclose(f); }
     else if (!memcmp(m, "DSY4", 4)) { fclose(f); ok = load_dsy(path, s, o); }
     else { fclose(f); ok = load_video(path, s, o); }
     if (!ok || !s->n) { fprintf(stderr, "desync screens: no picture read from %s\n", path); return 0; }
     return 1;
+}
+
+// The box of the cells that differ between two pictures: with --cells at the picture size, its lines and columns.
+static void print_box(const Strip *a, size_t i, const Strip *b, size_t j, const Opt *o) {
+    int x0 = o->cw, y0 = o->ch, x1 = -1, y1 = -1; size_t n = 0;
+    const uint8_t *p = a->px + i * o->cell_bytes, *q = b->px + j * o->cell_bytes;
+    for (int y = 0; y < o->ch; y++) for (int x = 0; x < o->cw; x++, p += 3, q += 3) {
+        if (abs(p[0] - q[0]) <= o->tol && abs(p[1] - q[1]) <= o->tol && abs(p[2] - q[2]) <= o->tol) continue;
+        n++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+    if (n) printf("      first: A %u against B %u, %zu cell(s), columns %d-%d, lines %d-%d of %dx%d\n",
+                  a->frame[i], b->frame[j], n, x0, x1, y0, y1, o->cw, o->ch);
 }
 
 static double distance(const Strip *a, size_t i, const Strip *b, size_t j, const Opt *o) {
@@ -189,7 +204,7 @@ int dp_desync_screens(int argc, char **argv) {
         i++;
     }
     if (np != 2) { fputs("usage: desync screens A B [--changes] [--range N] [--window N] [--tol N] [--pct P] [--cells WxH] [--limit N] [--picture BLOCK:WxH] [--in-progress]\n"
-                         "       A, B: a .scr record, a DSY4 capture (its pictures are in BLOCK) or a video (read through ffmpeg)\n", stderr); return 2; }
+                         "       A, B: a .scr record, a DSY4 capture (its pictures are in BLOCK) a numbered sequence (i%05d.ppm) or a video (read through ffmpeg)\n", stderr); return 2; }
     if (o.cw < 1 || o.ch < 1 || o.cw > 1024 || o.ch > 1024 || o.window < 4 || o.range < 0 || o.tol < 0 || !o.limit) return bad("option out of range");
     o.cell_bytes = (size_t)o.cw * o.ch * 3;
     Strip a = { 0 }, b = { 0 };
@@ -217,7 +232,8 @@ int dp_desync_screens(int argc, char **argv) {
     const size_t none = SIZE_MAX; size_t gap = none;
 #define SEGMENT(end) do { if (placed) { segments++; printf("  A %u-%u = B %u-%u  shift %+ld  (%zu differ, %zu not identical%s%s)\n", a.frame[start], a.frame[end], \
         b.frame[start + shift], b.frame[(end) + shift], (long)b.frame[start + shift] - (long)a.frame[start], off, inexact, inexact ? ": A" : "", spans); } } while (0)
-#define GAP(end) do { if (gap != none) { printf("  A %u-%u  %s\n", a.frame[gap], a.frame[end], (end) + 1 == a.n ? "no offset fits to the end" : "no offset fits"); gap = none; } } while (0)
+#define GAP(end) do { if (gap != none) { printf("  A %u-%u  %s\n", a.frame[gap], a.frame[end], (end) + 1 == a.n ? "no offset fits to the end" : "no offset fits"); \
+        if ((long)gap + shift >= 0 && gap + (size_t)shift < b.n) print_box(&a, gap, &b, gap + (size_t)shift, &o); gap = none; } } while (0)
     for (size_t i = 0; i < a.n; i++) {
         const long j = (long)i + shift;
         if (placed && gap == none && j >= 0 && (size_t)j < b.n && within_threshold(distance(&a, i, &b, (size_t)j, &o), &o)) { matched++; last = i; EXACT(j); continue; }

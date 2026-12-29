@@ -42,7 +42,8 @@ pas ; un écart d'image ou de son reste à expliquer même sans repli.
   la trame 1863, demandes d'IRQ par source jusqu'à 1908.
 - **GP32, coût du port** : les gestionnaires interprétés coûtent ×1,87 en instructions hôte sur j59 (étape 14).
 - **GBA port** : même modèle de temps ; la durée des gestionnaires n'y a pas été examinée.
-- **GBA**, fixture vidéo : 11 pixels différents à la première trame, images 2 à 24 et son identiques.
+- **GBA**, fixture vidéo : 33 pixels différents à la première trame (ligne 0, colonnes 200–232), images 2 à 24 et
+  son identiques ; voir l’étape 11.
 - **ZPK** Dyhard et Dungeon and Guarder : images différentes aux trames 21–26, et 18, 19, 27, 28, 35–37 (mêmes
   trames sans la correction de l'étape 10) ; son et pixels finaux identiques.
 - **Carte GP32 en répertoire** : la synchronisation FAT échoue après les écritures de Little Wizard ; l'étape 8 a
@@ -104,3 +105,12 @@ prouvés. L’étape 11 (vidéo GBA) reste à faire : elle demande `desync` sur 
 `bench_gba` et `bench_gp32` (CTests, références dans `bench_reference.json`) : instructions hôte x86-64 par
 instruction ARM invitée, GBA **32,23** natif (393 interprété), GP32 **33,27** (453). Une seule boucle ARM
 synthétique, sans Thumb ni accès ROM : point de départ pour l’étape 14, pas une mesure sur jeu.
+
+## Étape 11 — 29 décembre 2026
+
+Première divergence publiée, fidèle contre `--gba-port` sur `fix_gba_video.gba` (en-tête de cartouche temporaire,
+24 trames, `m0_gba --picture PREFIX --every 1`) : `desync screens 'f/i%05d.ppm' 'p/i%05d.ppm' --cells 240x160
+--tol 0 --pct 0.01 --window 4 --range 0` donne la trame 1, 33 pixels, ligne 0, colonnes 200–232 ; trames 2–24
+identiques, son identique. Cause probable, non démontrée : le portage ne compte pas le temps, l’écriture faite
+pendant la ligne 0 prend effet avant son tracé. `desync screens` accepte désormais les suites d’images et donne les
+lignes et colonnes du premier écart. Le relevé antérieur « 11 pixels » comptait 33 octets comme 11 pixels.
