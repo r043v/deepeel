@@ -1304,3 +1304,11 @@ statique en mémoire, le vrai processeur met aussi N, V et C à 0 (sans effet ic
 - `deepeel desync` entre les deux hle.dsy : quinze domaines inchangés, y compris les cinq déjà divergents du BIOS.
 - `ctest --test-dir build-nolto -R '^neogeo_launch$'` passe. Trois requêtes, trois valeurs de $114, deux issues du contrôle de slot, liste du menu et pile. Le test s’arrête à l’entrée de $C11612.
 - Suite ciblée CTest (neogeo, ^ng_, m68k_flow) lancée avant ajout du nouveau test : six succès, m68k_flow sans verdict après 295 s.
+
+## 29 décembre 2026 — M6, menu et transfert au jeu
+
+- deepeel `f5bb3e85`, m0boy `f1a750b1` → `b97cfc94`. Retrait des 230 octets de `menu_111ea` et `handoff_11286`.
+- `bios_launch_return` traite le message, la boucle VBlank et le passage aux vecteurs cartouche instruction par instruction.
+- Avant et après `ninja -C build-nolto`, lancement de `python3 tests/neogeo_boot_desync.py build-nolto/deepeel ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m6`.
+- Sorties identiques avec `cmp`, dix domaines concordants sur les 519 trames de 282 à 800. Le scénario ne garantit pas chaque branche du menu.
+- `ctest --test-dir build-nolto -R 'neogeo|^ng_|m68k_flow'` : quatre premiers tests réussis, arrêt pendant m68k_flow après cinq minutes. Doublon accidentel également arrêté. Quatre résultats restent à vérifier.
