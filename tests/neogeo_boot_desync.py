@@ -16,7 +16,7 @@ def capture(name, marker, *args):
     path = out / (name + ".dsy")
     log = out / (name + ".log")
     with log.open("w") as stream:
-        subprocess.run([dp, "neogeo", "explore", cart, "--dsy-boot", "538", path, *args],
+        subprocess.run([dp, "neogeo", "explore", cart, "--dsy-boot", "570", path, *args],
                        env=env, stdout=stream, stderr=subprocess.STDOUT, check=True)
     if marker not in log.read_text():
         raise SystemExit(f"Unexpected BIOS selection in {log}")

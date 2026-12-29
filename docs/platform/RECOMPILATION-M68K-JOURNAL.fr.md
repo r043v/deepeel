@@ -1206,3 +1206,11 @@ gain sur un jeu complet.
 - python3 tests/neogeo_boot_desync.py avec build-nolto/deepeel et Top Hunter euro, output/m3phase6.
 - Cinq domaines identiques f282–536. VRAM et image identiques jusqu’à f538.
 - f537 PC 2 octets, WRAM 3 (+fcdd). Suite à $C181AE.
+
+### 29 décembre 2026 — M3, phase 7
+- m0boy 89d17e9a, reflet bleu et écriture FIX à f568.
+- deepeel desync events --writes --with-pc et --exec sur output/m3color/real.dsy.
+- python3 tests/neogeo_boot_desync.py avec build-nolto/deepeel et Top Hunter euro, output/m3phase7 puis m3phase7b.
+- Pic rouge corrigé à f557 (3818 octets image puis zéro). Cinq domaines identiques f282–568.
+- f569 PC 2 octets, WRAM 4 (+fcdd), image 2004 (+32c00). VRAM identique jusqu’à f570.
+- Suite à $C18208, dernière palette à appliquer à f569.
