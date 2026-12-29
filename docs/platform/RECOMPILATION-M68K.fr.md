@@ -25,7 +25,7 @@ Tes jetons sont rares : tout ce qui ne fait pas avancer le code de l’étape es
 |---|---|
 | M0, M1, M2, M2a, M2bis | faits |
 | M4, portage commun (appels directs, registres locaux) | fait sur MD et Neo Geo, mesuré |
-| **M5, temps natif** | **à faire : étape en cours** |
+| **M5, temps natif** | **Saturn fait, MD en cours** |
 | M3, fidélité (Top Hunter HLE diverge du vrai BIOS) | après M5, ne pas y toucher avant |
 
 Coûts de référence, instructions hôte par instruction invitée : `bench_md` 29,52 (portage 28,50), `bench_neogeo68k`
@@ -33,20 +33,14 @@ Coûts de référence, instructions hôte par instruction invitée : `bench_md` 
 
 ## Prochaine action
 
-**M5, son Saturn.** Identifier une boucle d’attente sans effet de bord du 68000 sonore, prouver son réveil (SCSP ou
-commande SH-2), la remplacer par une attente sur les fonctions validées. Si la preuve manque, garder le comptage et
-l’écrire.
+**M5, Mega Drive.** Examiner les échéances VDP, DMA et Z80 dans le runtime MD de m0boy et
+`targets/m68k/runtime/m68k_{wait,time,native}.h`. Identifier une boucle sans effet de bord, prouver
+la première échéance de réveil et limiter l’attente à celle-ci. Faute de preuve, conserver le comptage.
+Comparer réveils, état et PCM sur fixture courte avec et sans attente par `deepeel desync`.
+Ensuite seulement, Neo Geo (raster, banque, commandes son).
 
-- Code : `../m0boy/recompiler/src/saturn_sound.h` → `emit_m68k_ram` (`recompiler/src/cpu/m68k/emitter.cpp`) ;
-  attentes et temps dans `targets/m68k/runtime/m68k_{wait,time,native}.h`.
-- Tests : `saturn_sound` et `saturn_sound_cpu` (m0boy). Depuis memscan :
-  `cmake -S ../m0boy -B build/m4-unit -DBUILD_TESTS=ON -DBUILD_LTO=OFF`, puis
-  `cmake --build build/m4-unit --target saturn_sound_test saturn_sound_cpu_test -j4` et
-  `ctest --test-dir build/m4-unit -R '^saturn_sound' --output-on-failure`.
-- Preuve : avec et sans attente, mêmes réveils, même état et même PCM sur fixture courte, comparés par
-  `deepeel desync`. Ne jamais sauter une boucle qui a un effet de bord.
-
-Ensuite, une étape chacune : MD (VDP, DMA, Z80), puis Neo Geo (raster, banque, commandes son).
+Saturn terminé sur `BRA.S -2` en RAM sonore. Oracle `SATURN_SND_COUNTED=1`,
+capture `SATURN_WAKE_TRACE` du test `saturn_sound_cpu_test`, comparaison via `tests/saturn_sound_desync.py`.
 
 ## Règles techniques
 

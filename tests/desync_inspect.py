@@ -191,4 +191,5 @@ def main(executable, fixtures_directory):
 
 
 
-main(sys.argv[1], Path(sys.argv[2]))
+if __name__ == "__main__":
+    main(sys.argv[1], Path(sys.argv[2]))

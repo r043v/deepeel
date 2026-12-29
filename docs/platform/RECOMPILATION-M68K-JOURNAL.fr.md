@@ -1043,3 +1043,14 @@ d’état et 57 957 322 instructions invitées dans les deux modes. Ces temps
 incluent le démarrage et le reste de la machine. Le faible écart MD est à
 interpréter avec prudence. Ces mesures sur cet hôte ne prédisent pas le
 gain sur un jeu complet.
+
+## 29 décembre 2026 — M5, son Saturn
+
+- memscan 2701e353, m0boy e32a0470 → 2c3c594e. Le cœur reconnaissait déjà les attentes après observation.
+- Pour `BRA.S -2` en RAM vive, le PC reste fixe et la branche ne touche aucun registre SCSP.
+  La tranche finit au plus tard au prochain échantillon, avec le dépassement de la dernière instruction entière.
+- `cmake --build build/m4-unit --target saturn_sound_test saturn_sound_cpu_test -j4`, puis
+  `SATURN_WAKE_TRACE=$PWD/build/wait.bin ctest --test-dir build/m4-unit -R '^saturn_sound'` donnent 2/2.
+- `SATURN_SND_COUNTED=1 SATURN_WAKE_TRACE=$PWD/build/count.bin build/m4-unit/bin/saturn_sound_cpu_test` passe.
+- `python3 tests/saturn_sound_desync.py build/deepeel build/count.bin build/wait.bin` confirme 80/80 points identiques
+  (état CPU, SCSP, pile IRQ et PCM non nul). Réveil par IRQ échantillon niveau 1, aucun film rejoué.
