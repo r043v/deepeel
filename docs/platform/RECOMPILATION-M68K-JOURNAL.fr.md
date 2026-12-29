@@ -1321,3 +1321,11 @@ statique en mémoire, le vrai processeur met aussi N, V et C à 0 (sans effet ic
 - Avant et après `ninja -C build-nolto`, `python3 tests/neogeo_boot_desync.py build-nolto/deepeel ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m6` donne dix domaines identiques de 282 à 800, sorties comparées par `cmp`.
 - Limite préexistante à vérifier avec un oracle dédié : dans `bios_system_io`, le saut depuis le test de $FEE0 vers `c118ae` saute l’initialisation de `bdd` et `c118b8` publie toujours 6, même pour les demandes 4 et 5. Comportement inchangé.
 - `ctest --test-dir build-nolto -R 'neogeo|^ng_'` : six succès et `neogeo_credits` réussi à la relance ciblée après correction du test. Les quatre appels de `m68k_flow.check` en parallèle (md et neogeo, graines 68000 et 68001) réussissent sous 290 s. Coût natif mesuré par bench_neogeo68k : 21,50.
+
+## 29 décembre 2026 — M6, blocs masqués des crédits
+
+- deepeel `f6d43365`, m0boy `6920e25b` → `b7915268`. Retrait des six tableaux et de leurs copies dans `synth_rom()`.
+- Les tableaux contenaient 274 octets au total, au lieu des 430 indiqués dans le plan.
+- Avant et après `ninja -C build-nolto`, exécution de `python3 tests/neogeo_boot_desync.py build-nolto/deepeel ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m6`.
+- `diff -u output/m6-{before,after}.log` vide. Les dix domaines concordent sur 519 trames (282 à 800).
+- `ctest --test-dir build-nolto -R "neogeo|^ng_|m68k_flow"` donne sept succès. Arrêt volontaire de `m68k_flow` à 299,80 s sur Neo Geo 68001, verdict incomplet.
