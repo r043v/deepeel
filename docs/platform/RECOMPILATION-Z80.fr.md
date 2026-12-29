@@ -500,7 +500,8 @@ Instructions x86-64 par trame ; parts par `perf` d’après les noms de fonction
 Constat : en mode précis, l’image et le son de l’hôte PC dominent (50 à 92 %) ; le gain restant du processeur seul est
 borné à 5–38 %, et Z6 devra d’abord traiter la composition vidéo.
 
-Replis : Ristar, frontière `$03FF` (cause probable, non démontrée) ; Phantasy Star, deux adresses de la banque `$0C`
-(`$8486`, `$87B8`) pourtant couvertes, cause non expliquée ; Flicky et Girl’s Garden, aucune adresse de ROM manquante,
+Replis : Ristar, frontière `$03FF` (cause probable, non démontrée) ; Phantasy Star, deux `JR NZ` vers l’instruction
+suivante (`$8486`, `$87B8`, banque `$0C`), que le traducteur rejetait : **corrigé** (test m0boy `z80_branch_next`),
+5 381 → 0 instruction interprétée, empreinte inchangée ; Flicky et Girl’s Garden, aucune adresse de ROM manquante,
 donc code hors ROM (RAM), non réinjecté. **Restent pour Z5** : MSX (aucune image locale relevée), attentes par jeu,
 opérations génériques, entrées jouées.
