@@ -23,9 +23,13 @@ demande :
 
 **Journal.** Une entrée par étape, pas par variante de test.
 
+**Ordre décidé par le propriétaire (29 décembre) : finir l’implémentation avant de traquer la divergence.** M4, puis
+M5, puis seulement M3 (Top Hunter). Une divergence introduite par le code écrit en M4 ou M5 reste à corriger tout de
+suite, avec `deepeel desync`.
+
 **À vérifier d’abord (29 décembre).** Le travail non commité trouvé dans les deux copies (mode d’entraînement des
 hôtes Mega Drive et Neo Geo, retouche du HLE Neo Geo, inférence spéculative, capture depuis un état) a été publié
-tel quel, peut-être inachevé. Vérifier qu’il est terminé et testé avant de reprendre M3.
+tel quel, peut-être inachevé. Vérifier qu’il est terminé et testé avant de poursuivre M4.
 
 | Étape | État au 29 décembre 2026 |
 |---|---|
@@ -43,9 +47,11 @@ tel quel, peut-être inachevé. Vérifier qu’il est terminé et testé avant d
 l’entraînement : la trame entière perdait sa boucle spécialisée (`resume == 0`). Corrigé ; lancer ces deux bancs à la
 fin de chaque étape qui touche le runtime.
 
-**Prochaine action, une seule.** Revenir à M3 avant toute nouvelle variante de M4 : compteurs de crédit et miroirs
-d’entrée de Top Hunter, trames 556 à 571, avec `deepeel desync`. Le gain de temps hôte des appels directs de M4,
-avec `--md-port`, reste à mesurer. Les « prochaine action » plus bas dans ce
+**Prochaine action, une seule.** Finir l’implémentation de M4, telle que décrite au tableau des étapes plus bas :
+reconstruire les fonctions et les retours pour les appels prouvés, garder les registres du 68000 dans des variables
+locales, les remettre à plat aux sorties, IRQ et retours atypiques, garder le mode fidèle sélectionnable. Puis
+mesurer le gain avec `--md-port` et `--neogeo-port`. Pas de nouvelle variante de test sans code nouveau à couvrir.
+Ensuite M5. Les « prochaine action » plus bas dans ce
 document sont l’historique.
 
 Audit du 28 décembre 2026 sur deepeel `cd243ca2` et m0boy `a801a6f2` (dépôt voisin `../m0boy`). Périmètre PC. Trois utilisateurs du cœur commun, deux CPU principaux et un CPU sonore. L’ordre général Saturn, GBA puis GP32 reste en vigueur. Les numéros ci-dessous indiquent les dépendances du chantier 68000.
