@@ -131,8 +131,65 @@ static void summary_row(Summary *s, long frame, const uint8_t *p) {
     if (kind == NGK_WRITE && dev == 2) s->video_writes++;
 }
 
+// Compare the first execution of each BIOS PC per frame, ignoring IRQ timing.
+static int compare_bios(DsyReader *ref, const char *path, long first, long last, long max) {
+    DsyReader other;
+    if (!dsy_open(&other, path, 0)) {
+        fprintf(stderr, "desync events: cannot read %s\n", path);
+        return 2;
+    }
+    DsyRec a, b;
+    int ra = dsy_next(ref, &a), rb = dsy_next(&other, &b);
+    int result = 0;
+    long differences = 0;
+    size_t common = 0;
+    while (ra == 1 && rb == 1) {
+        long fa = a.frame, fb = b.frame;
+        if (fa > last || fb > last) break;
+        if (fa == fb && fa >= first) {
+            const DsyBlk *blocks[] = {dsy_find(&a, "ng_events"), dsy_find(&b, "ng_events")};
+            size_t cap = 1;
+            if (blocks[0]) cap += 2 * (blocks[0]->len / 28);
+            struct Entry { const uint8_t *row; int seen; } *rows = calloc(cap, sizeof *rows);
+            if (!rows) { result = 2; break; }
+            for (int side = 0; side < 2; ++side) {
+                const DsyBlk *ev = blocks[side];
+                for (size_t off = 0; ev && off + 28 <= ev->len; off += 28) {
+                    const uint8_t *p = ev->d + off;
+                    if (p[8] != NGK_EXEC || p[9] != 0 || p[10] != NGD_BIOS) continue;
+                    uint32_t pc = row_u32(p, 12);
+                    size_t i = (pc >> 1) % cap;
+                    while (rows[i].row && row_u32(rows[i].row, 12) != pc) i = (i + 1) % cap;
+                    if (!side) {
+                        if (!rows[i].row) rows[i].row = p;
+                    } else if (rows[i].row && !rows[i].seen) {
+                        ++common;
+                        if ((row_u32(rows[i].row, 24) ^ row_u32(p, 24)) & 0xffff) {
+                            print_row(fa, rows[i].row);
+                            print_row(fb, p);
+                            result = 1;
+                            if (++differences >= max) break;
+                        }
+                        rows[i].seen = 1;
+                    }
+                }
+            }
+            free(rows);
+            if (differences >= max) break;
+        }
+        if (fa <= fb) { dsy_rec_free(&a); ra = dsy_next(ref, &a); }
+        if (fb <= fa) { dsy_rec_free(&b); rb = dsy_next(&other, &b); }
+    }
+    if (ra == 1) dsy_rec_free(&a);
+    if (rb == 1) dsy_rec_free(&b);
+    dsy_close(&other);
+    if (ra < 0 || rb < 0 || !common) result = 2;
+    printf("%zu common BIOS PCs checked across matching frames\n", common);
+    return result;
+}
+
 int dp_desync_ng_events(int argc, char **argv) {
-    const char *path = NULL;
+    const char *path = NULL, *compare = NULL;
     int want_write = 1, want_read = 0, want_exec = 0, summary = 0, landmarks = 0;
     int with_pc = 0;
     long first_frame = 0, last_frame = 0x7fffffffL, max = 4096;
@@ -146,6 +203,7 @@ int dp_desync_ng_events(int argc, char **argv) {
         else if (!strcmp(a, "--both")) { want_read = 1; want_write = 1; }
         else if (!strcmp(a, "--all")) { want_read = 1; want_write = 1; want_exec = 1; }
         else if (!strcmp(a, "--with-pc")) with_pc = 1;
+        else if (!strcmp(a, "--compare-bios")) compare = NEXT;
         else if (!strcmp(a, "--summary")) summary = 1;
         else if (!strcmp(a, "--landmarks")) landmarks = 1;
         else if (!strcmp(a, "--first-frame")) first_frame = atol(NEXT);
@@ -161,11 +219,16 @@ int dp_desync_ng_events(int argc, char **argv) {
         else { fprintf(stderr, "desync events: unknown option %s\n", a); return 2; }
     }
     if (!path) {
-        fprintf(stderr, "usage: desync events CAPTURE.dsy [--writes|--reads|--exec|--both|--all] [--summary|--landmarks] [--with-pc] [--first-frame N] [--last-frame N] [--address A]... [--device main|sound|video|board] [--max N]\n");
+        fprintf(stderr, "usage: desync events CAPTURE.dsy [--writes|--reads|--exec|--both|--all] [--summary|--landmarks|--compare-bios OTHER.dsy] [--with-pc] [--first-frame N] [--last-frame N] [--address A]... [--device main|sound|video|board] [--max N]\n");
         return 2;
     }
     DsyReader r;
     if (!dsy_open(&r, path, 0)) { fprintf(stderr, "desync events: cannot read %s\n", path); return 2; }
+    if (compare) {
+        int status = compare_bios(&r, compare, first_frame, last_frame, max);
+        dsy_close(&r);
+        return status;
+    }
     DsyRec rec;
     long shown = 0;
     Summary sum;

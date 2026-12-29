@@ -33,11 +33,11 @@ Coûts de référence, instructions hôte par instruction invitée : `bench_md` 
 
 ## Prochaine action
 
-**M3, fidélité Neo Geo.** Localiser avec `deepeel desync events --with-pc` le premier écart
-du chemin logo f283–285 avant le stationnement à $C1FF00. Examiner `menu_17e26`, `launch_jmp`
-et H_RETURN dans `targets/neogeo/runtime/neogeo_bios_hle.c`. Capturer avec
-`DEEPEEL_DSY_FROM=282` et `--dsy-events --dsy-boot 285 CAPTURE`. USER_REQUEST identique
-f282–290, écriture HLE en avance de 4 cycles f282. WRAM différente f284, image f285.
+**M3, fidélité Neo Geo.** Remplacer le saut prématuré de `launch_jmp` à $C17E66
+dans `targets/neogeo/runtime/neogeo_bios_hle.c` par la suite du menu pour la requête 1.
+Le BIOS euro passe par $C17EC4 puis $C17F0E f284. Préserver le lancement direct.
+Mesurer séparément les 3 930 cycles d’avance à $C17E66 après H_INT1.
+`build-nolto/deepeel desync events output/m3logo/real.dsy --compare-bios output/m3logo/hle.dsy --first-frame 283`.
 Reproduire sans TAS avec `python3 tests/neogeo_boot_desync.py build-nolto/deepeel ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m3boot`.
 
 Neo Geo terminé sur `BRA.S -2` en ROM P fixe après les vecteurs. Oracle `NG_M68K_COUNTED=1`,

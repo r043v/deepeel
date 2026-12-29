@@ -1109,3 +1109,12 @@ gain sur un jeu complet.
   `desync events --with-pc --device main --address 0x10fd81` donne $C113D2 cycle 57088420 contre 57088424.
 - Test encore en échec. PC $C1871A contre $C18714 f282, WRAM identique f282–283 puis 115 octets
   différents f284 dès $10F2F4. Image différente f285 (203664 octets). Examiner le logo.
+
+## 29 décembre 2026 — M3, localisation du saut du menu
+
+- memscan 6be0f851, m0boy 0747f60b. Top Hunter sans TAS, euro et HLE dans output/m3logo.
+- `DEEPEEL_DSY_FROM=282 DEEPEEL_DSY_STRIDE=1`, `--dsy-events --dsy-boot 285 CAPTURE`.
+- `cmake --build build-nolto --target deepeel -j8`, puis `desync events real.dsy --compare-bios hle.dsy --first-frame 283 --max 6`.
+- Premier opcode par PC BIOS commun et par trame. 17 comparaisons, retour 1. Référence contre elle-même, 1 004 comparaisons, retour 0.
+- $C00438 est le piège H_INT1 attendu. À $C17E66 f284, BIOS $4BF9 cycle 57368586, HLE $4EF9 cycle 57364656.
+- `desync events --exec --device main --first-frame 284 --max 50000` confirme le saut vers $000122 au lieu du menu. Correction à suivre.
