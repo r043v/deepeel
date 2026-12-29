@@ -1642,10 +1642,11 @@ static int cmd_neogeo(int argc, char **argv)
             fprintf(stderr, "deepeel neogeo: choose either --bios-hle or --boot-profile\n");
             goto done;
         }
-        if (!dp_neogeo_enable_hle(m, bios_hle, &chosen, tas != NULL)) {
+        if (!dp_neogeo_enable_hle(m, bios_hle, &chosen, tas != NULL || cfg.dsy_boot_frames)) {
             fprintf(stderr, "deepeel neogeo: no HLE boot state for variant %s\n", bios_hle);
             goto done;
         }
+        cfg.dsy_boot_absolute = !cfg.from_state;
         fprintf(stderr, "deepeel neogeo: HLE BIOS armed (variant %s)\n", chosen ? chosen : bios_hle);
     }
     dp_neogeo_set_rtc(m, rtc_epoch);

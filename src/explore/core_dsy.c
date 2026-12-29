@@ -45,6 +45,16 @@ int core_dsy_boot(DpMachine *m, const DpCoreConfig *cfg, DpCoreResult *out) {
     /* per-frame step ceiling: the BIOS boot has long RAM/VRAM clear loops, so
      * a capture can set DEEPEEL_DSY_MAX_STEPS=0 to lift the default 20M */
     const uint64_t step_cap = cap_env ? strtoull(cap_env, NULL, 0) : 20000000ull;
+    uint64_t start = m->frame(m), completed = 0, frame_steps = 0;
+    if (cfg->dsy_boot_absolute) {
+        completed = start;
+        start = 0;
+        if (completed >= cfg->dsy_boot_frames) {
+            fprintf(stderr, "deepeel: boot capture must end after synthetic boot frame %llu\n",
+                    (unsigned long long)completed);
+            return 0;
+        }
+    }
     if (!first || first > cfg->dsy_boot_frames || !stride) return 0;
     DpDsyWriter writer;
     if (!dp_dsy_open_capture(&writer, cfg->dsy_path, 1)) {
@@ -54,8 +64,7 @@ int core_dsy_boot(DpMachine *m, const DpCoreConfig *cfg, DpCoreResult *out) {
     dp_dsy_async_start(&writer);   // a boot capture is read after it ends: the writing runs beside the emulation
     static const DpObservers capture_observers = {0};
     if (m->observe) m->observe(m, &capture_observers, NULL);
-    if (m->set_input) m->set_input(m, boot_pad(1));
-    uint64_t start = m->frame(m), completed = 0, frame_steps = 0;
+    if (m->set_input) m->set_input(m, boot_pad(completed + 1));
     while (completed < cfg->dsy_boot_frames &&
            (!cfg->stop_requested || !*cfg->stop_requested) &&
            (!step_cap || frame_steps < step_cap) && m->run(m)) {

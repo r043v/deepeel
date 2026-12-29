@@ -1077,3 +1077,13 @@ gain sur un jeu complet.
   `NG_WAKE_TRACE=build/ngwait.bin build/m4-unit/bin/test_ng_wake` passent.
 - `python3 tests/ng_wake_desync.py build/deepeel build/ngcount.bin build/ngwait.bin` confirme 4/4 trames
   identiques (4 IRQ raster, 3 V-blank, empreinte machine et PCM SSG non nul). Aucun film rejoué.
+
+## 29 décembre 2026 — M3, localisation sur Top Hunter
+
+- memscan 3f396fa1, m0boy d06c1d85 inchangé. `--dsy-boot` Neo Geo HLE attend Start et conserve
+  la numérotation machine après le démarrage synthétique, sauf reprise d’état pour la numérotation.
+- `cmake --build build --target deepeel -j8` puis
+  `python3 tests/neogeo_boot_desync.py build/deepeel ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m3boot`.
+- BIOS euro 9036d879 contre HLE euro, sans TAS. `deepeel desync` confirme les entrées identiques f282–290.
+- Dès f282, PC différent et 60 octets de WRAM différents, premier à $10F2A1 (C1 contre 00).
+  Image identique f282–284 puis 203664 octets différents f285. Test en échec attendu, cause encore inconnue.
