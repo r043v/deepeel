@@ -1153,3 +1153,12 @@ gain sur un jeu complet.
 - cmake --build build-nolto --target deepeel -j8 puis tests/neogeo_boot_desync.py vers output/m3tiles.
 - WRAM f284 et f285 inchangée à zéro écart. VRAM f284 de 116 à 0, image f285 de 624 à 0 octet.
 - Premier écart WRAM f286 (29 octets), puis VRAM f287 (20) et image f287 (1 302). Prochain tick pair.
+
+### 29 décembre 2026 — M3, zoom initial
+- m0boy d18bfd62. Desync events --exec et --writes --with-pc sur output/m3tick/{re,end}.dsy.
+- Tous les deux ticks, 18 colonnes élargies d’un pixel et origine décalée de 9 pixels. Phase 2 à f314.
+- Commande sonore conditionnelle au tick 5, sortie audio non vérifiée.
+- cmake --build build-nolto --target deepeel -j8 puis tests/neogeo_boot_desync.py vers output/m3phase1.
+- Test étendu à la VRAM et à f315. VRAM et image identiques sur 34 trames (f287 auparavant 20 et 1 302 octets).
+- WRAM f286 de 29 à 1 octet (+f2fb, PC empilé). PC divergent dès f282, test global en échec.
+- Isoler la chronologie de l’IRQ avant la phase 2.
