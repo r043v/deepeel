@@ -193,3 +193,355 @@ tests deepeel (`core*`, `coverage`, `md*`, `neogeo_*`, `desync_*`, `cov_loop_md`
 **Prochaine action — M2a** (après relecture). Vérifiable : un générateur de programmes 68000 à graine enregistrée (sauts
 indirects, pile modifiée, IRQ, code réécrit), rejoué en couverture complète puis amincie sur Neo Geo et Mega Drive,
 natif = `--interp` par `tests/drp_desync.py`.
+
+## Journal de reprise — 28 décembre 2026, M2a
+
+Base deepeel `50bcfd34`, m0boy `db72c483`. Le test `tests/m68k_flow.py` tire la disposition et l’ordre de douze
+blocs ainsi que les mots qu’ils consignent en RAM. Après réveil par interruption, le programme enchaîne des
+`JMP (A1)`, des `JSR` dont la routine appelée remplace le retour sur la pile avant `RTS`, et quatre appels à la même
+routine en RAM après réécriture de son opérande. Il relit les douze mots dans l’ordre et termine sur un
+`STOP` distinct en cas d’erreur. Le démarrage et le conditionnement de la cartouche Neo Geo sont communs
+avec `ng_banks_chain` (P-ROM et adresse de succès inchangées après extraction).
+
+```sh
+cmake -S . -B build
+cmake --build build --target deepeel m0recomp -j6
+ctest --test-dir build -R '^m68k_flow$' -V
+```
+
+Les graines 68000 et 68001 produisent chacune deux cartouches. Les profils et captures restent dans
+`build/tests/m68k_flow/<machine>/<graine>/` jusqu’au prochain essai. Pour rejouer une seule graine,
+lancer `python3 tests/m68k_flow.py build/deepeel build/bin/m0recomp build/tests/replay 68000`.
+
+Sur MD, le gestionnaire désactive les demandes VBlank avant le retour. Avec un simple `RTE`, les essais
+d’observation à quatre et six trames restaient bloqués. La nouvelle fixture termine aussi avec six trames
+demandées. La couverture observée omet la tête à `$700` mais contient le `RTE` à `$708`. Le test complète
+explicitement la cible du vecteur avant d’amincir le profil. Cette lacune de l’observation reste à examiner.
+
+Résultat du CTest en 51,47 s. Les huit comparaisons du modèle fidèle avec `--interp` passent par
+`tests/drp_desync.py` sans écart. Chaque profil complet interprète les huit instructions en RAM.
+Retirer une tête de bloc sur deux porte ce nombre à quatorze sur chaque machine. Le journal en RAM
+contrôle les accès du scénario et `desync` compare les états par trame. Les accès transitoires au bus
+et leurs dates individuelles ne sont pas observés par DRP1.
+
+**Prochaine action — M2bis.** Vérifier dans `src/explore/auto.c` l’utilisation des éclaireurs natifs MD puis
+Neo Geo, mesurer le débit reconstruction comprise et prouver le passage en natif d’une tête réinjectée.
+
+### 29 décembre 2026 — M4, appels directs BSR sur MD et Neo Geo
+
+Bases deepeel `373b547c` et m0boy `c075fb5e`, arbres locaux modifiés.
+Étape indépendante du rejeu TAS. Dans `recompiler/src/cpu/m68k/emitter.cpp`,
+les BSR.b et BSR.w vers l’avant partagent le chemin direct des JSR absolus
+longs en portage. Les branches arrière gardent la détection des attentes.
+Après empilement du PC invité, une tranche épuisée rend la main avant
+d’entrer dans la cible. Au retour, le code vérifie le PC et le budget.
+Si l’appelant est en fenêtre commutable ou si la région se termine sur
+l’appel, l’aiguilleur reprend la main.
+
+`tests/m68k_flow.py` ajoute deux sous-programmes distincts sur les deux
+machines. Il vérifie dans le C les deux appels directs en portage et leur
+absence en fidèle. Les profils amincis ont les mêmes têtes dans les deux modes.
+
+```sh
+cmake --build build --target m0recomp -j6
+ctest --test-dir build -R '^(ng_banks_chain|md_ssf2_chain|m68k_flow)$' -j2 --output-on-failure
+```
+
+Les deux tests de banques passent. Sur les graines 68000 et 68001, les
+12 exécutions synthétiques de `m68k_flow` concordent avec l’interpréteur
+sur les empreintes contrôlées. En couverture amincie, `native_hits` MD
+passe de 29 à 25 et de 27 à 23 en portage, avec 14 instructions interprétées
+dans chaque cas. Neo Geo compte des instructions, avec 107 compilées et
+14 interprétées dans les deux modes. Aucun gain de temps hôte mesuré.
+
+**Suite M4.** Interrompre un BSR à la limite de tranche, puis tester une
+récursion mutuelle et borner la profondeur des appels C avant d’étendre
+le chemin direct aux déplacements négatifs. M3 reste en suspens.
+
+### 29 décembre 2026 — M4, JSR absolu court et relatif au PC
+
+Bases deepeel `75fd505c` et m0boy `e9017c7d`, arbres locaux modifiés.
+Sans rejeu TAS. En portage MD et Neo Geo, l’émetteur commun utilise la
+cible constante déjà décodée pour JSR abs.w ($4EB8) et JSR d16(PC)
+($4EBA) vers l’avant. Les contrôles de région, de vue, de budget et de
+PC au retour sont ceux du BSR. Les JSR absolus longs gardent leur règle.
+
+Dans `tests/m68k_flow.py`, les deux nouvelles routines placent 3 dans D2
+puis l’incrémentent. Le programme échoue si D2 ne vaut pas 4 au retour.
+Le test vérifie aussi les quatre sites d’appel dans le C généré.
+
+```sh
+cmake --build build --target m0recomp -j6
+ctest --test-dir build -R '^(ng_banks_chain|md_ssf2_chain|m68k_flow)$' -j3 --output-on-failure
+d=$(mktemp -d)
+cmake -S ../m0boy -B "$d" -DBUILD_TESTS=ON -DM0BOY_LTO=OFF -DCMAKE_BUILD_TYPE=Debug
+cmake --build "$d" --target m68k_forms_md_test m68k_forms_ng_test saturn_sound_test -j6
+ctest --test-dir "$d" -R '^(m68k_forms_md|m68k_forms_ng|saturn_sound)$' --output-on-failure
+```
+
+Les six tests passent (build m0boy neuf après échec interne de Ninja
+dans le build existant). Les 12 exécutions des graines 68000 et 68001
+concordent avec l’interpréteur sur les empreintes contrôlées. À couverture
+amincie, les quatre appels directs ensemble font passer les entrées MD
+par l’aiguilleur de 32 à 24 sur chaque graine. Neo Geo compte 116
+instructions natives dans les deux modes. Les deux machines restent à
+14 instructions interprétées. Pas de mesure du temps hôte.
+
+**Suite M4.** Tester la fin de tranche juste après l’empilement du PC,
+puis la récursion mutuelle et la borne de profondeur C avant d’étendre
+les appels arrière. M3 reste en suspens.
+
+### 29 décembre 2026 — M4, récursion mutuelle et appels arrière
+
+Bases deepeel `246c8e2b` et m0boy `45626484`, arbres locaux modifiés.
+Aucun film rejoué. Dans `recompiler/src/cpu/m68k/emitter.cpp`, le portage
+MD et Neo Geo transmet la profondeur en argument des régions. L’aiguilleur
+part de zéro. Après 16 appels C imbriqués, le prochain appel empile son
+retour 68000 puis rend la main à l’aiguilleur avec le PC cible, comme en
+fin de tranche. Cette borne choisie pour la pile hôte vaut aussi pour
+JSR abs.l. Elle ne limite pas la pile invitée. Le mode fidèle et le son
+Saturn conservent leurs signatures.
+
+Dans `tests/m68k_flow.py`, les routines $A00 et $B00 alternent JSR d16(PC)
+et BSR.w arrière. D3 borne la récursion et D4 doit compter 35 retours.
+Le test vérifie les sept sites directs du portage, la garde et la
+transmission de la profondeur dans le C généré.
+
+```sh
+cmake --build build --target m0recomp -j6
+ctest --test-dir build -R '^(ng_banks_chain|md_ssf2_chain|m68k_flow)$' -j3 -V
+d=/tmp/m68kj.gFjOWT  # build Debug m0boy de l’étape précédente
+cmake --build "$d" --target m68k_forms_md_test m68k_forms_ng_test saturn_sound_test -j6
+ctest --test-dir "$d" -R '^(m68k_forms_md|m68k_forms_ng|saturn_sound)$' --output-on-failure
+```
+
+Les six tests passent. Les douze exécutions des graines 68000 et 68001
+concordent avec l’interpréteur sur les empreintes contrôlées. Les contrôles
+de profondeur ont aussi été appliqués séparément aux douze projets générés.
+À couverture amincie, MD passe de 105 entrées par l’aiguilleur en fidèle
+à 62 en portage sur chaque graine. La comparaison englobe les sept sites.
+Neo Geo compte 295 instructions natives dans les deux modes. Les deux
+machines gardent 14 instructions interprétées. Aucun chronométrage hôte.
+
+**Suite M4.** Forcer la fin de tranche juste après l’empilement du PC
+et vérifier la reprise à la cible sans second empilement. Compter séparément
+les sorties par budget et par profondeur. M3 reste en suspens.
+
+### 29 décembre 2026 — M4, reprise après BSR et sorties de région
+
+Bases deepeel `309d1f43` et m0boy `6f2186bd`, arbres locaux modifiés.
+Aucun film rejoué. Dans `tests/m68k_flow.py`, le test instrumente le C
+du portage MD et Neo Geo. Après le PUSH32 du BSR court, il fixe la
+limite locale de la région au cycle courant. L’aiguilleur peut ainsi
+reprendre immédiatement dans la même tranche machine. Le test exige
+A7 initial moins quatre à la sortie et à l’entrée de la cible, puis
+A7 initial au retour. Il vérifie que chaque étape se produit une fois.
+
+Sur MD, même 80 appels avec décrément à chaque niveau ne déclenchaient
+pas la garde de profondeur. Le programme teste désormais D3 une fois par
+paire de routines et exige 70 retours dans D4. Les compteurs du test
+classent les sorties des appels directs par budget (prioritaire si les
+deux conditions sont vraies, sortie forcée comprise) et par profondeur.
+
+`ctest --test-dir build -R '^m68k_flow$' -V` passe en 79 s. Les douze
+comparaisons avec l’interpréteur via desync concordent sur les empreintes
+contrôlées. Pour chacune des graines 68000 et 68001, le portage MD compte
+4 sorties par budget et 3 par profondeur, Neo Geo 4 et 2. Les deux
+gardent 14 instructions interprétées à couverture amincie.
+
+**Suite M4.** Tester une vraie fin de tranche machine au même point,
+avec IRQ en attente avant la première instruction cible. La sonde locale
+ne couvre pas encore cette interaction avec l’ordonnanceur. M3 reste en suspens.
+
+### 29 décembre 2026 — M4, IRQ entre BSR et entrée de la cible
+
+Bases deepeel `309d1f43` et m0boy `6f2186bd`, arbres locaux modifiés.
+Aucun film rejoué. Dans `tests/m68k_flow.py`, MOVE vers SR laisse les
+interruptions démasquées et clôt la tranche précédant le BSR. Le test
+ne modifie plus la limite locale du C généré. Il programme une VBlank
+synthétique dans la copie de l’ordonnanceur du projet de portage,
+commune au natif et à son oracle `--interp`.
+
+- MD utilise la latence par défaut. La demande précède le BSR et la
+  machine exécute une instruction avant de prendre l’interruption.
+- Neo Geo accorde un cycle à la tranche du BSR puis lève la demande
+  avant la prochaine tranche CPU.
+
+Après les VBlank de démarrage, le test exige dans l’ordre A7 initial,
+A7−4 à la sortie par budget, A7−10 dans le gestionnaire $700, A7−4
+à la cible après RTE et A7 initial après RTS. Les deux modes fidèles
+restent sans injection. Les compteurs de ces modes et du portage ne
+mesurent donc plus exactement le même programme exécuté.
+
+```sh
+python3 tests/m68k_flow.py "$PWD/build/deepeel" "$PWD/build/bin/m0recomp" "$PWD/build/tests/irq_check" 68000 68001
+```
+
+Les douze comparaisons des empreintes via desync passent. Sur chaque
+graine en portage, MD compte 3 sorties par budget et 3 par profondeur,
+Neo Geo 4 et 2. Les deux gardent 14 instructions interprétées.
+
+**Suite M4.** Faire modifier par le gestionnaire le PC de reprise empilé,
+puis vérifier que RTE rejoint la nouvelle cible et que RTS retrouve
+l’appelant. M3 reste en suspens.
+
+### 29 décembre 2026 — M4, PC de reprise modifié par le gestionnaire
+
+Bases deepeel `309d1f43` et m0boy `6f2186bd`, arbres locaux modifiés.
+Aucun film rejoué. Dans `tests/m68k_flow.py`, les graines paires gardent
+la reprise normale. Pour les graines impaires, le gestionnaire compare
+le PC à 2(A7) à la cible du BSR court. En cas d’égalité, il remplace ce
+PC par $720 avant RTE. Les interruptions du démarrage conservent leur PC.
+
+L’observation ne déclenche pas l’IRQ synthétique. Le test ajoute donc
+les entrées $712, $720 et $722 aux profils de traduction si elles ne
+sont pas déjà marquées exécutées. En portage, les sondes exigent le
+passage par la seule cible attendue avec A7−4, puis le retour après
+le BSR avec A7 initial.
+
+```sh
+python3 tests/m68k_flow.py "$PWD/build/deepeel" "$PWD/build/bin/m0recomp" "$PWD/build/tests/irq_redirect" 68001 68000
+```
+
+Les douze comparaisons via desync passent sur les empreintes contrôlées.
+En portage, les deux machines conservent 14 instructions interprétées
+sur chaque graine. Avec redirection, les sorties par budget et profondeur
+sont respectivement de 4 et 3 sur MD, 4 et 2 sur Neo Geo.
+
+**Suite M4.** Retirer $720 et $722 du profil aminci de portage pour
+vérifier le retour par l’interpréteur puis la reprise native après le
+BSR, avec exactement deux instructions interprétées de plus. M3 reste
+en suspens.
+
+### 29 décembre 2026 — M4, reprise interprétée après RTE
+
+Bases deepeel `309d1f43` et m0boy `6f2186bd`, arbres locaux modifiés.
+Aucun film rejoué. Sur graine impaire, `tests/m68k_flow.py` conserve le
+portage avec cible native et ajoute un second portage sans les entrées
+$720 et $722. Une sonde dans la copie générée de l’interpréteur vérifie
+que MOVEQ puis RTS passent par ces PC avec A7−4. La sonde native après
+le BSR doit ensuite retrouver A7 initial.
+
+```sh
+python3 tests/m68k_flow.py "$PWD/build/deepeel" "$PWD/build/bin/m0recomp" "$PWD/build/tests/irq_sparse" 68001 68000
+```
+
+Les 14 comparaisons des empreintes via `deepeel desync` passent.
+Sur 68001, MD et Neo Geo passent de 14 à 16 instructions interprétées.
+Les sorties par budget et profondeur restent à 4 et 3 sur MD, 4 et 2
+sur Neo Geo. Le test instrumente uniquement les projets générés.
+
+**Suite M4.** Retirer uniquement $720 pour vérifier que le RTS en $722
+reprend en natif après une seule instruction interprétée supplémentaire.
+M3 reste en suspens.
+
+### 29 décembre 2026 — M4, reprise mixte après RTE
+
+Bases deepeel `309d1f43` et m0boy `6f2186bd`, arbres locaux modifiés.
+Aucun film rejoué. Sur la graine 68001, `tests/m68k_flow.py` retire
+aussi chaque entrée séparément. La sonde native en $722 distingue le
+RTS traduit du RTS interprété. Les deux instructions doivent conserver
+A7−4 à leur entrée, puis l’appelant doit retrouver A7 initial.
+
+`ctest --test-dir build -R '^m68k_flow$' --output-on-failure` passe
+en 126 s. Les 18 comparaisons via desync passent. Sur MD et Neo Geo,
+les deux parcours mixtes comptent chacun 15 instructions interprétées,
+contre 14 quand les deux entrées sont traduites et 16 sans ces entrées.
+
+**Suite M4.** Vérifier D0 dès le retour du BSR, avant sa réutilisation
+par le programme témoin (1 en reprise normale, 2 après redirection).
+M3 reste en suspens.
+
+### 29 décembre 2026 — M4, D0 au retour du BSR court
+
+Bases deepeel `309d1f43` et m0boy `6f2186bd`, arbres locaux modifiés.
+Dans les projets de portage générés par `tests/m68k_flow.py`, deux
+sondes lisent D0 avant la première instruction après le BSR court.
+Le test exige une seule lecture par exécution, en natif et sous
+`--interp`. Sur MD et Neo Geo, D0 vaut 1 en reprise normale et 2 dans
+les quatre variantes de redirection, y compris les deux parcours mixtes.
+
+`ctest --test-dir build -R '^m68k_flow$' --output-on-failure` passe
+en 124,78 s (18 comparaisons desync, 20 lectures de D0 contrôlées).
+Aucun film rejoué.
+
+**Suite M4.** Tester la transmission des drapeaux de MOVEQ à l’appelant
+avec un résultat nul ou négatif et une branche conditionnelle au retour.
+M3 reste en suspens.
+
+### 29 décembre 2026 — M4, drapeaux N et Z au retour du BSR court
+
+Bases deepeel `309d1f43` et m0boy `6f2186bd`, arbres locaux modifiés.
+Aucun film rejoué. Dans `tests/m68k_flow.py`, l’appelant branche vers
+l’échec en $900 dès le retour si les drapeaux sont incorrects. La graine
+68000 teste MOVEQ #0 avec BNE puis BMI. La graine 68001 teste BPL puis
+BEQ avec MOVEQ #-2 en observation et en fidèle, MOVEQ #-1 après
+redirection. Les deux valeurs négatives gardent le même chemin observé.
+Les sondes de portage exigent désormais D0 = 0 ou $FFFFFFFF.
+
+`ctest --test-dir build -R '^m68k_flow$' --output-on-failure` passe
+en 136,91 s (18 comparaisons desync sur MD et Neo Geo). Contrôle
+ponctuel MD en fidèle sur copies temporaires recompilées : inverser
+séparément chaque condition à BSR+2 ou BSR+6 conduit dans les quatre
+cas au PC $904 après STOP, en natif et sous `--interp` via desync.
+
+**Suite M4.** Précharger X, V et C avant le BSR puis contrôler que
+MOVEQ conserve X et efface V et C au retour. M3 reste en suspens.
+
+### 29 décembre 2026 — M4, conservation de X et effacement de V et C
+
+Bases deepeel `309d1f43` et m0boy `6f2186bd`, arbres locaux modifiés.
+Aucun film rejoué. Dans `tests/m68k_flow.py`, le SR avant BSR vaut
+$2003 sur la graine 68000 et $2013 sur 68001. Après les branches
+contrôlant N et Z, MOVE SR,D5 capture les drapeaux. Le programme exige
+que D5 masqué par $13 vaille respectivement $00 et $10. Une assertion
+protège la cible du BSR court contre un débordement du programme témoin.
+
+`ctest --test-dir build -R '^m68k_flow$' --output-on-failure` passe
+en 118,61 s (18 comparaisons desync sur MD et Neo Geo). Sur six copies
+temporaires MD recompilées en fidèle, inverser dans CMPI.W un seul bit
+attendu (X, V ou C sur chaque graine) mène au STOP d’échec, PC $904,
+en natif et sous `--interp` avec comparaison via desync.
+
+**Suite M4.** Inverser X dans le SR empilé lors de la redirection et
+vérifier que RTE puis MOVEQ transmettent la nouvelle valeur à l’appelant.
+M3 reste en suspens.
+
+### 29 décembre 2026 — M4, inversion de X dans le SR empilé
+
+Bases deepeel `309d1f43` et m0boy `6f2186bd`, arbres locaux modifiés.
+Aucun film rejoué. Sur la graine 68001, après modification du PC de
+reprise, EORI.W #$10,(A7) en $71A inverse X avant RTE. Les interruptions
+de démarrage sautent les deux écritures. En portage, le programme
+synthétique part de SR=$2003 au lieu de $2013 en observation et en
+fidèle. Seul cet octet change dans les deux programmes MD et Neo Geo.
+
+`ctest --test-dir build -R '^m68k_flow$' --output-on-failure` passe
+en 123,22 s (18 comparaisons desync). Sur chaque parcours redirigé,
+les sondes du natif et de l’oracle exigent CCR=$03 avant BSR et $13
+à l’entrée de $720. Après MOVEQ et RTS, le contrôle dans l’appelant
+confirme X=1 et V=C=0. La graine 68000 garde X=0 sans redirection.
+
+**Suite M4.** Retirer le RTE en $71E du profil de portage pour tester
+le passage du gestionnaire natif à un RTE interprété, puis le retour
+à $720 en natif avec le même CCR. Compter séparément les RTE du démarrage.
+M3 reste en suspens.
+
+### 29 décembre 2026 — M4, RTE interprété et reprise native
+
+Base deepeel `309d1f43`, émetteur m0boy `e92cc718`. Aucun film rejoué.
+Sur la graine 68001, `tests/m68k_flow.py` retire $71E du profil
+aminci. À chaque interruption du démarrage, la sonde de l’interpréteur
+doit relever le même A7 que le gestionnaire natif. Pour l’IRQ injectée,
+elle doit relever A7−10. La reprise native en $720 exige A7−4 et
+CCR=$13, puis RTS rend à l’appelant son A7 initial.
+
+`ctest --test-dir build -R '^(m68k_flow|ng_banks_chain)$' --output-on-failure`
+lance les tests de flot et de banques. Les 20 comparaisons de flot via
+desync passent (143,48 s). Aux 14 instructions interprétées du profil
+aminci s’ajoutent le RTE injecté et ceux du démarrage, soit 16 sur MD
+(un au démarrage) et 18 sur Neo Geo (trois au démarrage).
+
+**Suite M4.** Retirer ensemble $71E et $720 pour vérifier que deux
+instructions interprétées successives traversent la redirection avant
+la reprise native au RTS en $722. M3 reste en suspens.
