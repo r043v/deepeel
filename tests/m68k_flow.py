@@ -12,7 +12,7 @@ from md_wram_chain import result as md_result
 from ng_banks_chain import ENV, cov_rows, result as ng_result, run
 
 
-def generate(cart, md, seed, *, redirect=False, rewrite_return=False, direct_depth=0):
+def generate(cart, md, seed, *, redirect=False, rewrite_return=False, direct_depth=0, inner_only=False):
     rng = random.Random(seed)
     if md:
         rom, ram = md_rom(0x4000), 0xFF0000
@@ -62,10 +62,14 @@ def generate(cart, md, seed, *, redirect=False, rewrite_return=False, direct_dep
         patch = 0x602
         if direct_depth == 2:
             _asm(rom, 0x602, 0x6100, 0x640 - 0x604, 0x4E75)  # BSR.W / RTS
-            patch = _asm(rom, 0x640, 0x588F)  # ADDQ.L #4,A7 drops the inner return
+            # NOP preserves both slots. ADDQ.L #4,A7 drops the inner return.
+            patch = _asm(rom, 0x640, 0x4E71 if inner_only else 0x588F)
         _asm(rom, patch, 0x2EBC, 0, 0x760, 0x4E75)  # MOVE.L #$760,(A7) / RTS
-        # Repeat MOVEQ #0,D2 and jump straight to the first JSR.
-        _asm(rom, 0x760, 0x7400, 0x6000, word_return + 2 - 0x764)
+        if inner_only:
+            _asm(rom, 0x760, 0x4E75)  # RTS through the original outer slot
+        else:
+            # Repeat MOVEQ #0,D2 and jump straight to the first JSR.
+            _asm(rom, 0x760, 0x7400, 0x6000, word_return + 2 - 0x764)
 
     # Absolute short and PC-relative JSR. Check both effects before reusing D2.
     _asm(rom, 0x500, 0x7403, 0x4E75)  # MOVEQ #3,D2
@@ -141,15 +145,16 @@ def schedule_irq(project, md, short_call):
     path.write_text(source.replace(anchor, hook))
 
 
-def probe_calls(path, source, short_call, resume_pc, returns):
+def probe_calls(path, source, short_call, resume_pc, returns, stale_returns):
     for direct_pc in returns:
         # Observe the actual return inside the caller, before its PC/budget guard.
         check = b'if (pc_ != 0x%xu || M68K_OVER) goto out;' % direct_pc
         source = source.replace(check, br'fprintf(stderr, "flow-direct=guard,%x,%%x,%%x,%%d\n", pc_, m->a[7], !!M68K_OVER); ' % direct_pc + check)
+    for direct_pc in stale_returns:
         stale = b'L_%06x:' % direct_pc
         source = source.replace(stale, stale + br' fprintf(stderr, "flow-stale\n");')
     if returns:
-        for pc in (0x600, 0x608, 0x640, 0x648, 0x760, returns[0] + 2):
+        for pc in (0x600, 0x608, 0x640, 0x648, 0x760, returns[0], returns[0] + 2):
             label = b'L_%06x:' % pc
             source = source.replace(label, label + br' fprintf(stderr, "flow-direct=pc,%x,%%x,%%u\n", m->a[7], depth_);' % pc)
 
@@ -239,15 +244,18 @@ def check(deepeel, recomp, system, root, seed):
             assert extra & rows == extra - omitted and {0x722, short_call + 6} <= rows
             cases.append((profile, tag, omitted))
     else:
-        for depth, extra in ((1, (0x608,)), (2, (0x606, 0x640, 0x642, 0x648))):
-            tag = f"port_direct_{depth}"
+        for tag, depth in (("port_direct_1", 1), ("port_direct_2", 2), ("port_inner", 2)):
+            inner_only = tag == "port_inner"
+            extra = (0x608,) if depth == 1 else (0x606, 0x640, 0x642, 0x648)
+            if not inner_only:
+                extra += (0x762,)
             image = work / (tag + cart.suffix)
-            layout = generate(image, md, seed, direct_depth=depth)
+            layout = generate(image, md, seed, direct_depth=depth, inner_only=inner_only)
             assert layout == (passed, blocks, short_call, word_return)
             profile = work / (tag + ".cov")
             sparse(profile, set(blocks[::2]))
             with profile.open("a") as out:
-                for addr in (*extra, 0x760, 0x762):
+                for addr in (*extra, 0x760):
                     out.write(f"00 {addr:04x} 21 1\n")
             assert {0x600, 0x602, word_return, word_return + 2} <= cov_rows(profile).keys()
             direct_cases[tag] = (image, (word_return, 0x606)[:depth])
@@ -261,6 +269,7 @@ def check(deepeel, recomp, system, root, seed):
             options.append("--md-port" if md else "--neogeo-port")
         image = irq_cart if port and seed & 1 else cart
         image, returns = direct_cases.get(tag, (image, ()))
+        stale_returns = returns[1:] if tag == "port_inner" else returns
         resume_pc = short_call + 2
         if tag.startswith("port_rewritten"):
             image, resume_pc = rewritten, 0x740
@@ -277,7 +286,7 @@ def check(deepeel, recomp, system, root, seed):
                       % short_call)
             if resume_pc != short_call + 2:
                 probe += br' if (m->pc == 0x%xu) fprintf(stderr, "flow-stale\n");' % (short_call + 2)
-            for direct_pc in returns:
+            for direct_pc in stale_returns:
                 probe += br' if (m->pc == 0x%xu) fprintf(stderr, "flow-stale\n");' % direct_pc
             if omitted:
                 probe += br' if (m->pc == 0x71e || m->pc == 0x720 || m->pc == 0x722 || m->pc == 0x740 || m->pc == 0x744) fprintf(stderr, "flow-step%x=%x\n", m->pc, m->a[7]);'
@@ -289,7 +298,7 @@ def check(deepeel, recomp, system, root, seed):
             assert source.count(b"M68K_OVER || depth_ >= 16u") == sites, path
             assert source.count(b"depth_ + 1u") == sites, path
             if sites:
-                probe_calls(path, source, short_call, resume_pc, returns)
+                probe_calls(path, source, short_call, resume_pc, returns, stale_returns)
             calls.extend(re.findall(rb"/\* (0x(?:6160|6100|4eb8|4eba)u) \*/[^/]*?/\* direct call", source))
         expected = [b"0x4eb8u", b"0x4ebau", b"0x6100u", b"0x6160u"]
         expected.extend([b"0x4eb8u", b"0x4ebau", b"0x6100u"])
@@ -334,12 +343,21 @@ def check(deepeel, recomp, system, root, seed):
                 # The guards report expected PC, actual PC, SP and M68K_OVER.
                 # Instruction probes report PC, SP and call depth.
                 path_events = [f'pc,600,{sp - 4:x},1']
-                if len(returns) == 2:
-                    path_events.extend([f'pc,640,{sp - 8:x},2', f'pc,648,{sp - 4:x},2'])
+                if tag == "port_inner":
+                    path_events.extend([
+                        f'pc,640,{sp - 8:x},2', f'pc,648,{sp - 8:x},2',
+                        f'guard,606,760,{sp - 4:x},0',
+                        f'guard,{word_return:x},760,{sp - 4:x},0',
+                        f'pc,760,{sp - 4:x},0', f'pc,{word_return:x},{sp:x},0',
+                    ])
                 else:
-                    path_events.append(f'pc,608,{sp - 4:x},1')
-                path_events.extend(f'guard,{pc:x},760,{sp:x},0' for pc in reversed(returns))
-                path_events.extend([f'pc,760,{sp:x},0', f'pc,{word_return + 2:x},{sp:x},0'])
+                    if len(returns) == 2:
+                        path_events.extend([f'pc,640,{sp - 8:x},2', f'pc,648,{sp - 4:x},2'])
+                    else:
+                        path_events.append(f'pc,608,{sp - 4:x},1')
+                    path_events.extend(f'guard,{pc:x},760,{sp:x},0' for pc in reversed(returns))
+                    path_events.append(f'pc,760,{sp:x},0')
+                path_events.append(f'pc,{word_return + 2:x},{sp:x},0')
                 assert direct == path_events, direct
             expected_stack = [('before', sp), ('yield-budget', sp - 4), ('irq', sp - 10)]
             if interp_rte:

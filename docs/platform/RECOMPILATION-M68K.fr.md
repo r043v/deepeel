@@ -638,3 +638,21 @@ Les 38 comparaisons desync passent. Les deux profondeurs conservent
 **Suite M4.** Réécrire uniquement le retour interne pour reprendre dans
 le premier sous-programme puis vérifier son RTS vers l’appelant initial.
 M3 reste en suspens.
+
+### 29 décembre 2026 — M4, conservation du retour externe
+
+Bases deepeel `b89dd6ad` et m0boy `e92cc718`. Aucun film rejoué.
+Sur la graine 68000, `port_inner` remplace ADDQ.L #4,A7 par NOP en
+$640. Le RTS en $648 dépile uniquement le retour interne réécrit.
+Les deux appelants voient $760 avec A7−4 et du budget restant.
+Le répartiteur reprend à profondeur zéro en $760. Le second RTS
+rejoint la continuation externe avec A7 restauré. Seul $606 est
+interdit dans les deux modes.
+
+Essai ciblé de `tests/m68k_flow.py` sur les trois profils d’appel
+direct de la graine 68000, MD et Neo Geo. Les six comparaisons
+`deepeel desync` avec `--interp` passent avec 14 replis chacune.
+
+**Suite M4.** Retirer $760 du profil pour vérifier le passage par
+le RTS interprété puis la reprise native à la continuation externe.
+M3 reste en suspens.
