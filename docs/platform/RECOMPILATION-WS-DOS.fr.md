@@ -432,7 +432,7 @@ hôte. L’écart a été localisé par recherche du premier pas différent : `d
 encodages non définis (`8C`/`8E` segment ≥ 4, `8F`, `C6`/`C7`, `C0`/`C1`/`D0`–`D3` avec `reg` non défini) que la
 traduction laisse à l’interpréteur. Restent pour l’étape 2 : factorisation et profil NEC.
 
-La même comparaison couvre maintenant le Z80 et le 6502 (`isa_decoders`) : aucun écart de longueur ni de destination
+La même comparaison couvre le Z80, le 6502 et le SM83 (`isa_decoders`, 2 000 000 de suites en SM83) : aucun écart de longueur ni de destination
 sur les instructions documentées (2 000 000 et 1 000 000 de suites) ; les opcodes 6502 non documentés sont laissés à
 l’interpréteur par la traduction.
 

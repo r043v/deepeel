@@ -1,4 +1,4 @@
-// deepeel's analysis decoders against m0boy's translation decoders (Z80, 6502): random byte strings, same length
+// deepeel's analysis decoders against m0boy's translation decoders (Z80, 6502, SM83): random byte strings, same length
 // and, for a direct transfer, same destination.
 #include <cstdint>
 #include <cstdio>
@@ -6,7 +6,8 @@
 #include <map>
 #include "m0boy/cpu/m6502/decoder.h"
 #include "m0boy/cpu/z80/decoder.h"
-extern "C" int isa_shim_flow(int m6502, const uint8_t *bytes, uint32_t pc, long *target);
+#include "recompiler/cpu/sm83/sm83.h"
+extern "C" int isa_shim_flow(int which, const uint8_t *bytes, uint32_t pc, long *target);
 
 struct Buffer : m0boy::ByteReader {
     uint8_t b[16];
@@ -14,7 +15,7 @@ struct Buffer : m0boy::ByteReader {
 };
 
 template <class Decoder>
-static int compare(const char *name, int m6502, unsigned long rounds)
+static int compare(const char *name, int which, unsigned long rounds)
 {
     Buffer memory;
     const Decoder decoder(memory);
@@ -26,7 +27,7 @@ static int compare(const char *name, int m6502, unsigned long rounds)
         for (auto &v : memory.b) v = uint8_t(next());
         const uint8_t *b = memory.b;
         long target;
-        const int alen = isa_shim_flow(m6502, b, 0x1000, &target);
+        const int alen = isa_shim_flow(which, b, 0x1000, &target);
         const auto m = decoder.decode(0x1000);
         const bool aok = alen > 0, mok = m.length != 0;
         if (!aok || !mok) { one_side += aok != mok; continue; }
@@ -45,9 +46,26 @@ static int compare(const char *name, int m6502, unsigned long rounds)
     return lengths.empty() && targets.empty() ? 0 : 1;
 }
 
+// The SM83 decoder of the translation gives no flow: its direct destinations come from the opcode.
+struct Sm83Decoder {
+    const m0boy::ByteReader &memory;
+    explicit Sm83Decoder(const m0boy::ByteReader &m) : memory(m) {}
+    struct Result { size_t length; bool undocumented; std::optional<uint16_t> target; };
+    Result decode(uint16_t address) const
+    {
+        const auto in = m0recomp::sm83::decode(memory, address, 0);
+        Result out{in.length, false, {}};
+        const uint8_t op = in.opcode;
+        if (op == 0x18 || (op & 0xe7) == 0x20) out.target = uint16_t(address + 2 + int8_t(in.operand));
+        else if (op == 0xc3 || op == 0xcd || (op & 0xe7) == 0xc2 || (op & 0xe7) == 0xc4) out.target = in.operand;
+        return out;
+    }
+};
+
 int main()
 {
     int bad = compare<m0boy::cpu::z80::Decoder>("z80", 0, 2000000);
     bad |= compare<m0boy::cpu::m6502::Decoder>("m6502", 1, 1000000);
+    bad |= compare<Sm83Decoder>("sm83", 2, 2000000);
     return bad;
 }
