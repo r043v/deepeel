@@ -1196,6 +1196,19 @@ if(TARGET deepeel AND TARGET m0recomp)
       set_tests_properties(bench_${platform} PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77 LABELS "conformance;bench"
         ENVIRONMENT "M0BOY_DIR=${M0BOY_DIR};SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
     endforeach()
+    # PICO-8 needs a femto8 checkout (FEMTO8_DIR): its z8lua parser in m0recomp, its machine as the reference
+    if(TARGET p8c)
+      add_test(NAME bench_pico8 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/bench_platforms.py
+        --m0recomp $<TARGET_FILE:m0recomp> --deepeel $<TARGET_FILE:deepeel>
+        --work ${CMAKE_CURRENT_BINARY_DIR}/bench/pico8
+        --check ${CMAKE_CURRENT_SOURCE_DIR}/bench_reference.json pico8)
+      set_tests_properties(bench_pico8 PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77 LABELS "conformance;bench")
+      add_test(NAME pico8_desync COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/pico8_desync.py
+        --generator $<TARGET_FILE:m0recomp> --deepeel $<TARGET_FILE:deepeel> --lib $<TARGET_FILE:libdsy4>
+        --femto ${FEMTO8_DIR})
+      set_tests_properties(pico8_desync PROPERTIES TIMEOUT 900 LABELS conformance
+        ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
+    endif()
   endif()
 endif()
 

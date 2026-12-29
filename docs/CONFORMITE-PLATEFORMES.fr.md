@@ -45,7 +45,7 @@ Les points sont ceux de [CONVENTIONS-PLATEFORMES](CONVENTIONS-PLATEFORMES.fr.md)
 | DOS (LE) | conforme — `cov_loop_dos` | conforme — `cov_loop_dos`, `dos_end_to_end` | conforme — `dos_end_to_end`, `dos_random` | conforme — `one_translator_per_processor` | conforme — `bench_dos` (19,29 ; `bench_dos_com` hors recompilation) | conforme — `cov_loop_dos`, `dos_end_to_end` |
 | Cortex-M0+ META | conforme — `cov_loop_meta` | conforme — `cov_loop_meta` | conforme — `m0plus_native_end_to_end`, `m0plus_random` | conforme — `one_translator_per_processor` | conforme — `bench_meta` (12,11) | conforme — `cov_loop_meta` |
 | Cortex-M0+ Pokitto | conforme — `cov_loop_pokitto` | conforme — `cov_loop_pokitto` | conforme — `m0plus_native_end_to_end`, `m0plus_random` | conforme — `one_translator_per_processor` | conforme — `bench_pokitto` (19,0) | conforme — `cov_loop_pokitto` |
-| PICO-8 | impossible — pas de code binaire invité | sans objet — aucun repli interprété | non conforme — comparé à femto8 (`pico8_native_end_to_end`, `tests/pico8_desync.py`), pas de `--interp` | conforme — `one_translator_per_processor` | non conforme — aucun coût consigné | impossible — pas de code binaire invité |
+| PICO-8 | impossible — pas de code binaire invité | sans objet — aucun repli interprété | non conforme — comparé à femto8 (`pico8_native_end_to_end`, `tests/pico8_desync.py`), pas de `--interp` | conforme — `one_translator_per_processor` | conforme — `bench_pico8` (30,92 par opcode Lua) | impossible — pas de code binaire invité |
 
 Les valeurs entre parenthèses sont celles de `memscan/tests/bench_reference.json`, reprises dans
 `CONVENTIONS-PLATEFORMES.fr.md` et `PERFORMANCES-PLATEFORMES.fr.md` (contrôle par `ctest -R 'bench_(snes|ws|ws_port|dos_com)$'`).
@@ -513,9 +513,9 @@ Section corrigée à la relecture : le relevé initial a été fait dans une cop
 
 ## Manques classés du plus petit au plus gros
 
-13. **PICO-8 : oracle hors du programme généré, coût non mesuré** (coût : moyen à gros). Action :
-    enregistrer `tests/pico8_desync.py` dans CTest quand femto8 est présent, mesurer le coût par
-    opcode Lua, puis décider de l'option `--interp`.
+13. **PICO-8 : oracle hors du programme généré, coût non mesuré** — comblé le 29 décembre 2026 pour les tests : CTest
+    `pico8_desync` (comparaison à femto8) et `bench_pico8` (30,92 instructions hôte par opcode Lua : calcul 7,33,
+    tables 54,50), déclarés quand femto8 est présent. Pas d'option `--interp` : femto8 reste la référence.
 
 ## Remarques hors manques
 

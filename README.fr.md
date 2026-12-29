@@ -1,46 +1,128 @@
 # deepeel
 
 *English version: [README.md](README.md).*
-[Installation et compilation sous Windows](docs/WINDOWS.fr.md)
-
 
 ![deepeel](deepeel.live.coverage.png)
 
-deepeel découvre la **couverture** des ROMs de manière générique : il exécute
-la ROM dans la machine correspondante du dépôt **m0boy** (embarquée comme
-dépendance `M0BOY_DIR`), consigne tout (octets exécutés, lectures de données
-ROM, accès registres, copies ROM→VRAM/RAM, changements de banque) et produit
-carte, rapport et export de couverture — même fenêtre SDL2, même noyau
-d'exploration (`src/explore/core.c`), mêmes sorties pour toutes les
-plateformes.
+**deepeel découvre ce que le code d'une ROM est vraiment.** Il fait tourner le jeu dans la machine
+correspondante de [m0boy](https://github.com/r043v/m0boy), consigne tout ce qui se passe (octets exécutés,
+lectures de données, accès aux registres, copies ROM→VRAM/RAM, changements de banque) et produit une carte, un
+rapport et un fichier de couverture que m0boy compile en programme natif. Même fenêtre, même noyau d'exploration
+et mêmes sorties sur toutes les plateformes.
 
-## Méthodes
+```bash
+deepeel jeu.gb             # de la ROM au binaire recompilé pour cet ordinateur
+```
 
-- **Recherche statique** : désassemblage, provenance des sauts indirects
-  (tables de pointeurs), détection de données.
-- **Replay TAS** : rejeu d'un film TAS (vmv/vbm/bk2/gbm/fm2/gmv/log, `.smv`
-  pour SNES, `.bkm` pour Saturn) ; métadonnées obligatoires depuis l'API
-  TASVideos (`deepeel tasdb`).
-- **Replay humain** : sessions jouées, instantanés relançables.
-- **Play random** : exploration autonome à fourches — les deux issues de
-  chaque conditionnel, forks d'IRQ, dédup d'états, éviction par contexte,
-  anti-boucles bornées et rapportées (spool disque, `--resume`).
-- Campagnes multi-ROMs (`tools/scan_all.py`) et ponts machines externes
-  (libretro, BizHawk).
+## Niveau par plateforme
 
-## Plateformes sources supportées
+<!-- levels:begin (tools/readme_levels.py in deepeel) -->
 
-GB/GBC · SNES · NES · PC Engine · Mega Drive · SG-1000 / Master System /
-Game Gear · MSX · Neo Geo Pocket · WonderSwan · GP32 · Game Boy Advance · Neo Geo MVS · Saturn ·
-DOS.
+Ces pourcentages sont une **grille de maturité**, et non la part du code d'un jeu qui est découverte ou compilée : ce total est inconnu et change d'un jeu à l'autre. Chaque critère pèse autant. ● fait, avec un test ou un rejeu documenté · ◐ partiel · ○ absent · — sans objet (hors calcul).
 
-Sur les parcours recompilés mesurés, le coût passe de 46,35 à 35,29
-instructions x86 par pas sur GP32 et de 83,57 à 60,29 sur GBA,
-périphériques compris. Le rendu GBA reste logiciel.
-Voir le [bilan ARMv4T](docs/platform/gp32/ARMv4T.fr.md) et le
-[plan du rendu GBA natif Vulkan](docs/platform/gba/PLAN-GBA-VULKAN.fr.md).
+| Plateforme source | Couverture | Recompilation |
+|---|---:|---:|
+| Game Boy | 90 % | 100 % |
+| Game Boy Color | 100 % | 70 % |
+| NES | 90 % | 100 % |
+| SNES | 70 % | 80 % |
+| SG-1000 | 60 % | 100 % |
+| Master System | 80 % | 100 % |
+| Game Gear | 80 % | 100 % |
+| MSX1 | 60 % | 100 % |
+| PC Engine | 70 % | 100 % |
+| PC Engine CD | 60 % | 60 % |
+| Mega Drive | 90 % | 100 % |
+| Neo Geo MVS | 100 % | 80 % |
+| Neo Geo Pocket | 80 % | 80 % |
+| WonderSwan | 90 % | 80 % |
+| Vectrex | 67 % | 60 % |
+| Saturn | 80 % | 70 % |
+| Game Boy Advance | 80 % | 60 % |
+| GP32 | 33 % | 30 % |
+| DOS | 67 % | 40 % |
+| META firmware (Cortex-M0+) | 67 % | 60 % |
+| Pokitto firmware (Cortex-M0+) | 67 % | 40 % |
+| PICO-8 (Lua) | — | 62 % |
+| **Ensemble** | **75 %** | **76 %** |
 
-## Construction
+### Couverture
+
+| Plateforme source | Exploré | Carte relue sans manque | Éclaireur natif | Films TAS | Film synchrone | % |
+|---|:---:|:---:|:---:|:---:|:---:|---:|
+| Game Boy | ● | ● | ● | ● | ◐ | 90 % |
+| Game Boy Color | ● | ● | ● | ● | ● | 100 % |
+| NES | ● | ● | ● | ● | ◐ | 90 % |
+| SNES | ● | ● | ○ | ● | ◐ | 70 % |
+| SG-1000 | ● | ● | ○ | ● | ○ | 60 % |
+| Master System | ● | ● | ● | ● | ○ | 80 % |
+| Game Gear | ● | ● | ● | ● | ○ | 80 % |
+| MSX1 | ● | ● | ○ | ● | ○ | 60 % |
+| PC Engine | ● | ● | ○ | ● | ◐ | 70 % |
+| PC Engine CD | ● | ● | ○ | ● | ○ | 60 % |
+| Mega Drive | ● | ● | ● | ● | ◐ | 90 % |
+| Neo Geo MVS | ● | ● | ● | ● | ● | 100 % |
+| Neo Geo Pocket | ● | ● | ● | ● | ○ | 80 % |
+| WonderSwan | ● | ● | ● | ● | ◐ | 90 % |
+| Vectrex | ● | ● | ○ | — | — | 67 % |
+| Saturn | ● | ○ | ● | ● | ● | 80 % |
+| Game Boy Advance | ● | ○ | ● | ● | ● | 80 % |
+| GP32 | ● | ○ | ○ | — | — | 33 % |
+| DOS | ● | ● | ○ | — | — | 67 % |
+| META firmware (Cortex-M0+) | ● | ● | ○ | — | — | 67 % |
+| Pokitto firmware (Cortex-M0+) | ● | ● | ○ | — | — | 67 % |
+| PICO-8 (Lua) | — | — | — | — | — | — |
+
+### Recompilation
+
+| Plateforme source | Natif vérifié | Mode portage | Coût surveillé | Vulkan | Console portable | % |
+|---|:---:|:---:|:---:|:---:|:---:|---:|
+| Game Boy | ● | ● | ● | ● | ● | 100 % |
+| Game Boy Color | ● | ◐ | ● | ● | ○ | 70 % |
+| NES | ● | ● | ● | ● | ● | 100 % |
+| SNES | ● | ● | ● | ● | ○ | 80 % |
+| SG-1000 | ● | ● | ● | ● | ● | 100 % |
+| Master System | ● | ● | ● | ● | ● | 100 % |
+| Game Gear | ● | ● | ● | ● | ● | 100 % |
+| MSX1 | ● | ● | ● | ● | ● | 100 % |
+| PC Engine | ● | ● | ● | ● | ● | 100 % |
+| PC Engine CD | ● | ○ | ● | ● | ○ | 60 % |
+| Mega Drive | ● | ● | ● | ● | ● | 100 % |
+| Neo Geo MVS | ● | ● | ● | ● | ○ | 80 % |
+| Neo Geo Pocket | ● | ● | ● | ● | ○ | 80 % |
+| WonderSwan | ● | ● | ● | ● | ○ | 80 % |
+| Vectrex | ● | ○ | ● | ○ | ● | 60 % |
+| Saturn | ● | ● | ◐ | ● | ○ | 70 % |
+| Game Boy Advance | ● | ◐ | ◐ | ● | ○ | 60 % |
+| GP32 | ● | ○ | ◐ | ○ | ○ | 30 % |
+| DOS | ● | ○ | ● | ○ | ○ | 40 % |
+| META firmware (Cortex-M0+) | ● | ○ | ● | ○ | ● | 60 % |
+| Pokitto firmware (Cortex-M0+) | ● | ○ | ● | ○ | ○ | 40 % |
+| PICO-8 (Lua) | ◐ | — | ● | ○ | ● | 62 % |
+
+**Couverture** (deepeel) : la machine tourne et s'explore par fourches ; le recompilateur relit la carte exportée et ne laisse aucune
+instruction à interpréter sur les fixtures ; les campagnes recompilent le jeu et le font explorer ; les films TAS
+de la plateforme s'ouvrent ; un film de référence se rejoue en synchro (● jusqu'au bout, ◐ sur une partie).
+
+**Recompilation** (m0boy) : code natif comparé à l'interpréteur ou à une machine de référence ; mode portage
+testé (le jeu comme programme C plutôt que machine émulée) ; instructions hôte par instruction invitée
+surveillées par CTest ; rendu Vulkan ; console portable en plus du PC.
+
+<!-- levels:end -->
+
+## Comment il explore
+
+- **Analyse statique** : désassemblage, provenance des sauts indirects (tables de pointeurs), détection des
+  données.
+- **Rejeu TAS** : films TASVideos (vbm, bk2, fm2, gmv, smv…), dont les métadonnées viennent de l'API TASVideos
+  (`deepeel tasdb`).
+- **Rejeu humain** : sessions jouées et instantanés relançables.
+- **Exploration autonome** : les deux issues de chaque conditionnel, forks d'IRQ, déduplication des états,
+  boucles bornées et comptées, file sur disque et `--resume`.
+- **Éclaireur natif** : quand la couverture plafonne, le jeu est recompilé avec ce qui a été trouvé et joué en
+  natif ; ce qu'il doit encore interpréter revient dans l'exploration.
+
+## Construire
 
 ```bash
 cmake -G Ninja -B build . -DBUILD_TESTS=ON
@@ -48,86 +130,66 @@ ninja -C build
 ctest --test-dir build --output-on-failure
 ```
 
-SDL2 est optionnel (`-DBUILD_GUI=OFF` pour s'en passer).
-
-L'optimisation au lien (LTO) est activée sur tout l'arbre quand la chaîne
-d'outils la supporte, machine GB m0boy générée comprise ; les runtimes dont
-les symboles sont renommés par objcopy (`*_raw`) restent des objets ordinaires.
-Une construction profil-guidée entraîne chaque machine sur une ROM réelle :
+m0boy est nécessaire (`-DM0BOY_DIR=`, `../m0boy` par défaut). SDL2 est facultative (`-DBUILD_GUI=OFF`). Une
+construction guidée par profil entraîne chaque machine sur une vraie ROM de chaque plateforme :
 
 ```bash
-cmake -DROM=jeu.gb[;md.gen;nes.nes;...] -P cmake/pgo.cmake   # -> build-pgo/deepeel
+cmake -DROM="rom.gb;md.gen;nes.nes" -P cmake/pgo.cmake   # -> build-pgo/deepeel
 ```
 
-## Usage
+## Utiliser
 
 ```bash
-deepeel jeu.gb         # le système vient du fichier (extension puis en-tête)
+deepeel jeu.gb                      # campagne, puis recompilation et entraînement du binaire
+deepeel jeu.gb --time 180           # couverture écourtée à 3 minutes
+deepeel jeu.gb --no-build           # couverture seule, jusqu'à épuisement ou Ctrl-C
 deepeel explore rom.gb --tas film.bk2 --watch 10 --mapwin 2
 deepeel saturn explore jeu.cue --bios-hle us-1.00a
-deepeel lr explore core.so rom.sfc
-deepeel map rom.gb     # carte statique seule
+deepeel lr explore core.so rom.sfc  # à travers un cœur libretro
+deepeel map rom.gb                  # carte statique seule
 deepeel dis rom.gb 2:4000 12
 ```
 
-Les sorties vont dans `<nom>.deepeel/` : carte PNG, `.txt`, `.json`, `.cov`
-et `state/` (reprise automatique, SIGINT compris). Le run s'arrête à
-l'épuisement, sur SIGINT, ou après 15 minutes sans nouvel octet de ROM.
+`deepeel jeu.gb` mène une campagne (films TAS quand TASVideos en a, mode démonstration, appuis aléatoires
+repartant d'instantanés) dans `<nom>.deepeel/`, puis recompile le jeu dans `<nom>.deepeel/build/`. Elle s'arrête
+à l'épuisement, sur Ctrl-C ou fermeture de la fenêtre, après `--time` secondes, ou après 15 minutes sans nouvel
+octet de ROM. `--tas` prend un fichier de film ou un identifiant TASVideos (`5863M`, `9135S`) ; un film d'une
+autre console ou d'une autre ROM est refusé (`--tas-any-rom` passe outre pour la ROM).
 
-## deepeel desync
+Un binaire généré lancé avec `M0_COVERAGE=1` écrit ce qu'il a dû interpréter ; le `deepeel ROM` suivant le
+relit et la construction suivante le compile.
 
-Outil complet de recherche de **déviance** entre plusieurs sources
-d'émulation : il rejoue la même entrée (film, session) sur plusieurs machines
-— m0boy, cœurs libretro, BizHawk, patches d'émulateurs fournis dans `tools/`
-— et compare leurs états pas à pas pour localiser la première divergence
-(lecture, registre, timing). Utilisé pour valider les machines m0boy et les
-profils de compatibilité (`deepeel compat`).
+DOS fait exception : `deepeel PROGRAMME.EXE` publie un hôte natif qui interprète le programme. Le recompilateur
+x86 de m0boy s'emploie pour l'instant à part.
 
-Les captures utilisent le format **DSY3** : un enregistrement de trame toutes
-les `interval` trames (blocs mémoire complets — un bloc par domaine de la
-machine, plus des `events` de 16 octets par IRQ/DMA/changement de
-banque/écriture de registre), et entre deux enregistrements seulement les
-plages d'octets modifiées depuis le précédent ; le lecteur reconstruit
-toujours les blocs complets, les comparateurs ne voient pas la différence
-(une nouvelle plateforme ne déclare que ses domaines). `deepeel desync pack`
-réécrit n'importe quelle capture (DSY1/DSY2, y compris les dumps
-Lua/C#/Python des émulateurs de référence) dans cette disposition ;
-`desync log` compare des journaux d'événements ordonnés (commandes CD, IRQ)
-et `desync image` extrait les trames vidéo RGB888 pour apparier deux
-exécutions trame par trame. Pour la synchronisation d'un TAS, les **patches
-de compatibilité** (`profiles/compat/`, patches d'émulateurs dans `tools/`)
-entre m0boy et l'émulateur source du film TAS sont appliqués : le rejeu doit
-accepter le film comme son émulateur d'origine l'a fait (modes frontière
-`snes9x`, `lsnes-v085`, `bsnes-v087-randomized` pour la SNES, et les profils
-par émulateur de `deepeel compat`).
+## deepeel desync : traquer les divergences
 
-## m0boy
+La même entrée (film ou session) est rejouée sur plusieurs machines (m0boy, cœurs libretro, BizHawk, patchs
+d'émulateurs de `tools/`) et leurs états sont comparés pas à pas jusqu'au premier écart : lecture, registre,
+timing. Il valide les machines m0boy, les binaires recompilés et les profils de compatibilité (`deepeel compat`).
 
-deepeel est lié à [m0boy](https://github.com/r043v/m0boy), le multi-émulateur et
-recompilateur : il fournit les machines embarquées (`M0BOY_DIR`) et **exploite
-les couvertures** produites par deepeel (`.cov`, cartes PNG, code en RAM)
-pour guider sa recompilation — voir
-[docs/m0boy-consommation.fr.md](docs/m0boy-consommation.fr.md). La boucle se
-ferme avec [gm0](https://github.com/r043v/gm0), qui rejoue les firmwares et
-enregistre les sessions qui étendent la couverture suivante.
+Les captures utilisent le format **DSY4** (`desync/`, intégré ; `-DDESYNC_DIR=` pour un autre emplacement) :
+blocs mémoire complets par domaine à intervalles, seules les plages modifiées entre deux, et des événements de
+16 octets (IRQ, DMA, banque, écriture de registre). `desync align` trouve le décalage de trames entre deux
+captures, `desync log` compare des journaux d'événements ordonnés, `desync image` extrait les images.
 
 ## Documentation
 
-La norme de couverture commune à toutes les plateformes est
-[docs/COUVERTURE.fr.md](docs/COUVERTURE.fr.md) ; chaque plateforme a sa page
-dans `docs/platform/` (index : [docs/README.md](docs/README.md)), le bilan des techniques essayées
-est [docs/CATALOGUE.fr.md](docs/CATALOGUE.fr.md).
+La [norme de couverture](docs/COUVERTURE.fr.md), les [conventions des plateformes](docs/CONVENTIONS-PLATEFORMES.fr.md)
+et leur [état](docs/CONFORMITE-PLATEFORMES.fr.md), l'[index](docs/README.md), les
+[techniques essayées](docs/CATALOGUE.fr.md), les [émulateurs des films](docs/EMULATEURS.fr.md) et
+l'[interface avec m0boy](docs/m0boy-consommation.fr.md).
 
-## Layout
+## Organisation
 
-- `src/core/` — formats, cartouches, films TAS, désync, profils émulateurs.
-- `src/cpu/` — décodeurs statiques (sm83, z80, m6502, m68k, tlcs900, v30mz).
-- `src/mach/` — pont vers les machines m0boy embarquées.
-- `src/platform/<sys>/` — registre matériel par plateforme.
-- `src/explore/` — moteur à fourches, dédup, frontière/spool, arbre commun.
-- `src/report/`, `src/gui/` — rapports et fenêtres SDL2.
-- `tools/`, `profiles/`, `tests/`, `docs/` — campagnes, profils de
-  compatibilité, fixtures générées (aucune ROM dans le dépôt), documentation.
+- `src/core/` — formats, cartouches, films TAS, profils d'émulateurs.
+- `src/cpu/`, `src/mach/` — décodeurs statiques et pont vers les machines m0boy.
+- `src/platform/<système>/`, `src/profiles/` — registres matériels et profil de campagne de chaque plateforme.
+- `src/explore/` — noyau d'exploration et campagnes.
+- `desync/`, `src/report/`, `src/gui/` — comparaison, rapports, fenêtres.
+- `tools/`, `profiles/`, `tests/`, `docs/` — outils, profils de compatibilité, fixtures générées.
 
-Projet volontairement et massivement vibe codé (GLM, Claude, GPT), guidé et
-testé par r043v. Le projet a pris source depuis [gbrecomp](https://github.com/arcanite24/gb-recompiled).
+Aucune ROM, aucun BIOS ni sortie de jeu dans ce dépôt.
+
+deepeel est volontairement et massivement vibe codé (GLM, Claude, GPT), guidé et testé par r043v. Il est parti de
+[gbrecomp](https://github.com/arcanite24/gb-recompiled). MIT, voir [LICENSE](LICENSE).

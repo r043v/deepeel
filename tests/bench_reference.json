@@ -61,5 +61,8 @@
  },
  "pokitto": {
   "native": 19.0
+ },
+ "pico8": {
+  "native": 30.92
  }
 }

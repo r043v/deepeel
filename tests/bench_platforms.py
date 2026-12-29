@@ -1904,7 +1904,32 @@ def bench_saturn(args):
             "fixture": "Saturn synthetic SH-2 9-instruction loop (ALU, BRA + delay-slot NOP), 100000/200000 instructions, same state hash"}
 
 
+def bench_pico8(args):
+    """Host instructions per Lua opcode. No interpreter mode: the reference is femto8 (pico8_desync.py).
+    Each loop has a known opcode count per turn: calc = ADD, BXOR, FORLOOP; table = SETTABLE, GETTABLE,
+    ADD, FORLOOP. Two loop lengths cancel the fixed cost of the frame."""
+    loops = {"calc": ("local s=0 for i=1,{k} do s+=i s^^=i end r=s", 3),
+             "table": ("local s,t=0,{{0}} for i=1,{k} do t[1]=i s+=t[1] end r=s", 4)}
+    frames, small, large = 20, 5000, 15000
+    work = pathlib.Path(args.work)
+    costs = {}
+    for name, (body, opcodes) in loops.items():
+        counts = []
+        for k in (small, large):
+            cart = work / f"{name}_{k}.p8"
+            cart.write_text("pico-8 cartridge // http://www.pico-8.com\nversion 42\n__lua__\n"
+                            f"r=0\nfunction _update()\n {body.format(k=k)}\nend\n")
+            exe = build_project(args.m0recomp, "pico8", "desktop", cart, work / f"{name}_{k}",
+                                exe_name="bench_host")
+            counts.append(perf_instructions([exe, "--frames", str(frames)]))
+        costs[name] = (counts[1] - counts[0]) / (frames * (large - small) * opcodes)
+    return {"native": sum(costs.values()) / len(costs), "interp": None, "loops": costs,
+            "fixture": "per Lua opcode, calc and table loops, " +
+                       ", ".join(f"{n} {c:.2f}" for n, c in costs.items())}
+
+
 PLATFORMS = {
+    "pico8": bench_pico8,
     "gb": bench_gb,
     "gbc": lambda a: bench_gb(a, True),
     "sg1000": lambda a: bench_z80(a, "sg1000"),
