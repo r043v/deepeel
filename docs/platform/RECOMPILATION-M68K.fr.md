@@ -656,3 +656,21 @@ direct de la graine 68000, MD et Neo Geo. Les six comparaisons
 **Suite M4.** Retirer $760 du profil pour vérifier le passage par
 le RTS interprété puis la reprise native à la continuation externe.
 M3 reste en suspens.
+
+### 29 décembre 2026 — M4, RTS et continuation externe interprétés
+
+Bases deepeel `088dca05` et m0boy `e92cc718`. Aucun film rejoué.
+Sur la même ROM synthétique, les profils `port_inner_rts`,
+`port_inner_caller` et `port_inner_both` retirent respectivement
+le RTS en $760, le MOVEQ de la continuation externe ou les deux.
+Les sondes vérifient dans l’ordre le RTS avec A7−4, le MOVEQ avec
+A7 restauré et le JSR natif à profondeur zéro.
+
+Essai ciblé de `tests/m68k_flow.py` sur les quatre profils
+`port_inner*` de la graine 68000. Les huit comparaisons
+`deepeel desync` avec `--interp` passent. Sur MD et Neo Geo,
+le témoin et les trois variantes comptent 14, 15, 15 et 16 replis.
+
+**Suite M4.** Retirer le RTS interne en $648 et vérifier la sortie
+des deux appels directs avant son exécution interprétée, puis la
+reprise en $760 avec A7−4. M3 reste en suspens.
