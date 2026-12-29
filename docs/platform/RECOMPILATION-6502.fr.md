@@ -4,7 +4,7 @@ Audit initial du 28 décembre 2026. Sources de deepeel `514f5c3c` (travail en co
 
 **Décision du 28 décembre 2026 — moteur commun spécialisé à la génération.** La SNES participe au moteur commun par le graphe, les régions, les appels et l’aiguillage. Le 65C816 conserve son décodeur, sa sémantique et son émission des instructions. La NES et la PCE conservent leur socle 8 bits. L’objectif prioritaire est de réduire fortement le nombre d’instructions hôte exécutées par instruction d’origine et le temps par trame, à fidélité vérifiée.
 
-**Prochaine action — 6502-3** (coûts mémoire, sauvegardes et aiguillage). 6502-1a à 2b sont faits (voir les
+**Prochaine action — 6502-4** (généraliser les optimisations dans le moteur commun). 6502-1a à 2b sont faits (voir les
 journaux). L’ordre général reste Saturn, puis GBA et GP32.
 
 **Témoin immuable.** Utiliser `b54d0a91b9223f400066d07228ada538564cbfe7` pour le fidèle avant les appels directs SNES de `9114d430`. Le portage possédait déjà certains appels directs à cette date. Identifier séparément la révision candidate, même après intégration dans la branche principale. Ne jamais substituer la tête de branche au témoin.
@@ -610,3 +610,19 @@ copie actuelle sinon), empreintes identiques : NES −7,2 % (49 des 57 instructi
 les accès à la page zéro passent par la table mémoire). Décision : non retenu pour l’instant, le code des suites étant
 doublé pour ce gain sur une boucle favorable. Ni `T`, ni la page zéro ne valent une transformation. Restent pour clore
 6502-3 : sauvegardes, recherches et replis par millier d’instructions, taille du code et temps par trame par cible.
+
+## 6502-3, compteurs — 29 décembre 2026
+
+`6502_bench.py --counters` (callgrind sur le banc CPU sans inlining ; taille du `.text` des fichiers générés ;
+meilleur de trois sur 600 trames de l’hôte complet) :
+
+| Cible | Recherches ‰ | Entrées traduites ‰ | Replis ‰ | Code généré | Temps par trame |
+|---|---:|---:|---:|---:|---:|
+| NES | 0,003 (une seule) | 0,003 | 0 | 4 695 o | 0,097 ms |
+| PCE | 56,39 | 56,39 | 0 | 14 039 o | 0,061 ms |
+
+Les registres ne sont sauvegardés qu’aux entrées et sorties du code traduit : le compte d’entrées en tient lieu. Sur
+ce programme, la PCE repasse par l’aiguilleur toutes les 18 instructions environ : c’est la forme à enchaîner en
+6502-4. 6502-3 est clos sans nouvelle transformation (voir le classement ci-dessus) ; les effets combinés sont donc
+sans objet.
+
