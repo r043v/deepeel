@@ -1373,3 +1373,12 @@ statique en mémoire, le vrai processeur met aussi N, V et C à 0 (sans effet ic
 - `ninja -C build-nolto -j8 deepeel`. `desync events A --compare-bios-last-cycles B` valide les 340 derniers passages communs par trame. Les dix écarts de premiers passages restent détectés.
 - Témoin négatif real/fixed, code 1, +16 cycles à $C1871A à 4295. Aucun ajustement du délai.
 - `desync output/m3rng/{real,hle}.dsy --domain lspc --show 2` isole anim_timer à 282 pour la suite.
+
+## 29 décembre 2026 — M3, phase vidéo à froid
+
+- memscan `6ce9243a`, m0boy `b551dc36` puis `91e2c8cb`, Top Hunter neutre euro, SDL dummy.
+- `DEEPEEL_DSY_FROM=1`, `--dsy-boot 282 --dsy-events`, sorties `output/m3req/{ref,hle}282.dsy`. Le HLE commence à 282, impossible de comparer les trames antérieures deux à deux.
+- `desync events output/m3req/ref282.dsy --writes --address 0x3c0006 --with-pc` donne $4000 au cycle 64 puis deux fois à 281. Période 65, 280 mises à jour à l’entrée, compteur 45 au lieu de 46. Redémarrage à chaud inchangé.
+- `ninja -C build-nolto -j8`, puis `python3 tests/neogeo_boot_desync.py build-nolto/deepeel ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m3anim` valide onze domaines dont lspc sur 519 trames.
+- `desync output/m3rng/real.dsy output/m3req/anim4298.dsy --domain lspc` et les dix autres domaines concordent sur 4 017 trames avec table commune.
+- `ctest --test-dir build-nolto -R "neogeo|^ng_|m68k_flow"` en cours au point de reprise, cinq tests réussis, m68k_flow sur la seconde graine. Vérifier `output/m3req/anim-ctest.log`.

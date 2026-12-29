@@ -27,8 +27,7 @@ viennent des lectures de $C04200 à $C04204 par $002482. Le HLE autonome génèr
 permutation. Pour isoler la fidélité des services, charger aussi le BIOS local côté HLE
 (`--bios …/neogeo.zip --bios-key euro --bios-hle euro`). Le code reste synthétique.
 `python3 tests/neogeo_boot_desync.py build-nolto/deepeel ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m3rng --shared-rng`
-valide les dix domaines de 282 à 4298 (4 017 trames identiques). Sans cette option, conserver le test autonome jusqu’à 800.
-Captures des événements autonomes dans `output/m3req/{ref,hle}3054.dsy`.
+valide les onze domaines de 282 à 4298 (4 017 trames identiques). Sans cette option, conserver le test autonome jusqu’à 800.
 Avec table commune, les +16 cycles à $C00444 disparaissent. Les cycles concordent à $C00444
 et $C112D2 (4295), puis à $C11142 (4296). Aucun correctif du retour nécessaire sur ces points.
 
@@ -37,12 +36,15 @@ de l’oracle à $C184F4 expliquent les premiers cycles différents. Reprise com
 au cycle 870805364. Les 340 derniers passages communs par trame concordent de 4295 à 4298
 (`build-nolto/deepeel desync events output/m3req/ref4298.dsy --compare-bios-last-cycles output/m3req/hle4298.dsy`).
 
-## Prochaine action M3 — LSPC
+LSPC corrigé à froid dans m0boy `91e2c8cb`. VMODE $4000, 280 mises à jour à l’entrée
+cartouche, anim_timer 45 puis 43 à 282. À chaud inchangé, non vérifié. Voir aussi `output/m3req/anim-ctest.log` pour la fin de CTest.
 
-`build-nolto/deepeel desync output/m3rng/{real,hle}.dsy --domain lspc --show 2` donne à 282
-un seul octet différent, anim_timer (+9), $2B contre $2C. Capturer les trames 1 à 282 à table
-commune et localiser le premier écart avec desync, puis les écritures à $3C0006 avec
-`desync events CAPTURE --writes --address 0x3c0006 --with-pc`. Reste aussi clocks, sram, zram et z80_regs.
+## Prochaine action M3 — SRAM
+
+`build-nolto/deepeel desync output/m3rng/real.dsy output/m3req/anim4298.dsy --domain sram --show 2`
+donne à 282 deux écarts, +$20 ($A0 contre $00) et +$22 ($40 contre $E0). Examiner
+`desync events output/m3req/ref282.dsy --writes --address 0xd00020 --address 0xd00022 --with-pc`
+et `bios_backup_init` / `bios_system_init`. Reste aussi clocks, zram et z80_regs.
 
 ## M6, garde active
 
@@ -54,7 +56,7 @@ Toute modification de ces données réactive la comparaison. Ne plus ajouter de 
 
 **Vérifier** : lancer avant et après la modification, et comparer les deux sorties (elles doivent être identiques) :
 `python3 tests/neogeo_boot_desync.py build-nolto/deepeel ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m6`
-(dix domaines de 282 à 800, code attendu 0). Puis, après un `ninja -C build-nolto` complet (un `m0recomp` non relié
+(onze domaines de 282 à 800, code attendu 0). Puis, après un `ninja -C build-nolto` complet (un `m0recomp` non relié
 fait échouer `m68k_flow`), `ctest --test-dir build-nolto -R 'neogeo|^ng_|m68k_flow'`.
 
 Fait le 29 décembre : purge des manettes `$C18462`, attentes `$C1870C` et `$C184EC`, table aléatoire `$C04200`
