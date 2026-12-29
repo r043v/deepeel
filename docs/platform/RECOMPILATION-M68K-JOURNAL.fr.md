@@ -1346,3 +1346,12 @@ statique en mémoire, le vrai processeur met aussi N, V et C à 0 (sans effet ic
 - Trame 4296, $C1149A à $C11142 inclus, 3 919 PC et cycles relatifs identiques sur 44 316 cycles. Retard initial inchangé de 16 cycles.
 - Image, palette et board concordent de 4295 à 4298. Écart WRAM antérieur à 3054 (+$5BE0), main_pc et VRAM à 3061, image à 3066.
 - `ninja -C build-nolto`, `ctest --test-dir build-nolto -R '^neogeo_|^cov_loop_neogeo$'` (5/5), `tests/neogeo_boot_desync.py` (10 domaines identiques, 282 à 800).
+
+## 29 décembre 2026 — M3, première divergence WRAM à 3054
+
+- memscan `3e67d875`, m0boy `b551dc36`, Top Hunter neutre euro, SDL dummy.
+- `DEEPEEL_DSY_FROM=3053`, `--dsy-boot 3054`, `--dsy-events`, sorties `output/m3req/{ref,hle}3054.dsy`.
+- `deepeel desync events CAPTURE --writes --with-pc --address 0x105be0` donne $04DEF2 au cycle 619086348 des deux côtés.
+- `--all --with-pc --device main --max 100000` montre $002482 lisant $C04200 au cycle 619086260 ($EF contre $36), puis quatre autres indices. Les cinq écritures divergent.
+- Le HLE sait déjà reprendre la permutation du BIOS fourni. Avec `--bios-key euro --bios BIOS --bios-hle euro`, les dix domaines concordent de 3053 à 4298 (`output/m3req/shared{ref,hle}.dsy`).
+- `python3 tests/neogeo_boot_desync.py build-nolto/deepeel ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m3rng --shared-rng` donne dix domaines identiques sur 4 017 trames. Sans option dans `output/m3rng-short`, dix sur 519 trames.

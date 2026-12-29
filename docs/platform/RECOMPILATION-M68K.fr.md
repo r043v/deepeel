@@ -20,19 +20,22 @@ M0 à M2bis, M4 et M5 sont faits (rejeu des films TAS de M5 à faire après M3, 
 Reprendre M3.** Coûts à ne pas faire reculer (instructions hôte par instruction invitée) : `bench_md` 29,52,
 `bench_neogeo68k` 21,61.
 
-## Prochaine action : M3, première divergence WRAM à la trame 3054
+## M3, Top Hunter neutre euro, table aléatoire
 
-Top Hunter neutre, euro. Demande 1 ($C11432) faite dans m0boy `1c29444b`, demande 2 ($C1149A)
-dans `b551dc36`. À la trame DSY 4296, les 3 919 PC et cycles relatifs jusqu’à $C11142 inclus
-concordent. Décalage de +16 cycles déjà présent à $C00444. Image, palette et board identiques de
-4295 à 4298, mais main_pc, WRAM et VRAM divergent en amont. Écarts dès 282 sur clocks, lspc, sram, zram et z80_regs.
+Demandes 1 et 2 dans m0boy `1c29444b` et `b551dc36`. À 3054, les cinq écarts WRAM dès $105BE0
+viennent des lectures de $C04200 à $C04204 par $002482. Le HLE autonome génère sa propre
+permutation. Pour isoler la fidélité des services, charger aussi le BIOS local côté HLE
+(`--bios …/neogeo.zip --bios-key euro --bios-hle euro`). Le code reste synthétique.
+`python3 tests/neogeo_boot_desync.py build-nolto/deepeel ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m3rng --shared-rng`
+valide les dix domaines de 282 à 4298 (4 017 trames identiques). Sans cette option, conserver le test autonome jusqu’à 800.
+Captures des événements autonomes dans `output/m3req/{ref,hle}3054.dsy`. Le décalage de +16 cycles
+à $C00444 observé à 4296 sans table commune reste à revérifier avec la table commune.
 
-`build-nolto/deepeel desync output/m3req/{real,hle}-long.dsy --domain wram --show 5`
-(1500 à 4296, avant correction du retour à 4295) donne cinq octets dès 3054, premier à $105BE0.
-Puis main_pc et VRAM à 3061, image à 3066. Recapturer avec `DEEPEEL_DSY_FROM=3053`,
-`--dsy-boot 3054` et `--dsy-events` (cartouche et BIOS comme dans `tests/neogeo_boot_desync.py`).
-Comparer avec `deepeel desync events --writes --with-pc --address 0x105be0`, puis `--exec`.
-Pour la relance, conserver le témoin `output/m3req/{real,fixed}.dsy` (4295 à 4298).
+## Prochaine action M3
+
+Recapturer les deux modes à table commune avec `DEEPEEL_DSY_FROM=4295`, `--dsy-boot 4298`
+et `--dsy-events`. Comparer les cycles à $C00444 avec `deepeel desync events CAPTURE --exec
+--address 0xc00444`. Écarts dès 282 sur clocks, lspc, sram, zram et z80_regs à traiter séparément.
 
 ## M6, garde active
 
