@@ -723,3 +723,7 @@ inconditionnelle après `CLI`, `SEI` et `PLP`, et le coût des lectures factices
 `bench_nes` : natif 8,52 → 8,57 (+0,6 %), interprété 62,98 → 64,20 (+1,9 %). Onze tests deepeel et intégrés et
 neuf tests m0boy passent, `nes_reference_corpus` ignoré (pas de corpus). Non fait : vol de cycles DMC, rejeu des
 films TAS NES sur ce comportement, PCE et SNES de 6502-1c.
+
+Essai sur jeux réels (29 décembre), m0boy `e32a0470` contre `8a5b326e`, mêmes appuis, natif et `--interp`, 600 et
+3 000 trames : `run_hash` et image finale identiques dans les huit cas. Super Mario Bros. est en jeu au monde 1-1 ;
+DuckTales reste à l'écran titre, son déroulement n'est donc pas couvert. Aucun film TAS.
