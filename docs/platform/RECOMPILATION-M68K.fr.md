@@ -545,3 +545,96 @@ aminci s’ajoutent le RTE injecté et ceux du démarrage, soit 16 sur MD
 **Suite M4.** Retirer ensemble $71E et $720 pour vérifier que deux
 instructions interprétées successives traversent la redirection avant
 la reprise native au RTS en $722. M3 reste en suspens.
+
+### 29 décembre 2026 — M4, huit parcours de retour d’IRQ
+
+Bases deepeel `84d6c284` et m0boy `e92cc718`. Aucun film rejoué.
+Sur la graine 68001, `tests/m68k_flow.py` retire aussi du profil
+les couples RTE/MOVEQ et RTE/RTS, puis les trois instructions ensemble.
+Les huit combinaisons natif/interpréteur de $71E, $720 et $722 sont
+ainsi couvertes sur les deux machines.
+
+`ctest --test-dir build -R '^m68k_flow$' -V` passe en 175,05 s.
+Les 26 comparaisons desync passent. Les trois nouveaux parcours donnent
+respectivement 17, 17 et 18 replis sur MD, 19, 19 et 20 sur Neo Geo,
+dont un et trois RTE de démarrage. La reprise en $720 conserve CCR=$13
+et l’appelant retrouve A7 et D0=$FFFFFFFF.
+
+**Suite M4.** Modifier le PC de retour du BSR à 6(A7) dans le gestionnaire
+et vérifier que le RTS rejoint la nouvelle adresse sans exécuter la
+continuation directe. M3 reste en suspens.
+
+### 29 décembre 2026 — M4, retour du BSR réécrit pendant l’IRQ
+
+Bases deepeel `84d6c284` et m0boy `e92cc718`. Aucun film rejoué.
+Sur la graine 68001, le profil `port_rewritten` de `tests/m68k_flow.py`
+écrit $740 à 6(A7) avant de modifier X et de revenir par RTE.
+Le RTS en $722 dépile cette adresse. En $740, une copie du BPL vérifie
+N puis rejoint le BEQ de l’appelant. Les sondes du natif et de
+l’interpréteur exigent D0=$FFFFFFFF en $740 et interdisent de passer
+par BSR+2. La trace native confirme la restauration de A7.
+
+`ctest --test-dir build -R '^m68k_flow$' -V` passe en 201,63 s.
+Les 28 comparaisons desync passent. Le nouveau parcours conserve
+14 replis sur MD et Neo Geo, comme le profil aminci de départ.
+
+**Suite M4.** Retirer $740 du profil réécrit pour contrôler le passage
+du RTS natif au BPL interprété puis la reprise native au BRA en $744.
+M3 reste en suspens.
+
+### 29 décembre 2026 — M4, reprise après le retour réécrit
+
+Bases deepeel `84d6c284` et m0boy `e92cc718`. Aucun film rejoué.
+Sur la graine 68001, `tests/m68k_flow.py` retire du profil réécrit
+le BPL en $740, le BRA en $744 ou les deux. Après le RTS natif, les
+sondes vérifient l’ordre des deux branches et le retour au BEQ natif
+en BSR+6 avec A7 restauré à chacune des trois adresses. Le contrôle
+du BEQ couvre aussi les parcours sans réécriture.
+
+`ctest --test-dir build -R '^m68k_flow$' -V` passe en 222,32 s.
+Les 34 comparaisons desync passent. Sur MD et Neo Geo, les quatre
+profils donnent respectivement 14, 15, 15 et 16 replis.
+
+**Suite M4.** Tester la réécriture du retour depuis un sous-programme
+appelé directement sans interruption ni fin de tranche, pour vérifier
+que le code natif abandonne la continuation prévue. M3 reste en suspens.
+
+### 29 décembre 2026 — M4, retour atypique à l’intérieur d’un appel direct
+
+Bases deepeel `84d6c284` et m0boy `e92cc718`. Aucun film rejoué.
+Sur la graine 68000, le profil `port_direct` de `tests/m68k_flow.py`
+conserve l’IRQ du BSR court puis teste séparément le BSR.W vers $600.
+À profondeur 1, MOVE.L #$760,(A7) modifie le retour avant RTS en $608.
+Dans l’appelant, juste avant le contrôle du PC, la sonde exige PC=$760,
+A7 restauré et M68K_OVER faux. Le répartiteur reprend à profondeur 0
+en $760 puis rejoint le JSR. Les deux modes interdisent le passage
+par l’ancienne continuation, conservée dans le profil.
+
+`ctest --test-dir build -R '^m68k_flow$' -V` passe en 234,58 s
+(36 comparaisons desync). Après séparation des marqueurs de contrôle
+et d’exécution, les deux cas `port_direct` relancés seuls passent
+également, avec 14 replis chacun sur MD et Neo Geo.
+
+**Suite M4.** Tester le retour atypique à profondeur 2 pour vérifier
+que les deux appelants natifs propagent le PC modifié sans reprendre
+leur continuation. M3 reste en suspens.
+
+### 29 décembre 2026 — M4, propagation du retour atypique sur deux appels
+
+Bases deepeel `84d6c284` et m0boy `e92cc718`. Aucun film rejoué.
+Sur la graine 68000, `tests/m68k_flow.py` conserve le cas simple sous
+`port_direct_1` et ajoute `port_direct_2`. Le BSR.W en $602 appelle
+$640 à profondeur 2 avec A7−8. ADDQ.L #4,A7 écarte le retour interne,
+puis MOVE.L #$760,(A7) remplace le retour externe avant le RTS en $648.
+Les sondes exigent que le contrôle de $606 puis celui de l’appelant
+initial voient chacun PC=$760, A7 restauré et du budget restant.
+La reprise en $760 se fait à profondeur 0. Le natif et l’interpréteur
+ne passent par aucune des deux anciennes continuations.
+
+`ctest --test-dir build -R '^m68k_flow$' -V` passe en 241,04 s.
+Les 38 comparaisons desync passent. Les deux profondeurs conservent
+14 replis sur MD et Neo Geo.
+
+**Suite M4.** Réécrire uniquement le retour interne pour reprendre dans
+le premier sous-programme puis vérifier son RTS vers l’appelant initial.
+M3 reste en suspens.

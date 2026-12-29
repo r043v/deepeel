@@ -12,7 +12,7 @@ from md_wram_chain import result as md_result
 from ng_banks_chain import ENV, cov_rows, result as ng_result, run
 
 
-def generate(cart, md, seed, *, redirect=False):
+def generate(cart, md, seed, *, redirect=False, rewrite_return=False, direct_depth=0):
     rng = random.Random(seed)
     if md:
         rom, ram = md_rom(0x4000), 0xFF0000
@@ -35,6 +35,12 @@ def generate(cart, md, seed, *, redirect=False):
         _asm(rom, 0x708, 0x0CAF, 0, pc + 0x62, 2, 0x660C, 0x2F7C, 0, 0x720, 2,
              0x0A57, 0x10, 0x4E73)
         _asm(rom, 0x720, 0x70FF, 0x4E75)  # MOVEQ #-1,D0 / RTS
+        if rewrite_return:
+            # Detour before RTE. The BSR return slot follows the six-byte IRQ frame.
+            _asm(rom, 0x71A, 0x6014)  # BRA.S $730
+            _asm(rom, 0x730, 0x2F7C, 0, 0x740, 6, 0x0A57, 0x10, 0x60E0)
+            # Duplicate BPL.W fail, then rejoin at BEQ without touching CCR.
+            _asm(rom, 0x740, 0x6A00, 0x900 - 0x742, 0x6000, pc + 6 - 0x746)
     # Separate regions for short and word BSR, each with a normal return.
     # Observation skips redirection. Keep the same flags but a distinct D0 on odd seeds.
     _asm(rom, pc + 0x62, 0x70FE if seed & 1 else 0x7000, 0x4E75)  # MOVEQ #-2 or #0,D0
@@ -49,6 +55,17 @@ def generate(cart, md, seed, *, redirect=False):
     pc = _asm(rom, pc, 0x40C5, 0x0245, 0x13, 0x0C45, extend)
     pc = _asm(rom, pc, 0x6600, 0x900 - pc - 2)
     pc = _asm(rom, pc, 0x6100, 0x600 - (pc + 2))
+
+    word_return = pc
+    if direct_depth:
+        # Replace the BSR.W return slot in the callee, without an IRQ.
+        patch = 0x602
+        if direct_depth == 2:
+            _asm(rom, 0x602, 0x6100, 0x640 - 0x604, 0x4E75)  # BSR.W / RTS
+            patch = _asm(rom, 0x640, 0x588F)  # ADDQ.L #4,A7 drops the inner return
+        _asm(rom, patch, 0x2EBC, 0, 0x760, 0x4E75)  # MOVE.L #$760,(A7) / RTS
+        # Repeat MOVEQ #0,D2 and jump straight to the first JSR.
+        _asm(rom, 0x760, 0x7400, 0x6000, word_return + 2 - 0x764)
 
     # Absolute short and PC-relative JSR. Check both effects before reusing D2.
     _asm(rom, 0x500, 0x7403, 0x4E75)  # MOVEQ #3,D2
@@ -98,7 +115,7 @@ def generate(cart, md, seed, *, redirect=False):
         cart.write_bytes(rom)
     else:
         save_neogeo(cart, rom)
-    return passed, blocks, short_call
+    return passed, blocks, short_call, word_return
 
 
 def schedule_irq(project, md, short_call):
@@ -124,17 +141,31 @@ def schedule_irq(project, md, short_call):
     path.write_text(source.replace(anchor, hook))
 
 
-def probe_calls(path, source, short_call):
+def probe_calls(path, source, short_call, resume_pc, returns):
+    for direct_pc in returns:
+        # Observe the actual return inside the caller, before its PC/budget guard.
+        check = b'if (pc_ != 0x%xu || M68K_OVER) goto out;' % direct_pc
+        source = source.replace(check, br'fprintf(stderr, "flow-direct=guard,%x,%%x,%%x,%%d\n", pc_, m->a[7], !!M68K_OVER); ' % direct_pc + check)
+        stale = b'L_%06x:' % direct_pc
+        source = source.replace(stale, stale + br' fprintf(stderr, "flow-stale\n");')
+    if returns:
+        for pc in (0x600, 0x608, 0x640, 0x648, 0x760, returns[0] + 2):
+            label = b'L_%06x:' % pc
+            source = source.replace(label, label + br' fprintf(stderr, "flow-direct=pc,%x,%%x,%%u\n", m->a[7], depth_);' % pc)
+
     guard = b'if (M68K_OVER || depth_ >= 16u) {'
     for pc, name in ((short_call, b'before'), (short_call + 0x62, b'target'),
-                     (short_call + 2, b'return'), (0x700, b'irq'), (0x720, b'alternate'),
-                     (0x722, b'rts')):
+                     (resume_pc, b'return'), (0x700, b'irq'), (0x720, b'alternate'),
+                     (0x722, b'rts'), (0x744, b'bra'), (short_call + 6, b'rejoin')):
         label = b'L_%06x:' % pc
         source = source.replace(label, label + br' fprintf(stderr, "flow-' + name + br'=%x\n", m->a[7]);')
     for pc in (short_call, 0x720):
         label = b'L_%06x:' % pc
         source = source.replace(label, label + br' fprintf(stderr, "flow-ccr=%x\n", sr_ & 31u);')
-    resume = b'L_%06x:' % (short_call + 2)
+    if resume_pc != short_call + 2:
+        stale = b'L_%06x:' % (short_call + 2)
+        source = source.replace(stale, stale + br' fprintf(stderr, "flow-stale\n");')
+    resume = b'L_%06x:' % resume_pc
     source = source.replace(resume, resume + br' fprintf(stderr, "flow-d0=%x\n", m->d[0]);')
     source = source.replace(guard, guard + br' fprintf(stderr, "flow-yield-%s=%x\n", M68K_OVER ? "budget" : "depth", m->a[7]);')
     path.write_bytes(b'#include <stdio.h>\n' + source)
@@ -146,7 +177,7 @@ def check(deepeel, recomp, system, root, seed):
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
     cart = work / ('flow.md' if md else 'flow.zip')
-    passed, blocks, short_call = generate(cart, md, seed)
+    passed, blocks, short_call, word_return = generate(cart, md, seed)
     full, thin = work / 'full.cov', work / 'thin.cov'
     limits = ['--max-total', '200000', '--max-steps', '2000'] if md else []
     run(deepeel, system, 'explore', cart, '--observe', *limits,
@@ -175,11 +206,15 @@ def check(deepeel, recomp, system, root, seed):
         assert not omitted & cov_rows(path).keys()
 
     sparse(thin, set(blocks[::2]))
+    direct_cases = {}
     cases = [(full, "full", set()), (thin, "thin", set()), (thin, "port", set())]
     if seed & 1:
         # Exercise interpreter transitions at RTE, MOVEQ and RTS.
         for tag, omitted in (("port_native_rts", {0x720}), ("port_interp_rts", {0x722}),
-                             ("port_fallback", {0x720, 0x722}), ("port_interp_rte", {0x71E})):
+                             ("port_fallback", {0x720, 0x722}), ("port_interp_rte", {0x71E}),
+                             ("port_interp_rte_moveq", {0x71E, 0x720}),
+                             ("port_interp_rte_rts", {0x71E, 0x722}),
+                             ("port_interp_rte_moveq_rts", {0x71E, 0x720, 0x722})):
             profile = work / (tag + ".cov")
             sparse(profile, set(blocks[::2]) | omitted)
             assert {0x71E, 0x720, 0x722} - omitted <= cov_rows(profile).keys()
@@ -187,7 +222,36 @@ def check(deepeel, recomp, system, root, seed):
         # Only the initial SR immediate differs from the observed program.
         irq_cart = work / ('irq' + cart.suffix)
         layout = generate(irq_cart, md, seed, redirect=True)
-        assert layout == (passed, blocks, short_call)
+        assert layout == (passed, blocks, short_call, word_return)
+        rewritten = work / ('rewritten' + cart.suffix)
+        rewritten_layout = generate(rewritten, md, seed, redirect=True, rewrite_return=True)
+        assert rewritten_layout == layout
+        # Exercise both sides of the interpreter boundary after the rewritten RTS.
+        extra = {0x730, 0x738, 0x73C, 0x740, 0x744}
+        for tag, omitted in (("port_rewritten", set()), ("port_rewritten_bpl", {0x740}),
+                             ("port_rewritten_bra", {0x744}), ("port_rewritten_both", {0x740, 0x744})):
+            profile = work / (tag + ".cov")
+            sparse(profile, set(blocks[::2]) | omitted)
+            with profile.open("a") as out:
+                for addr in sorted(extra - omitted):
+                    out.write(f"00 {addr:04x} 21 1\n")
+            rows = cov_rows(profile).keys()
+            assert extra & rows == extra - omitted and {0x722, short_call + 6} <= rows
+            cases.append((profile, tag, omitted))
+    else:
+        for depth, extra in ((1, (0x608,)), (2, (0x606, 0x640, 0x642, 0x648))):
+            tag = f"port_direct_{depth}"
+            image = work / (tag + cart.suffix)
+            layout = generate(image, md, seed, direct_depth=depth)
+            assert layout == (passed, blocks, short_call, word_return)
+            profile = work / (tag + ".cov")
+            sparse(profile, set(blocks[::2]))
+            with profile.open("a") as out:
+                for addr in (*extra, 0x760, 0x762):
+                    out.write(f"00 {addr:04x} 21 1\n")
+            assert {0x600, 0x602, word_return, word_return + 2} <= cov_rows(profile).keys()
+            direct_cases[tag] = (image, (word_return, 0x606)[:depth])
+            cases.append((profile, tag, set()))
     for cov, tag, omitted in cases:
         port = tag.startswith("port")
         print(system, seed, tag, cov, flush=True)
@@ -196,6 +260,10 @@ def check(deepeel, recomp, system, root, seed):
         if port:
             options.append("--md-port" if md else "--neogeo-port")
         image = irq_cart if port and seed & 1 else cart
+        image, returns = direct_cases.get(tag, (image, ()))
+        resume_pc = short_call + 2
+        if tag.startswith("port_rewritten"):
+            image, resume_pc = rewritten, 0x740
         run(recomp, image, *options, '--target', 'pc', '--coverage', cov, '-o', project)
         if port:
             schedule_irq(project, md, short_call)
@@ -204,11 +272,15 @@ def check(deepeel, recomp, system, root, seed):
             source = header.read_bytes()
             assert source.count(marker) == 1
             probe = (br' if (m->pc == 0x%xu) fprintf(stderr, "flow-d0=%%x\n", m->d[0]);'
-                     % (short_call + 2))
+                     % resume_pc)
             probe += (br' if (m->pc == 0x%xu || m->pc == 0x720) fprintf(stderr, "flow-ccr=%%x\n", m->sr & 31u);'
                       % short_call)
+            if resume_pc != short_call + 2:
+                probe += br' if (m->pc == 0x%xu) fprintf(stderr, "flow-stale\n");' % (short_call + 2)
+            for direct_pc in returns:
+                probe += br' if (m->pc == 0x%xu) fprintf(stderr, "flow-stale\n");' % direct_pc
             if omitted:
-                probe += br' if (m->pc == 0x71e || m->pc == 0x720 || m->pc == 0x722) fprintf(stderr, "flow-step%x=%x\n", m->pc, m->a[7]);'
+                probe += br' if (m->pc == 0x71e || m->pc == 0x720 || m->pc == 0x722 || m->pc == 0x740 || m->pc == 0x744) fprintf(stderr, "flow-step%x=%x\n", m->pc, m->a[7]);'
             header.write_bytes(b'#include <stdio.h>\n' + source.replace(marker, marker + probe))
         calls = []
         for path in (project / ("src" if md else "native")).rglob("*.c"):
@@ -217,10 +289,12 @@ def check(deepeel, recomp, system, root, seed):
             assert source.count(b"M68K_OVER || depth_ >= 16u") == sites, path
             assert source.count(b"depth_ + 1u") == sites, path
             if sites:
-                probe_calls(path, source, short_call)
+                probe_calls(path, source, short_call, resume_pc, returns)
             calls.extend(re.findall(rb"/\* (0x(?:6160|6100|4eb8|4eba)u) \*/[^/]*?/\* direct call", source))
         expected = [b"0x4eb8u", b"0x4ebau", b"0x6100u", b"0x6160u"]
         expected.extend([b"0x4eb8u", b"0x4ebau", b"0x6100u"])
+        if len(returns) == 2:
+            expected.append(b"0x6100u")
         assert sorted(calls) == (sorted(expected) if port else []), (project, calls)
         run('cmake', '-G', 'Ninja', '-S', project, '-B', build, '-DCMAKE_BUILD_TYPE=Release', '-DM0BOY_LTO=OFF')
         run('cmake', '--build', build, '--parallel', '4')
@@ -231,11 +305,12 @@ def check(deepeel, recomp, system, root, seed):
         if port:
             # Check MOVEQ before the caller can overwrite D0, including in the oracle.
             for mode, trace in zip(('native', 'interp'), traces):
+                assert "flow-stale" not in trace, (project, mode)
                 flags = re.findall(r'flow-ccr=([0-9a-f]+)', trace)
                 assert flags == (['3', '13'] if seed & 1 else ['3']), (project, mode, flags)
                 values = re.findall(r'flow-d0=([0-9a-f]+)', trace)
                 assert values == ['ffffffff' if seed & 1 else '0'], (project, mode, values)
-            events = re.findall(r'flow-(before|irq|yield-budget|target|alternate|rts|step71e|step720|step722|return|yield-depth)=([0-9a-f]+)', traces[0])
+            events = re.findall(r'flow-(before|irq|yield-budget|target|alternate|rts|step71e|step720|step722|step740|step744|return|bra|rejoin|yield-depth)=([0-9a-f]+)', traces[0])
             # Every boot IRQ also returns through the shared RTE.
             interp_rte = 0x71E in omitted
             while events and events[0][0] == 'irq':
@@ -254,11 +329,26 @@ def check(deepeel, recomp, system, root, seed):
                 route = ['step720' if 0x720 in omitted else 'alternate',
                          'step722' if 0x722 in omitted else 'rts']
             sp = int(events[0][1], 16)
+            if returns:
+                direct = re.findall(r'flow-direct=(\S+)', traces[0])
+                # The guards report expected PC, actual PC, SP and M68K_OVER.
+                # Instruction probes report PC, SP and call depth.
+                path_events = [f'pc,600,{sp - 4:x},1']
+                if len(returns) == 2:
+                    path_events.extend([f'pc,640,{sp - 8:x},2', f'pc,648,{sp - 4:x},2'])
+                else:
+                    path_events.append(f'pc,608,{sp - 4:x},1')
+                path_events.extend(f'guard,{pc:x},760,{sp:x},0' for pc in reversed(returns))
+                path_events.extend([f'pc,760,{sp:x},0', f'pc,{word_return + 2:x},{sp:x},0'])
+                assert direct == path_events, direct
             expected_stack = [('before', sp), ('yield-budget', sp - 4), ('irq', sp - 10)]
             if interp_rte:
                 expected_stack.append(('step71e', sp - 10))
             expected_stack.extend((k, sp - 4) for k in route)
-            expected_stack.append(('return', sp))
+            expected_stack.append(('step740' if 0x740 in omitted else 'return', sp))
+            if resume_pc == 0x740:
+                expected_stack.append(('step744' if 0x744 in omitted else 'bra', sp))
+            expected_stack.append(('rejoin', sp))
             assert [k for k in reasons if not k.startswith('yield-')] == [
                 k for k, _ in expected_stack if not k.startswith('yield-')], events
             assert [(k, int(v, 16)) for k, v in events[:len(expected_stack)]] == expected_stack, events
