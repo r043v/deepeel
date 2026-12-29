@@ -1,6 +1,6 @@
 # SM83 — recompilation GB et GBC, contexte permanent et plan de reprise
 
-**Prochaine action — fin de S3** : expliquer avec `deepeel desync` l’écart CGB de la trame 17 (journal S3), puis S4.
+**Prochaine action — S4** (S1 à S3 sont faits, journal en fin de document).
 
 Audit du 28 décembre 2026 sur deepeel `514f5c3c` et `../m0boy` `6af54083`. Arbres locaux avec modifications, notamment le noyau et les tests de deepeel. Les révisions identifient les sources consultées. Les binaires locaux ont été utilisés sans reconstruction.
 
@@ -188,8 +188,18 @@ longue, DMA OAM, écran éteint ; en CGB, `STOP` (double vitesse) et HDMA par li
 - portage : une boucle qui lit un registre matériel sans être reconnue comme attente bloquait (ici la fin du HDMA,
   `$FF55`) ; son retour compte maintenant la durée du tour et sert les événements.
 
-État : DMG, projet précis égal à l’interpréteur à 2, 3, 10 et 60 trames ; CGB égal à 2, 3 et 10. **Ouvert** : en CGB,
-à partir de la trame 17, le projet précis sert une interruption timer une instruction plus tard (fin du HDMA consignée
-avant elle). Le portage diffère dès la trame 2 (ordre d’une interruption et de l’instruction voisine, attendu) et
-progresse au même rythme. Limite relevée : un DMA OAM sur CGB interruptions actives perd l’empilement en WRAM chez
+État : projet précis égal à l’interpréteur à 2, 3, 10 et 60 trames, en DMG et en CGB ; `--interp` du portage aussi.
+Le portage diffère dès la trame 2 (ordre d’une interruption et de l’instruction voisine, attendu) et progresse au même
+rythme.
+
+Écart de la trame 17 (CGB) expliqué : **défaut du PPU, présent dans l’interpréteur** ; une ligne ayant passé sa HBlank
+programmait la prochaine échéance sans tenir compte d’un HDMA en cours, et le bloc suivant partait quand une autre
+échéance rattrapait le PPU (348 cycles ici). Le résultat dépendait de la fréquence des synchronisations. Corrigé.
+`desync syncpoints` le désigne seul : l’hôte construit avec `-DGBL_TRACE` écrit `sp` par instruction et `st` à chaque
+interruption et bloc HDMA ; sur l’ancien PPU : « slice stop 111, 15231380 001bc contre 15231728 001b9 ».
+
+    host --frames 18 --trace 16 400000 > cand.txt ; host … --interp > ref.txt
+    desync syncpoints ref.txt cand.txt
+
+Limite relevée : un DMA OAM sur CGB interruptions actives perd l’empilement en WRAM chez
 l’interpréteur, pas dans le code traduit ; la cartouche l’évite avec `DI`, comme les jeux.

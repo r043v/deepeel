@@ -116,10 +116,7 @@ def scenario(deepeel, cli, work, cgb):
             states[mode] = next(l for l in lines if l.startswith("wram_hash ")).split()[1]
             counts[mode] = events(dump)
         print("cgb" if cgb else "dmg", frames, " ".join(f"{m}={states[m][:8]}/{counts[m]}" for m in states))
-        # open gap (RECOMPILATION-SM83, S3): with HDMA in double speed the precise project takes one timer interrupt
-        # an instruction later than the interpreter from frame 17 on
-        known = cgb and frames == "60"
-        if (states["precise"] != states["interp"] and not known) or states["port interp"] != states["interp"]:
+        if states["precise"] != states["interp"] or states["port interp"] != states["interp"]:
             bad.append(frames)
         # the port may reorder an interrupt and the instruction next to it, but its waits must progress alike
         if frames != "60" and abs(counts["port"] - counts["precise"]) > max(4, counts["precise"] // 50):
