@@ -1,6 +1,6 @@
 # SM83 — recompilation GB et GBC, contexte permanent et plan de reprise
 
-**Prochaine action — S3** (S1 et S2 sont faits, journal en fin de document).
+**Prochaine action — fin de S3** : expliquer avec `deepeel desync` l’écart CGB de la trame 17 (journal S3), puis S4.
 
 Audit du 28 décembre 2026 sur deepeel `514f5c3c` et `../m0boy` `6af54083`. Arbres locaux avec modifications, notamment le noyau et les tests de deepeel. Les révisions identifient les sources consultées. Les binaires locaux ont été utilisés sans reconstruction.
 
@@ -176,3 +176,20 @@ trouvés et corrigés :
 
 Après réinjection des replis et de l’archive : 0 instruction interprétée. Les banques VRAM/WRAM (VBK, SVBK) restent
 couvertes par `cov_loop` gbc et `gb_cgb_ports`.
+
+## Journal S3 (partiel) — 29 décembre 2026
+
+CTest `gb_timing` (cartouches synthétiques DMG et CGB) : EI différé, HALT, RETI, timer, attentes LY/STAT, boucle
+longue, DMA OAM, écran éteint ; en CGB, `STOP` (double vitesse) et HDMA par ligne. Chaque événement consigne son
+étiquette et `LY` en WRAM. Défauts trouvés et corrigés (m0boy) :
+
+- le recompilateur traduisait `STOP` en `NOP` : un jeu CGB recompilé ne passait jamais en double vitesse (141
+  événements contre 273 à la trame 2) ;
+- portage : une boucle qui lit un registre matériel sans être reconnue comme attente bloquait (ici la fin du HDMA,
+  `$FF55`) ; son retour compte maintenant la durée du tour et sert les événements.
+
+État : DMG, projet précis égal à l’interpréteur à 2, 3, 10 et 60 trames ; CGB égal à 2, 3 et 10. **Ouvert** : en CGB,
+à partir de la trame 17, le projet précis sert une interruption timer une instruction plus tard (fin du HDMA consignée
+avant elle). Le portage diffère dès la trame 2 (ordre d’une interruption et de l’instruction voisine, attendu) et
+progresse au même rythme. Limite relevée : un DMA OAM sur CGB interruptions actives perd l’empilement en WRAM chez
+l’interpréteur, pas dans le code traduit ; la cartouche l’évite avec `DI`, comme les jeux.

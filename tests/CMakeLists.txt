@@ -430,6 +430,9 @@ if(TARGET m0recomp)
     $<TARGET_FILE:deepeel> $<TARGET_FILE:m0recomp> ${CMAKE_CURRENT_BINARY_DIR}/gb_cgb_ports)
   add_test(NAME gb_banks_ramcode COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/gb_banks_ramcode.py
     $<TARGET_FILE:deepeel> $<TARGET_FILE:m0recomp> ${CMAKE_CURRENT_BINARY_DIR}/gb_banks_ramcode)
+  add_test(NAME gb_timing COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/gb_timing.py
+    $<TARGET_FILE:deepeel> $<TARGET_FILE:m0recomp> ${CMAKE_CURRENT_BINARY_DIR}/gb_timing)
+  set_tests_properties(gb_timing PROPERTIES TIMEOUT 1800)
 endif()
 add_test(NAME nes_cov COMMAND sh -c "$<TARGET_FILE:deepeel> nes explore ${CMAKE_CURRENT_BINARY_DIR}/fix_nes_branch.nes --attract-frames 0 --max-total 20000 --max-steps 1000 --cov ${CMAKE_CURRENT_BINARY_DIR}/nes.cov >/dev/null 2>&1 && grep -Eq '^00 0000 21 ([2-9]|[1-9][0-9]+)$' ${CMAKE_CURRENT_BINARY_DIR}/nes.cov")
 set_tests_properties(nes_cov PROPERTIES FIXTURES_REQUIRED fixtures)
