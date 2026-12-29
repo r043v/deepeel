@@ -415,3 +415,13 @@ ce code ne s’exécute pas). Ajoutés ensuite : routine écrite en IRAM dont se
 fin de segment (chute de `$FFFF` à `$0000` entre deux instructions, et instruction à cheval) ; natif et portage égaux
 à l’interpréteur sur trois cartouches. **Restent pour l’étape 2** : comparaison longueur/flot/destination entre analyse
 et traduction, factorisation et profil NEC ; les mêmes cas côté DOS.
+
+## Étape 2, DOS : code modifié — 29 décembre 2026
+
+Défaut trouvé par `test_dos_random.py` (immédiat réécrit par le programme avant son exécution) : la garde d’octets ne
+couvrait que les entrées par l’aiguilleur, l’enchaînement interne gardait l’ancienne constante (graine 2, pas 19).
+Corrigé : chaque suite droite vérifie ses octets (entrée du `switch`, cible de saut interne, instruction qui suit une
+écriture ou une interruption logicielle), par comparaisons de mots sur la RAM plate. Six graines égales à
+l’interpréteur, `cov_loop_dos` et le bout en bout DOS verts. Coût : `bench_dos` passe de 19,29 à 25,46 instructions
+hôte. L’écart a été localisé par recherche du premier pas différent : `desync` n’a pas de capture DOS (à ajouter).
+
