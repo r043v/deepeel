@@ -9,5 +9,6 @@ const DpPlatInfo dp_info_neogeo = {
     .systems = "Arcade",
     .exts = " .zip ",
     .native_system = "neogeo",
+    .scout = DP_SCOUT_EARLY,
     .own_domains = 1,
 };

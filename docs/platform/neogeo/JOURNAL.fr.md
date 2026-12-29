@@ -97,3 +97,19 @@ exécutait la banque A après sélection de B par un appel direct ; corrigé dan
 `neogeo_host` écrit ses trames en DRP1 (`DEEPEEL_REF_PIPE`) : `deepeel desync` compare natif et `--interp`. Le 68000 est
 traduit pour chaque banque de la fenêtre `$200000` que la couverture nomme, plus seulement la première ; la ligne de
 génération indique le nombre de banques. Détail et limites : [plan 68000](../RECOMPILATION-M68K.fr.md).
+
+## 29 décembre 2026 — démarrage à froid et identification du BIOS
+
+Le journal d’exploration indique la clé demandée et le CRC32 de la puce
+effectivement chargée, reconstitué dans l’ordre des octets de l’archive.
+Sur Top Hunter 6651M, euro 9036d879 contre HLE euro, la première trame commune
+diffère en WRAM et au PC (282), puis en image (285). Le blocage au titre reste
+à vérifier. Commandes et test local dans le [plan M68K](../RECOMPILATION-M68K.fr.md).
+
+## 29 décembre 2026 — Top Hunter 6651M, démarrage à froid
+
+Le [plan M68K](../RECOMPILATION-M68K.fr.md) détaille les captures BizHawk
+2.9.1 et m0boy euro. Le test neogeo_cold_boot.py accepte en quatrième argument
+la référence 279–1200. USER_REQUEST concorde avec le BIOS réel sur toute cette
+plage. À 570 le HLE manque $03 puis reste à $06 dès 571. Le correctif desync
+1223ea73 permet de suivre cet octet avec timeline --domain wram --extract 0xfd81.

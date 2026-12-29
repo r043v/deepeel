@@ -43,12 +43,12 @@ Lecture de code sur m0boy `a801a6f2` et deepeel, sans essai.
 
 | Manque | Constat | À faire, et à quelle étape |
 |---|---|---|
-| **Aucun natif en campagne** | deepeel ne pose `.scout` ni pour la Mega Drive ni pour la Neo Geo : la couverture n'avance qu'en instrumenté. La règle du propriétaire demande un natif dès que possible. | Étape **M2bis** : `.scout` pour MD puis Neo Geo, export des replis réinjecté, empreintes égales à l'instrumenté avant de créditer un apport. |
+| Natif en campagne | MD et Neo Geo activent maintenant les éclaireurs sur états. Les travailleurs instrumentés continuent de relever les lectures. | Voir M2bis pour les replis, les empreintes et le coût de reconstruction sur cartouches synthétiques. |
 | **Mapper Mega Drive** | `md_full_bus.c` ne traite en `$A130xx` que la SRAM (`$A130F1`) ; les registres de banque `$A130F3` à `$A130FF` manquent, et `generator.cpp` note que la cartouche n'a pas de mapper. Les cartouches de plus de 4 Mio à banques ne sont donc pas couvertes. | À M1, avec la Neo Geo : même problème de « même PC, autre code ». Fixture à deux banques ; refus explicite tant que ce n'est pas écrit. Recenser aussi EEPROM et SVP, et écrire ce qui reste dehors. |
 | ROM Neo Geo chiffrées | `neogeo_rom.c` demande un P-ROM déchiffré et refuse les jeux MAME chiffrés. | Hors du périmètre 68000 : le déclarer dans ce plan, avec le format attendu. |
 | HLE du BIOS Neo Geo | Le [journal Neo Geo](neogeo/JOURNAL.fr.md) signale Top Hunter bloqué au titre. La parité sur 2 000 trames depuis un état de jeu dans `../m0boy/docs/NEOGEO-HLE.fr.md` ne tranche pas le cas du démarrage à froid. | À M3 : retester à froid avec `deepeel desync` contre le vrai BIOS, vérifier le mode de démarrage effectif de chaque capture (sélection automatique possible de `neogeo.zip`), puis fixer un test de régression. Aucun BIOS ne doit rester nécessaire. |
 | Films TAS | Aucune étape ne rejoue un film. Le film Mega Drive doit se rejouer en fidèle et en portage sans être adapté, et des ruptures sont déjà connues ([émulateurs](../EMULATEURS.fr.md)). | À M3 et M5 : un film de référence par machine, métadonnées par l'API TASVideos ; consigner la première trame de rupture avant et après. |
-| Aléatoire sur le flot | Les tests de formes couvrent les instructions une à une ; rien ne tire au hasard des programmes (sauts, `RTS` à pile manipulée, `JMP` indirects, code modifié, IRQ). | À M2a : programmes aléatoires, couverture complète puis amincie, natif = interpréteur, comme pour le Z80 Neo Geo et le Thumb-1. |
+| Aléatoire sur le flot | Les tests de formes couvrent les instructions une à une ; M2a ajoute des programmes à graine (sauts, `RTS` à pile manipulée, `JMP` indirects, code modifié, IRQ). | Voir le test `m68k_flow` ci-dessous. |
 | Mesure de départ | M5 « mesure ensuite ». Les références existent : `bench_md` 30,21 et `bench_neogeo68k` 21,61 instructions hôte par instruction invitée. | Les relever à M0, les reporter à chaque étape, objectif en baisse ; un recul se consigne. |
 | Vidéo et fenêtre | Hors CPU : rien à faire ici (`megadrive_vulkan`, `neogeo_vulkan` existent). | Garder ces tests verts à chaque étape. |
 
@@ -190,10 +190,6 @@ tests deepeel (`core*`, `coverage`, `md*`, `neogeo_*`, `desync_*`, `cov_loop_md`
 `bench_md`, `bench_neogeo68k`). Coûts inchangés depuis M1 : `bench_md` 29,53 natif et 275,32 interprété,
 `bench_neogeo68k` 21,61 et 493,82 (instructions hôte par instruction invitée).
 
-**Prochaine action — M2a** (après relecture). Vérifiable : un générateur de programmes 68000 à graine enregistrée (sauts
-indirects, pile modifiée, IRQ, code réécrit), rejoué en couverture complète puis amincie sur Neo Geo et Mega Drive,
-natif = `--interp` par `tests/drp_desync.py`.
-
 ## Journal de reprise — 28 décembre 2026, M2a
 
 Base deepeel `50bcfd34`, m0boy `db72c483`. Le test `tests/m68k_flow.py` tire la disposition et l’ordre de douze
@@ -226,6 +222,214 @@ et leurs dates individuelles ne sont pas observés par DRP1.
 
 **Prochaine action — M2bis.** Vérifier dans `src/explore/auto.c` l’utilisation des éclaireurs natifs MD puis
 Neo Geo, mesurer le débit reconstruction comprise et prouver le passage en natif d’une tête réinjectée.
+
+## Journal de reprise — 29 décembre 2026, M2bis
+
+Bases deepeel `1601f07d` et m0boy `13eecefd`, avec les changements locaux des deux dépôts.
+Les deux profils demandent `DP_SCOUT_EARLY`. La campagne exporte un profil privé après inférence,
+construit le jeu et lance `scout-run` sur une liste d’états. Le programme Neo Geo reçoit le chemin
+absolu de la cartouche. La fusion dans `auto.c` conserve le début naturel si la ligne v1 indique
+exécution et début et si son index compact correspond au commentaire `# rom`.
+
+```sh
+cmake --build build --target deepeel m0recomp -j6
+ctest --test-dir build -R '^m68k_scout$' -V
+```
+
+Le test retire le début à `$806`, mesure les replis, vérifie la réception d’une image et recharge
+un état produit par l’éclaireur dans `explore`. Une campagne de trois secondes sans construction
+intègre le rapport. Un marqueur synthétique à `$4900` hors du parcours vérifie la fusion indépendamment
+de la redécouverte de `$806` par un travailleur. Les écritures `01 4900` (MD) et `01 0900` (Neo Geo)
+désignent le même index. Seule la ligne exportée de `$806` complète ensuite le profil initial.
+La reconstruction est déclenchée par le test. Le seuil automatique de croissance reste inchangé.
+
+Les quatre comparaisons par `deepeel desync` portent sur douze trames depuis le même état avec
+la même graine et `--interp` comme référence. Elles ne prouvent ni la fidélité au matériel ni
+l’égalité avec une capture du noyau instrumenté de deepeel. Les débits sur 300 trames incluent
+le lancement du programme. Sur une série aussi courte, la compilation domine le coût.
+
+Mesure du CTest en 64,79 s, avec d’autres compilations en parallèle. Débits en trames/s sur cette machine.
+
+| Machine et profil | Replis | Compilation (s) | Interprété | Natif | Natif avec compilation |
+|---|---:|---:|---:|---:|---:|
+| MD sans $806 | 21 942 | 8,77 | 2 047 | 3 806 | 33,9 |
+| MD complété | 0 | 12,87 | 1 968 | 6 817 | 23,2 |
+| Neo Geo sans $806 | 23 575 | 10,50 | 1 002 | 1 953 | 28,2 |
+| Neo Geo complété | 0 | 13,21 | 528 | 1 400 | 22,4 |
+
+Contrôle du lancement par l’ordonnanceur sur les cartouches de `tests/m68k_scout.py` dans
+`/tmp/mcamp.ScmB`, avec `DEEPEEL_NO_WINDOW=1 DEEPEEL_NO_TAS=1 DEEPEEL_START_WAIT=0 DEEPEEL_SCOUT_AFTER=0`
+et `build/deepeel ROM --no-dasm --out SORTIE --time SECONDES`. MD (65 s, trois CPU) a affiché deux
+éclaireurs en cours et produit les rapports de repli. Neo Geo (60 s, six CPU) a lancé un éclaireur
+et exporté le profil final. Un premier essai Neo Geo de 95 s a perdu l’inférence finale pendant
+la réédition de liens de deepeel. La relance à binaire stable a abouti.
+
+Sur la MD de 4 Kio, la première inférence privée avec le seul marqueur à `$900` a échoué
+(`free(): invalid next size`). La campagne sans marqueur a abouti. La fixture de 64 Kio
+permet de tester la banque 1. La cause de l’échec sur 4 Kio reste ouverte.
+
+Régressions réussies avec `ctest --test-dir build -R '^(m68k_flow|ng_banks_chain|md_ssf2_chain|md_wram_chain)$' --output-on-failure`.
+Les trois chaînes ont nécessité une relance après `python3 tests/build_fixtures.py build/tests`
+pour générer les cartouches absentes.
+
+### 29 décembre 2026 — complément M2bis, inférence et reprise instrumentée
+
+Bases deepeel `1601f07d`, m0boy `13eecefd`, avec les changements locaux de campagne.
+Reproduction sur une copie de `/tmp/mcamp.ScmB/md/data/scout-profile/state` avec
+`md explore pad.md --jobs 1 --state-dir COPIE --no-frontier --lean-state --resume --observe --no-start-attract --random 0`
+et les sorties de profil. GDB a intercepté l’écriture dans l’en-tête du bloc suivant
+(`out->starts + 4104` pour 4 096 octets). Dans `speculative_gaps_page`, chaque
+début est déjà relatif à la banque. L’ajouter à l’index de la routine comptait
+deux fois son décalage. La correction ajoute uniquement la base de banque et
+rejette aussi les instructions qui dépassent l’image. La reprise du même état aboutit.
+`tests/m68k_scout.py` recrée le cas avec une seule tête naturelle à `$900`.
+Une chaîne spéculative de 22 octets est détectée, sans augmenter la couverture naturelle.
+
+La capture commune accepte `--from-state` avec `--dsy-boot`. Le masque est posé
+avant la première instruction, puis renouvelé à chaque frontière après capture.
+Pour la graine 7, l’éclaireur maintient `$31` (gauche, droite et A) pendant
+17 trames. Les huit premières partent du démarrage, les quatre suivantes de
+l’état sauvegardé. Le test compare ces dernières avec les trames 1 à 4 de la reprise.
+
+```sh
+cmake --build build --target deepeel m0recomp -j6
+ctest --test-dir build -R '^m68k_scout$' -V
+DEEPEEL_BOOT_PAD=1-4:1c build/deepeel SYSTEME explore ROM --from-state ETAT --dsy-boot 4 instrumented.dsy
+build/deepeel desync instrumented.dsy native.dsy --offset-b 8
+```
+
+Les deux profils de chaque machine concordent sur les quatre trames.
+Le test exige WRAM, VRAM et ZRAM, plus VSRAM et CRAM sur MD, ou SRAM, palette,
+registres des deux processeurs, carte et horloges sur Neo Geo. Les registres et
+horloges MD restent hors de cette comparaison. Sur les douze trames du natif,
+les replis passent de 21 942 à zéro sur MD et de 23 575 à zéro sur Neo Geo.
+Ces contrôles partagent le cœur de m0boy et ne valident pas la fidélité matérielle.
+
+`m68k_scout` passe en 50,90 s. `core_gb_entry` et `core_outputs` passent.
+Après une première tentative pendant l’édition de liens de m0recomp (exécutable
+indisponible), la relance à binaire stable réussit pour les six tests suivants.
+
+```sh
+cmake --build build --target test_core test_coverage -j4
+ctest --test-dir build -R '^(core|coverage|m68k_flow|ng_banks_chain|md_ssf2_chain|md_wram_chain)$' -j2 --output-on-failure
+```
+
+**Prochaine action — M3.** Reprendre Top Hunter à froid, vérifier explicitement
+le BIOS réellement sélectionné pour chaque capture, puis localiser avec
+`deepeel desync` la première différence HLE contre BIOS réel. Résoudre tout film
+utilisé via TASVideos avant son rejeu.
+
+### 29 décembre 2026 — M3, Top Hunter à froid
+
+Bases de départ deepeel `2a5814a9`, m0boy `d3450d8c`, avec les changements locaux
+M2bis. Les révisions ont avancé en parallèle sur PICO-8 uniquement pendant la mesure.
+La base locale TASVideos donne 43 666 trames pour la publication 6651, BizHawk 2.9.1.
+Le champ facultatif `zip=` de la réponse arcade était absorbé dans l’identifiant
+par `tools/tasmeta.py`. Le test vérifie maintenant la résolution avant tout rejeu.
+
+```sh
+cmake --build build --target deepeel -j6
+build/deepeel tasdb emu ../m0boy/roms/neogeo/tophuntr.zip 43666 --id 6651M
+python3 tests/neogeo_cold_boot.py build/deepeel ../m0boy/roms/neogeo output/m68k-m3/check
+d=output/m68k-m3/check
+build/deepeel desync "$d/real.dsy" "$d/hle.dsy" --from 282 --show 1
+ctest --test-dir build -R '^(neogeo_credits|neogeo_tables|ng_banks_chain)$' --output-on-failure
+```
+
+Deux essais depuis le démarrage jusqu’à la trame 1 200, RTC 1262304000.
+Les journaux confirment la puce euro CRC32 9036d879 et le HLE euro sans image BIOS.
+Le premier enregistrement réel est la trame 1, celui du HLE la 282.
+À la première frontière commune (282), desync relève 60 octets WRAM différents
+(dès +$F2A1, $C1 contre $00), deux octets de PC principal et 2 432 octets VRAM.
+Les images concordent de 282 à 284. À 285, 19 246 octets diffèrent dès +$5984.
+L’image diffère aussi à 1 200. Le test local de parité sort donc avec le code 1.
+Les trois tests CTest passent. Cette mesure compare deux démarrages de m0boy.
+Elle ne démontre ni un blocage au titre ni la fidélité à MAME.
+
+**Prochaine action — M3.** Comparer avec desync les événements du passage au jeu
+autour de 282 et contrôler le calage de l’attente HLE sur le film avant de modifier
+les cycles. Rejouer le test de parité puis confronter le résultat à BizHawk 2.9.1.
+
+### 29 décembre 2026 — M3, demande de démarrage de Top Hunter
+
+Bases locales f1542d5a et m0boy bc113655, correctif desync 1223ea73.
+`timeline --extract 0xfd81` lisait l’octet zéro avec atol. La commande accepte
+désormais les offsets décimaux et hexadécimaux, rejette les valeurs invalides
+et distingue une extraction d’un bilan de comparaison.
+
+```sh
+cmake --build build --target deepeel -j6
+python3 desync/tests/desync_tracecmp.py build/deepeel
+d=output/m68k-m3
+r=../m0boy/roms/neogeo
+m=$(echo build/tasdb/movies/757/6651M/*.bk2)
+build/deepeel tasdb emu "$r/tophuntr.zip" 43666 --id 6651M
+DEEPEEL_BIZHAWK_291=$PWD/output/neogeo/bizhawk-2.9.1 python3 tools/neogeo_bizhawk.py --rom "$r/tophuntr.zip" --bios "$r/neogeo.zip" --movie "$m" --first 279 --last 1200 --out "$d/bh1200.dsy"
+python3 tests/neogeo_cold_boot.py build/deepeel "$r" "$d/recheck" "$d/bh1200.dsy"
+for window in 279:286 568:572; do
+  export DEEPEEL_DSY_FROM=${window%:*} DEEPEEL_DSY_FRAMES=${window#*:}
+  for b in real hle; do
+    args=(--bios "$r/neogeo.zip" --bios-key euro)
+    if [ "$b" = hle ]; then args=(--bios-hle euro); fi
+    build/deepeel neogeo explore "$r/tophuntr.zip" --tas "$m" --replay-only --dsy "$d/$b-$window.dsy" --dsy-events "${args[@]}"
+    build/deepeel desync events "$d/$b-$window.dsy" --summary
+    build/deepeel desync events "$d/$b-$window.dsy" --address 0x10fd81
+  done
+done
+unset DEEPEEL_DSY_FROM DEEPEEL_DSY_FRAMES
+```
+
+Le test desync passe. BizHawk termine après livraison du flux complet (137 côté
+producteur, pilote 0). Le test à froid accepte cette référence en quatrième
+argument et vérifie chaque trame. Les 922 valeurs de USER_REQUEST concordent
+entre BizHawk et m0boy avec la puce euro 9036d879. Les entrées m0boy réel et
+HLE concordent sur 919 trames. La parité reste rouge (code 1).
+
+Le BIOS réel entre en P-ROM à $000E68 à 281 (cycle 56752228), écrit $01
+à $10FD81 à 282 (57088424). Aucune exécution P-ROM enregistrée en HLE de
+282 à 286, la capture commence après son amorçage. Les motifs $55/$AA du
+test mémoire réel à 320/332 ne sont pas des demandes de jeu. Les trois
+chemins atteignent $02 à 559. À 570 le BIOS réel écrit $03 (115357622),
+comme BizHawk en fin de trame. Le HLE reste à $02 puis conserve $06 de
+571 à 1200 contre $03. Ses affectations directes en WRAM ne produisent
+pas nécessairement d’événement bus. Aucun cycle modifié.
+
+**Prochaine action — M3.** Comparer les compteurs de crédit et les miroirs
+d’entrée à 556–571 avec desync, puis vérifier la branche c118b8 de SYSTEM_IO
+qui impose $06 malgré le commentaire MOVE.B D1. Vérifier la valeur de D1
+et le chemin de retour du BIOS réel avant de corriger m0boy. Rejouer le test
+avec bh1200.dsy.
+
+### 29 décembre 2026 — M3, compteurs du menu euro SP-S2
+
+Bases deepeel 1223ea73 et m0boy abc31b2a, arbres locaux modifiés.
+Dans `neogeo_bios_hle.c`, le passage du menu au jeu pour la variante euro
+initialise FE88 à 4 et FEE1 à 10. Il recharge FDDA/FDDB depuis la SRAM
+D00044/45 comme le service de crédit. Aucun changement de budget CPU.
+Le test à froid contrôle six octets WRAM de 559 à 570 avec desync.
+
+```sh
+d=output/m68k-m3
+cmake --build build --target deepeel -j6
+python3 tests/neogeo_cold_boot.py build/deepeel ../m0boy/roms/neogeo "$d/reload" "$d/bh1200.dsy"
+ctest --test-dir build -R '^(neogeo_credits|neogeo_tables|cov_loop_neogeo)$' --output-on-failure
+for b in recheck clock reload; do
+  for a in fe8b fee1 fdda fddb fedd fdb4 fd81; do
+    build/deepeel desync timeline "$d/bh1200.dsy" "$d/$b/hle.dsy" --domain wram --extract "0x$a"
+  done
+done
+```
+
+Top Hunter 6651M, BizHawk 2.9.1. De 559 à 569, FE8B, FEE1, FDDA et FDDB
+passent de 44 écarts sur 44 comparaisons à zéro. Le seul recalage des
+VBlank (clock) laisse FD81 à 06 dès 571. Avec le délai rechargé (reload),
+FD81 reste à 02 jusqu’à 1200. Le délai continue donc de décroître au lieu
+de s’effacer à 570. La parité reste rouge (code 1), les trois CTest passent.
+
+**Suite M3.** À 570, FEDD vaut 04 partout mais FDB4 vaut 02 dans BizHawk,
+03 avec la puce émulée et 00 en HLE. Suivre avec desync les écritures de
+FDB4 et l’appel à $128 autour de $C1173A–$C11752. Vérifier la distinction
+INT1 / SYSTEM_IO direct et le solde de crédit avant de modifier $C118B8.
 
 ### 29 décembre 2026 — M4, appels directs BSR sur MD et Neo Geo
 

@@ -1167,6 +1167,8 @@ if(TARGET deepeel AND TARGET m0recomp)
       set_tests_properties(cov_loop_${platform} PROPERTIES TIMEOUT 600 LABELS conformance
         ENVIRONMENT "M0BOY_DIR=${M0BOY_DIR};SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
     endforeach()
+    add_test(NAME m68k_scout COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/m68k_scout.py $<TARGET_FILE:deepeel>)
+    set_tests_properties(m68k_scout PROPERTIES TIMEOUT 900)
     add_test(NAME m68k_flow COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/m68k_flow.py
       $<TARGET_FILE:deepeel> $<TARGET_FILE:m0recomp> ${CMAKE_CURRENT_BINARY_DIR}/m68k_flow 68000 68001)
     set_tests_properties(m68k_flow PROPERTIES TIMEOUT 900)

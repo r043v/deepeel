@@ -180,7 +180,12 @@ l'OAM, la palette, les registres S-CPU, SMP, PPU, DSP et DMA, les ports APU
 et, selon la cartouche, la SRAM, l'I-RAM et la BW-RAM du SA-1.
 
 Pour brancher un nouveau cœur ou vérifier son déterminisme sans film,
-`--dsy-boot N FILE` capture N trames avec les commandes au neutre. Cette
+`--dsy-boot N FILE` capture N trames au neutre par défaut. Avec
+`--from-state FICHIER`, la trame 1 est la première trame terminée après chargement.
+`DEEPEEL_BOOT_PAD=1-4:1c` applique le masque hexadécimal des boutons
+`DP_IN_*` dès la première instruction et jusqu’à la fin de la quatrième trame.
+Séparer les plages par des virgules. Les masques superposés se combinent par OU.
+Cette
 commande utilise les primitives de trame et d'exécution de `DpMachine`
 et le même export de domaines. En mode TAS, `--dsy` vérifie que
 `tasdb` peut identifier l'émulateur source avant le rejeu.

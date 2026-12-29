@@ -1590,6 +1590,17 @@ static int cmd_neogeo(int argc, char **argv)
         fprintf(stderr, "deepeel neogeo: %s\n", err);
         return 2;
     }
+    if (bios && !bios_hle) {
+        /* Recover the chip CRC before the loader's 68000 word swap. */
+        const uint8_t *bytes = roms.bios.bytes;
+        uLong crc = 0;
+        for (size_t j = 0; j < roms.bios.size; j += 2) {
+            const uint8_t pair[] = { bytes[j + 1], bytes[j] };
+            crc = crc32(crc, pair, sizeof pair);
+        }
+        fprintf(stderr, "deepeel neogeo: BIOS %s (requested %s, chip CRC32 %08lx)\n",
+                bios, key ? key : "us-v2", crc);
+    }
     /* RTC priority: explicit --rtc (incl. "system" for live play), then the
      * clock the TAS pins in its SyncSettings, then the 2010 reference. */
     if (rtc_arg) {

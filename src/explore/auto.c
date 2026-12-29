@@ -18,6 +18,7 @@
 #include "auto.h"
 #include "profile_set.h"
 #include "../core/platforms.h"
+#include "../core/machine.h"
 #include "core.h"
 #include "tas.h"
 #include "xpose.h"
@@ -615,11 +616,21 @@ static size_t merge_flags(Union *un, const char *path) {
 static size_t eat_partial_file(Union *un, const char *path) {
     FILE *f = fopen(path, "r"); if (!f) return 0;
     char line[512]; size_t added = 0;
+    size_t head = SIZE_MAX;
     unsigned size = 1, mode = 0;   // the ARM maps name both on the line before: "OFFSET SIZE natural arm|thumb"
     while (fgets(line, sizeof line, f)) {
         size_t i, n; char set[8];
         if (line[0] != '#') {
             size = 1; mode = 0;
+            // Coverage v1 uses bit 5 for instruction starts. The address
+            // can be a CPU address or the offset within the 16 KiB bank.
+            enum { V1_EXEC_START = 1 | 32 };
+            unsigned bank, offset, flags;
+            unsigned long long hits;
+            head = SIZE_MAX;
+            if (sscanf(line, "%x %x %x %llu", &bank, &offset, &flags, &hits) == 4 &&
+                (flags & V1_EXEC_START) == V1_EXEC_START && offset <= UINT16_MAX && bank <= UINT32_MAX / 0x4000)
+                head = dp_rom_index(bank, (uint16_t)offset);
             if (sscanf(line, "%*x %u natural %7s", &size, set) == 2 && size <= 4) mode = !strcmp(set, "thumb") ? 2 : !strcmp(set, "arm");
             if (!mode) size = 1;
             continue;
@@ -630,7 +641,13 @@ static size_t eat_partial_file(Union *un, const char *path) {
         if (got == 1) n = size;
         if (m && !un->mode) un->mode = calloc(un->n, 1);
         if (m && un->mode && !un->mode[i]) un->mode[i] = (uint8_t)m;
-        if (m) { un->from_reports += !(un->u[i] & ~DP_CORE_FORCED); un->u[i] |= DP_CORE_START_NATURAL; }
+        // Preserve a v1 instruction head across the union and the next profile export.
+        if ((m || (got == 1 && i == head)) && !(un->u[i] & DP_CORE_START_NATURAL)) {
+            un->from_reports += !(un->u[i] & ~DP_CORE_FORCED);
+            un->u[i] |= DP_CORE_START_NATURAL;
+            un->revision++;
+        }
+        head = SIZE_MAX;
         for (; n-- && i < un->n; i++) {
             if (un->u[i] & DP_CORE_NATURAL) continue;
             un->from_reports += !(un->u[i] & ~DP_CORE_FORCED);

@@ -29,8 +29,12 @@ int core_dsy_boot(DpMachine *m, const DpCoreConfig *cfg, DpCoreResult *out) {
         fprintf(stderr, "deepeel: boot capture requires a machine with frame and execution hooks\n");
         return 0;
     }
-    if (cfg->tas_frames || cfg->from_state || cfg->resume || cfg->campaign) {
-        fprintf(stderr, "deepeel: boot capture requires a fresh machine and neutral input\n");
+    if (cfg->tas_frames || cfg->resume || cfg->campaign) {
+        fprintf(stderr, "deepeel: boot capture excludes movie, checkpoint resume and campaign modes\n");
+        return 0;
+    }
+    if (cfg->from_state && !core_load_state(m, cfg->from_state)) {
+        fprintf(stderr, "deepeel: cannot load capture state %s\n", cfg->from_state);
         return 0;
     }
     const char *from = getenv("DEEPEEL_DSY_FROM");
@@ -50,7 +54,7 @@ int core_dsy_boot(DpMachine *m, const DpCoreConfig *cfg, DpCoreResult *out) {
     dp_dsy_async_start(&writer);   // a boot capture is read after it ends: the writing runs beside the emulation
     static const DpObservers capture_observers = {0};
     if (m->observe) m->observe(m, &capture_observers, NULL);
-    if (m->set_input) m->set_input(m, 0);
+    if (m->set_input) m->set_input(m, boot_pad(1));
     uint64_t start = m->frame(m), completed = 0, frame_steps = 0;
     while (completed < cfg->dsy_boot_frames &&
            (!cfg->stop_requested || !*cfg->stop_requested) &&
@@ -61,7 +65,6 @@ int core_dsy_boot(DpMachine *m, const DpCoreConfig *cfg, DpCoreResult *out) {
         out->steps++;
         frame_steps++;
         uint64_t current = m->frame(m) - start;
-        if (m->set_input) m->set_input(m, boot_pad(current + 1));
         if (current == completed) continue;
         if (current != completed + 1) {
             fprintf(stderr, "deepeel: boot capture frame jump %llu -> %llu at step %llu (max_total %llu)\n",
@@ -73,6 +76,7 @@ int core_dsy_boot(DpMachine *m, const DpCoreConfig *cfg, DpCoreResult *out) {
             !dp_dsy_capture(&writer, m, (uint32_t)current)) break;
         completed = current;
         if (cfg->save_frames) core_save_frame(cfg, m, current);
+        if (m->set_input && current < cfg->dsy_boot_frames) m->set_input(m, boot_pad(current + 1));
         frame_steps = 0;
     }
     int ok = dp_dsy_flush(&writer) && completed == cfg->dsy_boot_frames;

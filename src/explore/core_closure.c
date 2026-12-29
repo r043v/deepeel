@@ -821,7 +821,7 @@ static void speculative_gaps_page(DpCoreResult *r, const DpIsa *isa, const DpCor
                 for (unsigned i = 0; i < sizeof b && cx + i < img; i++) b[i] = cfg->rom_image[cx + i];
                 uint32_t pc = geo_pc(&g, (uint32_t)bank, cur);
                 DpFlowInfo f; memset(&f, 0, sizeof f);
-                if (!isa->flow(b, pc, &f) || !f.length || f.kind == DP_FLOW_ILLEGAL || cur + f.length > win) break;
+                if (!isa->flow(b, pc, &f) || !f.length || f.kind == DP_FLOW_ILLEGAL || f.length > win - cur || f.length > img - cx) break;
                 if (ns && b[0] != first_op) same = 0;
                 if (!ns) first_op = b[0];
                 starts[ns++] = cur;
@@ -853,7 +853,7 @@ static void speculative_gaps_page(DpCoreResult *r, const DpIsa *isa, const DpCor
                 const uint8_t *im = cfg->rom_image;
                 const int bounded = ix >= 2 && ((r->flags[ix - 1] & known) || r->spec[ix - 1] == 2 || im[ix - 1] == 0xC9 ||
                                                 ((im[ix - 1] == 0x00 || im[ix - 1] == 0xFF) && im[ix - 2] == im[ix - 1]));
-                if (r->starts) for (unsigned i = 0; i < ns; i++) __atomic_store_n(&r->starts[ix + starts[i]], 1, __ATOMIC_RELAXED);
+                if (r->starts) for (unsigned i = 0; i < ns; i++) __atomic_store_n(&r->starts[bank * win + starts[i]], 1, __ATOMIC_RELAXED);
                 for (unsigned i = 0; i < len; i++) { r->spec[ix + i] = bounded ? 2 : 1; r->spec_bytes++; }
                 r->spec_runs++; if (refd) r->spec_ref_runs++;
                 o += len;

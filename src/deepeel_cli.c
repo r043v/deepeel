@@ -164,6 +164,7 @@ static int cmd_scout_run(char **a, int extra) {
     char *binary = realpath(a[0], NULL), *states = film ? strdup("-") : realpath(a[1], NULL);   // the game runs from inside SNAPDIR
     char *rom = extra ? realpath(a[8], NULL) : NULL;
     char *av[16] = { binary };
+    if (extra && !strcmp(a[7], "neogeo")) av[1] = rom;
     if (binary && extra && !strcmp(a[7], "gba") && !scout_gba_args(a + 7, snaps, av)) return 1;
     if (binary && film && strcmp(a[7], "gba") && !scout_pads(a[7], a[10], a[11], snaps)) return 1;
     if (!binary || !states || (extra && !rom)) { perror(!binary ? a[0] : !states ? a[1] : a[8]); free(binary); free(states); free(rom); return 1; }

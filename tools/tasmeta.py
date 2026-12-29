@@ -43,7 +43,7 @@ def require_movie(deepeel, rom, frames, identifier=None):
     if DB:
         command += ["--dir", DB]
     r = subprocess.run(command, capture_output=True, text=True)
-    hits = [dict(kv.split("=", 1) for kv in l.replace(" kind", "\x00kind").replace(" id", "\x00id").split("\x00"))
+    hits = [dict(kv.split("=", 1) for kv in l.partition(" zip=")[0].replace(" kind", "\x00kind").replace(" id", "\x00id").split("\x00"))
             for l in r.stdout.splitlines() if l.startswith("emulator=")]
     if identifier:
         kind = "publication" if identifier.endswith("M") else "submission"

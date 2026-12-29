@@ -3252,3 +3252,11 @@ limites dans le [plan permanent](plans/DEEPEEL.fr.md).
 - Nouveau CTest `partial_cov_read` (`tests/partial_cov_read.py`) : deepeel relit un `*.partial.cov`
   de la forme écrite par `m0_partial_cov.h` dans une campagne GB, annonce les instructions vues par
   les binaires générés et garde l'octet marqué `# rom 150` dans la couverture exportée.
+
+## 29 décembre 2026 — inférence spéculative et capture depuis un état
+
+Les débuts d’instruction spéculatifs retrouvent leur position dans la banque.
+Le double décalage pouvait écrire hors de la table, notamment sur une cartouche
+MD de 4 Kio. Une instruction tronquée en fin d’image est désormais rejetée.
+La capture commune `--dsy-boot` accepte `--from-state` et applique le premier
+masque de commande avant l’exécution.
