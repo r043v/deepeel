@@ -1452,3 +1452,10 @@ Base deepeel `0711cf16`, m0boy `9026627e`. Seule la borne du test avec table com
 `python3 tests/neogeo_boot_desync.py build-nolto/deepeel-m3sound ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m35000/boot --shared-rng`
 Comparaison sans filtre par `deepeel desync`, code 0. Les 21 domaines concordent sur 4 719 trames de 282 à 5000 incluses.
 Prochaine comparaison neutre à 5500 avec la même table euro.
+
+## 29 décembre 2026 — M3, Top Hunter jusqu’à 5500
+
+Base deepeel `72df52ee`, m0boy `5c1da5b4`. Borne portée à 5500 avec la table euro commune.
+`python3 tests/neogeo_boot_desync.py build-nolto/deepeel-m3sound ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m35500/boot --shared-rng`
+`deepeel desync` sans filtre retourne 0. Les 21 domaines concordent sur 5 219 trames de 282 à 5500 incluses.
+Prochaine comparaison neutre à 6000.
