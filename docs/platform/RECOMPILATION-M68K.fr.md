@@ -5,70 +5,62 @@ Ce fichier suffit pour reprendre après une remise à zéro. Ne lire que lui et 
 
 ## Économie
 
-Tes jetons sont rares : tout ce qui ne fait pas avancer le code de l’étape est à éviter.
-
 - **Git, le strict nécessaire.** Au début `git pull --rebase` dans `/home/m/dev/memscan` (`master`) et
   `/home/m/dev/m0boy` (`main`). À la fin, commit, `git pull --rebase`, `git push` dans les deux. Aucun clone, worktree,
-  copie, `/tmp` ni branche. Pas d’inspection des commits passés. Signature `Co-Authored-By: Codex <noreply@openai.com>`.
-  Des modifications non commitées trouvées au début sont les tiennes : finis-les et commite-les avant le `pull`.
-- **Tests ciblés.** Seulement ceux qui couvrent le code modifié, une fois, quand il est écrit. Ni suite complète, ni
-  relance d’un test déjà vert, ni variante de test sans code nouveau. Sortie longue : la rediriger dans un fichier et
-  n’en lire que les lignes d’échec.
-- **Pas d’attente.** Aucun rejeu de film TAS ni contrôle de plus de cinq minutes. S’il en faut un, écrire sa commande
-  sous « À vérifier à part » et continuer : d’autres s’en chargent.
-- **Une étape, puis pause.** Étape finie ou bloquée : mettre à jour ce fichier (le garder sous 80 lignes), ajouter
-  5 à 10 lignes au journal, commiter, pousser, le dire et s’arrêter.
+  copie, `/tmp` ni branche. Signature `Co-Authored-By: GLM <noreply@z.ai>`. Des modifications non commitées trouvées
+  au début sont les tiennes : finis-les avant le `pull`.
+- **Tests ciblés**, une fois, quand le code est écrit. Sortie longue : la rediriger et n’en lire que les échecs.
+- **Pas d’attente.** Aucun rejeu de film TAS ni contrôle de plus de cinq minutes.
+- **Une étape, puis pause.** Un bloc par étape. Mettre à jour ce fichier (moins de 80 lignes), 5 à 10 lignes au
+  journal, commiter, pousser, le dire et s’arrêter.
 
 ## État au 29 décembre 2026
 
-| Étape | État |
-|---|---|
-| M0, M1, M2, M2a, M2bis | faits |
-| M4, portage commun (appels directs, registres locaux) | fait sur MD et Neo Geo, mesuré |
-| **M5, temps natif** | Saturn, MD et Neo Geo faits sur fixtures, TAS à vérifier après M3 |
-| M3, fidélité (Top Hunter HLE diverge du vrai BIOS) | synchronisé jusqu’à f748, sortie du logo à traiter |
-| **M6, HLE sans octet SNK** | à faire, juste après la purge de M3 |
+M0 à M2bis, M4 et M5 sont faits (rejeu des films TAS de M5 à faire après M3, par d’autres). **M6 est en cours et passe
+avant la fin de M3.** Coûts à ne pas faire reculer (instructions hôte par instruction invitée) : `bench_md` 29,52,
+`bench_neogeo68k` 21,61.
 
-Coûts de référence, instructions hôte par instruction invitée : `bench_md` 29,52 (portage 28,50), `bench_neogeo68k`
-21,61 (portage 21,45). Un recul se consigne et s’explique.
-
-## Prochaine action
-
-**M3, fidélité Neo Geo.** Comparer la purge de SYSTEM_RETURN ($C18462) après le logo avec desync events.
-Trace euro output/m3hold8/real.dsy f742–752, écriture $C184F8 vers $10F2EC à f749.
-m0boy 42ffb39f, output/m3phase8/{real,hle}.dsy : cinq domaines identiques f282–748.
-Premier écart WRAM f749 15 octets (+f2ec), PC f750 2, VRAM f750 239 (+e040). Image et entrées identiques jusqu’à f750.
-Entrée euro $122 au cycle 56756274, vérifiée avec NG_BOOT_NOFRAME=1 et desync events --exec.
-Reproduire sans TAS avec `python3 tests/neogeo_boot_desync.py build-nolto/deepeel ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m3boot`.
-
-Neo Geo terminé sur `BRA.S -2` en ROM P fixe après les vecteurs. Oracle `NG_M68K_COUNTED=1`,
-capture `NG_WAKE_TRACE` de `test_ng_wake`, comparaison via `tests/ng_wake_desync.py`.
-
-Mega Drive terminé sur `BRA.S -2` recompilé dans les 512 premiers Kio fixes. Oracle
-`MD_M68K_COUNTED=1`, capture `MD_WAKE_TRACE` de `test_megadrive_full_bus`, comparaison via
-`tests/md_wake_desync.py`. Régénérer les projets pour bénéficier du changement.
-
-Saturn terminé sur `BRA.S -2` en RAM sonore. Oracle `SATURN_SND_COUNTED=1`,
-capture `SATURN_WAKE_TRACE` du test `saturn_sound_cpu_test`, comparaison via `tests/saturn_sound_desync.py`.
-
-## M6 — récrire ce que le HLE a recopié du BIOS
+## Prochaine action : M6, bloc vidéo
 
 `../m0boy/targets/neogeo/runtime/neogeo_bios_hle.c` pose dans son image des instructions 68000 **identiques au BIOS
-SNK** (environ 2 Ko sur un dépôt public), contre la règle « aucun octet du BIOS ». Les récrire en C côté hôte, comme
-les autres services, puis supprimer les tableaux. Un bloc par étape, vérifié avec `deepeel desync` contre le BIOS
-fourni localement (WRAM, VRAM, image, entrées ; les cycles seulement s'ils sont visibles du jeu).
+SNK**, sur un dépôt public, contre la règle « aucun octet du BIOS ». Les récrire en C et supprimer les tableaux.
 
-- [ ] lancement du jeu et aiguillage : `handoff_*`, `dispatch_*`, `sub_*`, `handler_*`, `menu_*` (~900 o)
-- [ ] crédits : `credit_*` (~430 o)
-- [ ] lecture de l'en-tête de cartouche : `scan_121d6`, `header_*` (~410 o)
-- [ ] vidéo : `vram_*`, `fix_clear_code`, `logo_clear` (~190 o)
-- [ ] son : `sound_11f94` (~126 o)
-- [x] attentes : `$C1870C` (VBlank) et `$C184EC` (délai) en C, une instruction à la fois (29 décembre)
-- [x] manettes : la purge `$C18462` (`purge_code`) est en C (29 décembre)
-- [x] table aléatoire `$C04200` : table maison, celle du BIOS quand une image est chargée (décision du 29 décembre)
-- [ ] garde : un CTest qui échoue, BIOS présent, si l'image HLE reprend 16 octets consécutifs du BIOS
+**Méthode** (modèle : `bios_routine()`, et `controller_setup()` pour la purge) :
 
-Ne plus ajouter de bloc recopié. Un jeu qui lit directement une adresse du BIOS se traite au cas par cas.
+- Une instruction invitée par appel, selon le PC : mêmes registres, drapeaux (`ng_bios_hle_sr`/`set_sr`), pile,
+  accès et cycles. Les interruptions tombent ainsi au même endroit. Ne jamais dérouler une boucle d’un seul coup.
+- Servi seulement si `!h->keep_rom` (en mode différentiel, le vrai BIOS s’exécute).
+- Les tableaux se suivent **sans ligne vide** : supprimer exactement le tableau, son commentaire et son `memcpy`.
+
+**Vérifier** : lancer avant et après la modification, et comparer les deux sorties (elles doivent être identiques) :
+`python3 tests/neogeo_boot_desync.py build-nolto/deepeel ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m6`.
+Le script rend un code non nul à cause de l’écart connu de M3 (trame 749) : ne pas le traquer maintenant.
+Puis `ctest --test-dir build-nolto -R 'neogeo|^ng_|m68k_flow'`.
+
+| Ordre | Bloc, tableaux | Octets | Exécuté par le scénario |
+|---|---|---:|---|
+| 1 | vidéo : `vram_clear_code`, `fix_clear_code`, `vram_fill_loop`, `vram_fill_code`, `logo_clear` | 196 | tous |
+| 2 | son : `sound_11f94` (il appelle `$C184EC`, déjà en C) | 126 | oui |
+| 3 | en-tête de cartouche : `scan_121d6`, `header_122d8`, `header_12322` | 412 | oui |
+| 4 | lancement : `handoff_code`, `dispatch_call`, `dispatch_11396`, `sub_dispatch`, `handler_11174`, `handler_111a0`, `menu_17e26`, `launch_jmp` | ~575 | oui, en partie |
+| 5 | crédits : `credit_apply`, `credit_1183c` | 166 | en partie |
+| 6 | **jamais exécutés** : `handoff_11286`, `menu_111ea`, `dispatch_table`, `sub_table`, `credit_after_cb`, `credit_11836`, `credit_12912`, `credit_129c6`, `credit_121c6`, `credit_12be6` | ~580 | non |
+
+Un bloc « jamais exécuté » demande un test à lui (`tests/test_neogeo_credits.c` pour les crédits) : vérifier qu’un
+chemin du HLE l’atteint ; sinon le supprimer. Les tables de données (`*_table`) ne se servent pas instruction par
+instruction : regarder qui les lit.
+
+Fait le 29 décembre : purge des manettes `$C18462`, attentes `$C1870C` et `$C184EC`, table aléatoire `$C04200`
+(table maison, celle du BIOS quand une image est chargée).
+
+**Dernière étape de M6, la garde** : un CTest qui échoue, BIOS présent, si l’image HLE reprend 16 octets consécutifs
+du BIOS. Ne plus ajouter de bloc recopié.
+
+## Ensuite : M3, fidélité Neo Geo
+
+Après le logo, Top Hunter HLE diverge du vrai BIOS à la trame 749 : WRAM 15 octets (+f2ec), PC à 750 (2), VRAM à
+750 (239, +e040) ; entrées et image identiques. Comparer SYSTEM_RETURN avec `deepeel desync events --exec`
+(`NG_BOOT_NOFRAME=1`), entrée euro `$122` au cycle 56756274.
 
 ## Règles techniques
 
@@ -76,7 +68,3 @@ Ne plus ajouter de bloc recopié. Un jeu qui lit directement une adresse du BIOS
 - Une divergence causée par ton code se corrige tout de suite, avec `deepeel desync` sur une capture courte.
 - Aucune ROM, BIOS ni sortie de jeu dans les dépôts. Essais sans son ni fenêtre
   (`SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy`).
-
-## À vérifier à part
-
-- Rejeu des films TAS (critère de M5, avec M3) : à faire après M3, hors de tes sessions.
