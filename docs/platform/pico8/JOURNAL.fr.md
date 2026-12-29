@@ -817,3 +817,10 @@ Firmware de Celeste : 163 492 octets de flash (66,5 %), 31 452 octets de RAM sta
 ## 2026-12-29 — P12 — sprites par mots
 
 p8_gfx_sprite n’a plus qu’un chemin : chaque rangée de 8 pixels devient un mot de couleurs et un mot de masque (transparence, découpe), écrits en deux accès 32 bits au plus, quel que soit l’alignement. La table d’opacité disparaît. Scénario spr (tous alignements, bords du clip, retournements, palette, palt, caméra) identique à femto8, test de bout en bout vert. PC, Celeste : 370 → 365 k instructions par image, sans effet notable. gm0 META, mêmes appuis, 2400 images : p8_gfx_sprite 175 → 127 M cycles (−28 %), estimation d’émulateur.
+
+<a id="p05a"></a>
+## 2026-12-29 — P05, filet préalable — programmes Lua aléatoires
+
+Nouveau tests/pico8_random.py : 18 fonctions par graine (arithmétique 16.16, bits, comparaisons, tables, boucles, fermetures, varargs, chaînes), affichées à l’écran et comparées à femto8 par desync. Commande : `python3 -B tests/pico8_random.py --seed 100 --count 30` (--keep garde les cartouches en échec). Trouvé et corrigé dès les premières graines : **pile Lua de 72 valeurs sur toutes les cibles** (4096 sur hôte, PC et AKA ; META et Pokitto restent à 72), **tostr ignorait ses drapeaux** hexadécimal et entier, printh ne faisait rien en natif. Graines 1–4 et 100–129 identiques.
+
+Manque consigné, non corrigé : le préprocesseur de femto8, que m0recomp réutilise, refuse `~((b))` et `~(b)^^c` ; le générateur écrit bnot().

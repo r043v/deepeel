@@ -102,7 +102,7 @@ __attribute__((destructor)) static void report_sites(void) {
     }
 }
 ''')
-        cmd.extend(["-DP8_HEAP_BYTES=65536", "-I", src, unit])
+        cmd.extend(["-DP8_HEAP_BYTES=65536", "-DP8_STACK_VALS=4096", "-I", src, unit])
         cmd.extend(src / f"{stem}.c" for stem in ("p8gfx", "p8lib", "p8main", "p8_audio", "p8_cart"))
     subprocess.run([*cmd, lib, "-lzstd", "-pthread", "-lm", "-o", exe], check=True)
     return exe
