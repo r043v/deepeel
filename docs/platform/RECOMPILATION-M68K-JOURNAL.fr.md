@@ -1337,3 +1337,12 @@ statique en mémoire, le vrai processeur met aussi N, V et C à 0 (sans effet ic
 - Archive absente, code 77. Une injection en mémoire de 16 octets de $C11752 à $C10001 est détectée aux deux adresses.
 - Cinq positions synthétiques détectées, dont la dernière fenêtre et trois tables modifiées. Le témoin de 15 octets passe.
 - `timeout 299 python3 tests/m68k_flow.py "$PWD/build-nolto/deepeel" "$PWD/build-nolto/bin/m0recomp" "$PWD/build-nolto/tests/m68k_flow" GRAINE` réussit séparément pour 68000 et 68001.
+
+## 29 décembre 2026 — M3, demande 2
+
+- deepeel `f07ecc84`, m0boy `42f1bb83` → `b551dc36`. Top Hunter neutre, BIOS euro, sans film.
+- `DEEPEEL_DSY_FROM=4295`, `--dsy-boot 4298`, `--dsy-events` et `desync events --exec` sur `output/m3req/{real,before,fixed}.dsy`.
+- À $C00444 le HLE repartait à $C1FF00. Retour à $C112D2 rétabli, demande 2 et recherche du prochain emplacement peuplé en C.
+- Trame 4296, $C1149A à $C11142 inclus, 3 919 PC et cycles relatifs identiques sur 44 316 cycles. Retard initial inchangé de 16 cycles.
+- Image, palette et board concordent de 4295 à 4298. Écart WRAM antérieur à 3054 (+$5BE0), main_pc et VRAM à 3061, image à 3066.
+- `ninja -C build-nolto`, `ctest --test-dir build-nolto -R '^neogeo_|^cov_loop_neogeo$'` (5/5), `tests/neogeo_boot_desync.py` (10 domaines identiques, 282 à 800).

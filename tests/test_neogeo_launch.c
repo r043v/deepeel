@@ -19,6 +19,17 @@ static int reach(NgMachine *m, unsigned start, unsigned end, unsigned count)
     return 0;
 }
 
+/* Cycle deltas between service boundaries from desync events --exec. */
+static int timed(NgMachine *m, unsigned end, unsigned count, unsigned cycles)
+{
+    NgMainState before, after;
+    ng_main_state(m, &before);
+    CHECK(!reach(m, before.pc, end, count));
+    ng_main_state(m, &after);
+    CHECK(after.cycles - before.cycles == cycles);
+    return 0;
+}
+
 int main(void)
 {
     static uint8_t cart[0x20000];
@@ -69,6 +80,40 @@ int main(void)
             CHECK(!reach(m, 0xc111a0, 0xc11142, 9));
             CHECK(s->wram[0xfd80] == 0 && s->wram[0xfd81] == 2);
         }
+        /* A second SYSTEM_RETURN after initialization bypasses the parked menu. */
+        ng_bios_hle_wait_start(m, 1);
+        s->wram[0xfd81] = 0;
+        CHECK(!reach(m, 0xc00444, 0xc112d2, 1));
+        s->wram[0xfd81] = 2;
+        CHECK(!reach(m, 0xc00444, 0xc112d2, 1));
+        CHECK(s->wram[0xfd81] == 2);
+
+        /* Request 2 saves before selecting the next occupied slot. */
+        CHECK(!reach(m, 0xc11368, 0xc1149a, 6));
+        CHECK(!timed(m, 0xc12322, 3, 50));
+        CHECK(s->wram[0xfebf] == 1 && s->wram[0xfd81] == 2);
+        ng_bios_hle_return(m);
+        CHECK(!timed(m, 0xc123c4, 1, 18));
+        CHECK(!timed(m, 0xc184ec, 3, 50));
+        s->sram[0x47] = 2;
+        s->sram[0x108] = 0;
+        s->sram[0x128] = s->sram[0x129] = 0;
+        s->sram[0x124] = 1;
+        ng_bios_hle_return(m);
+        CHECK(!timed(m, 0xc123de, 2, 20));
+        CHECK(!timed(m, 0xc123de, 9, 66));
+        ng_main_state(m, &cpu);
+        CHECK(cpu.d[0] == 4 && (cpu.d[5] & 255) == 1);
+        CHECK(!timed(m, 0xc123f6, 10, 66));
+        ng_main_state(m, &cpu);
+        CHECK(cpu.d[0] == 0 && cpu.d[5] == 0);
+        CHECK(!timed(m, 0xc11f94, 7, 90));
+        ng_bios_hle_return(m);
+        CHECK(!timed(m, 0xc1241e, 1, 20));
+        s->sram[0x58] = i;
+        ng_bios_hle_return(m);
+        CHECK(!timed(m, 0xc11142, i ? 5 : 6, i ? 74 : 88));
+        CHECK(!s->wram[0xfebf] && s->wram[0xfd81] == (i ? 2 : 1));
         ng_destroy(m);
     }
     return 0;
