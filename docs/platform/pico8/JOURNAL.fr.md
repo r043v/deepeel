@@ -802,3 +802,8 @@ Mesure sur Desert Drift (300 trames) : deux tailles demandées, 4 et 5 unités ;
 ## 2026-12-29 — P09, premier pas — raccourci de lecture de champ
 
 p8_gets_p suit la chaîne de collisions en comparant le pointeur de la clé constante, avant le chemin général. **Celeste 416 → 368 k instructions par image (−11 %), Desert Drift 2,44 → 2,06 M (−16 %)**. Un essai limité à la première case ne gagnait que 2 %. Scénarios femto8 et test de bout en bout verts. Ce ne sont pas encore les champs à emplacement fixe de P09.
+
+<a id="p12b"></a>
+## 2026-12-29 — P12 — sspr et texte sous motif
+
+**Bogue corrigé, introduit avec fillp ce jour** : sspr et print appliquaient le motif de remplissage, que femto8 réserve aux formes. sspr découpe maintenant le rectangle visible une fois. Scénario sspr (motif, clip, caméra, retournements, échelles) identique à femto8, test de bout en bout vert. Desert Drift : 1,86 M instructions par image.

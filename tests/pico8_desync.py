@@ -842,6 +842,30 @@ __gfx__
 """)
         stat_cart = cart.read_text()
         stat_trace = capture(reference, "stat")
+        # sspr under clip, camera, flips and scales; a fill pattern leaves sprites and text alone.
+        cart.write_text(header + """n=0
+for y=0,15 do for x=0,15 do sset(x,y,(x+y*3)%16) end end
+function _draw()
+ cls(1)
+ fillp(0x5a5a)
+ clip(5,7,90+n%30,80)
+ camera(n%11-5,n%9-4)
+ sspr(0,0,16,16,n%40-20,n%33-10,20+n%70,5+n%90,n%2==0,n%3==0)
+ sspr(3,2,-9,7,60,40,33,21)
+ spr(0,100,60,2,2)
+ map(0,0,0,100,8,2)
+ print("fill "..n,30,30,0x7a)
+ camera()
+ clip()
+ sspr(0,0,16,16,-200,4,500,30)
+ rectfill(0,120,40,127,0x2c)
+ fillp()
+ n+=1
+end
+__gfx__
+""")
+        sspr_cart = cart.read_text()
+        sspr_trace = capture(reference, "sspr")
         cart.write_text(original)
         native = build(folder, project, None, args.lib)
         base = capture(native, "base")
@@ -955,6 +979,7 @@ __gfx__
             ("spans", spans_cart, spans),
             ("env", env_cart, env_trace),
             ("stat", stat_cart, stat_trace),
+            ("sspr", sspr_cart, sspr_trace),
             ("meta_yield", meta_yield_cart, meta_yield),
             ("meta_error", meta_error_cart, meta_error),
             ("meta_flip", meta_flip_cart, meta_flip),
