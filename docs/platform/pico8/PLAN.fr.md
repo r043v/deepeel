@@ -3,7 +3,7 @@
 ## Reprise immédiate
 
 - **État au 28 décembre 2026** — [P01](JOURNAL.fr.md#p01) et [P02](JOURNAL.fr.md#p02) validées dans les périmètres consignés. Capture DSY4 sur hôte Linux. Aucune optimisation intégrée. [P03](JOURNAL.fr.md#p03a) en cours sur hôte Linux, P04 à P15 à faire.
-- **Prochaine action** — performance : sprites et lignes, puis budget ARM sur META (P03), qui décidera de P05 à P09. [Lecture de champ raccourcie](JOURNAL.fr.md#p09a). load, cstore, tline, rrect et Super Oval vont à P14.
+- **Prochaine action** — sur META : draw_screen (conversion vers l’écran), puis p8_gfx_sprite, en comptant aussi les images du jeu. P05 à P09 passent après, d’après [la mesure Celeste](JOURNAL.fr.md#p03x). load, cstore, tline, rrect et Super Oval vont à P14.
 - **Ordre révisé** — traiter les suspensions, métatables et données persistantes avant de figer P05. Reprendre ensuite le budget ARM de P03 sur META et Pokitto.
 - **Décision actuelle** — conserver le lecteur et le compilateur Lua de femto8. Garder la traduction directe en C comme oracle sélectionnable. Spécialiser progressivement le programme cartouche par cartouche. Aucune hypothèse de type, d’immuabilité ou de disposition fondée sur le seul profil.
 - **Critère de passage** — une étape est validée quand ses contrôles spécifiques et les contrôles communs applicables sont documentés. Indiquer séparément la portée hôte, émulateur et console.
