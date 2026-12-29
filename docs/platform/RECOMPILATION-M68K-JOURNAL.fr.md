@@ -1276,3 +1276,13 @@ après (écart de M3 inchangé), quinze domaines HLE/HLE identiques, six tests `
 joignabilité (agent GLM-5.3-Flash) établit que les six tables `credit_*` jamais exécutées sont masquées par des
 interceptions en C (jamais lues), et que `menu_111ea` et `handoff_11286` ne sont pas atteintes à cause du trou de M3
 (`$C11432`, `$C1149A` absents de l’image : le vrai BIOS y exécute des gestionnaires, la HLE des zéros).
+
+### 29 décembre 2026 — M6 : le lancement (1/2)
+
+`handoff_code`, `dispatch_call`, `dispatch_table` et `dispatch_11396` (336 octets) sont supprimés. `bios_handoff()`
+sert `$C112D2` (le hand-off : palette effacée par huit `movem.l` en pré-décrément, purge `$C18462`, appels
+`bios_video`), `dispatch_call` (la table de lancement devient `launch_dispatch_table`, les sept entrées du vrai BIOS)
+et `$C11396`, une instruction par appel. Écrit par un agent (GLM-5.4, raisonnement faible) ; son trace à 290 trames a
+pris un `bmi` codé `vc`. Trace identique cycle par cycle, `neogeo_boot_desync.py` identique avant et après, quinze
+domaines HLE/HLE identiques, six tests passent. Observation : l'interpréteur 68000 ne touche que Z sur un `bclr`
+statique en mémoire, le vrai processeur met aussi N, V et C à 0 (sans effet ici).
