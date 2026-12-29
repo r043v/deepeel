@@ -812,3 +812,8 @@ p8_gets_p suit la chaîne de collisions en comparant le pointeur de la clé cons
 ## 2026-12-29 — P03 — Celeste sur META dans gm0
 
 Firmware de Celeste : 163 492 octets de flash (66,5 %), 31 452 octets de RAM statique (96 % de 32 Ko). gm0 construit depuis m0boy/targets/m0plus/gm0 (gcc -O2), appuis rejoués (--play-input), images console 600 à 2400, niveau 1. **Estimation d’émulateur, pas une mesure sur console.** 793 k cycles par image à 60 Hz pour un budget de 800 k : l’horloge est entièrement comptée, dont environ 15 % d’attente (m0_micros). Postes : draw_screen 15 %, p8_gfx_sprite 10 %, p8_audio_render 6 %, m0_lcd_done_seq 6 %, memcpy 5 %, p8_gets_p 5 %. Les fonctions du runtime Lua visibles (gets_p, call, eq, tables, f4) font environ 12 %. Conclusion : pour ce jeu, le rendu passe avant la refonte du générateur (P05–P09). La cadence du jeu à 30 images/s n’a pas été comptée directement.
+
+<a id="p12c"></a>
+## 2026-12-29 — P12 — sprites par mots
+
+p8_gfx_sprite n’a plus qu’un chemin : chaque rangée de 8 pixels devient un mot de couleurs et un mot de masque (transparence, découpe), écrits en deux accès 32 bits au plus, quel que soit l’alignement. La table d’opacité disparaît. Scénario spr (tous alignements, bords du clip, retournements, palette, palt, caméra) identique à femto8, test de bout en bout vert. PC, Celeste : 370 → 365 k instructions par image, sans effet notable. gm0 META, mêmes appuis, 2400 images : p8_gfx_sprite 175 → 127 M cycles (−28 %), estimation d’émulateur.

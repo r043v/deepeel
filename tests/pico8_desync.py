@@ -866,6 +866,28 @@ __gfx__
 """)
         sspr_cart = cart.read_text()
         sspr_trace = capture(reference, "sspr")
+        # spr at every alignment, over the clip edges, flipped, with and without palette changes.
+        cart.write_text(header + """n=0
+for y=0,15 do for x=0,15 do sset(x,y,(x*5+y)%7>1 and (x+y*3)%16 or 0) end end
+function _draw()
+ cls(5)
+ if n%4>=2 then pal(3,9) palt(0,false) palt(7,true) end
+ clip(3+n%9,2,100+n%13,110)
+ camera(n%5-2,n%3-1)
+ for i=0,15 do spr(i%2,i*9-6+n%8,i*7-5,1,1,i%3==0,i%5==0) end
+ spr(0,n%140-10,60,2,2,n%2==0,false)
+ map(0,0,-3,100,4,2)
+ pal()
+ palt()
+ camera()
+ clip()
+ spr(1,-5,-5) spr(1,123,123) spr(1,121,0)
+ n+=1
+end
+__gfx__
+""")
+        spr_cart = cart.read_text()
+        spr_trace = capture(reference, "spr")
         cart.write_text(original)
         native = build(folder, project, None, args.lib)
         base = capture(native, "base")
@@ -980,6 +1002,7 @@ __gfx__
             ("env", env_cart, env_trace),
             ("stat", stat_cart, stat_trace),
             ("sspr", sspr_cart, sspr_trace),
+            ("spr", spr_cart, spr_trace),
             ("meta_yield", meta_yield_cart, meta_yield),
             ("meta_error", meta_error_cart, meta_error),
             ("meta_flip", meta_flip_cart, meta_flip),
