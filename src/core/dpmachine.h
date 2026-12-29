@@ -459,7 +459,8 @@ struct DpMachine {
     uint8_t linear;   // 1 when the ROM is one linear space starting at address 0 (the image is the ROM, one window; MD)
     uint8_t bank_shift;
     uint8_t page_shift;   // B8: log2 of the ROM page size when the executing address of a page depends on the mapper (PCE: 13); the kernel journals the window each page ran at
-    uint8_t cov_windows;   // the coverage names the 8 KiB CPU windows each byte was reached at (mapper machines whose offset cannot say)
+    uint8_t cov_windows;   // the coverage names the 8 KiB CPU windows each byte was reached at (mapper machines whose offset cannot say);
+                           // 1 also lists the speculative gap runs as suspects, 2 names the windows only
     // Optional: context of the instruction about to execute (the ~ token of the coverage: PCE MPR, SNES flags); NULL: none
     uint64_t (*cov_context)(struct DpMachine *);
     uint8_t cov_ctx_digits;   // hex width of the ~ token's value (0: minimal)

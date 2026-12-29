@@ -4,8 +4,8 @@ Audit initial du 28 décembre 2026. Sources de deepeel `514f5c3c` (travail en co
 
 **Décision du 28 décembre 2026 — moteur commun spécialisé à la génération.** La SNES participe au moteur commun par le graphe, les régions, les appels et l’aiguillage. Le 65C816 conserve son décodeur, sa sémantique et son émission des instructions. La NES et la PCE conservent leur socle 8 bits. L’objectif prioritaire est de réduire fortement le nombre d’instructions hôte exécutées par instruction d’origine et le temps par trame, à fidélité vérifiée.
 
-**Prochaine action — 6502-2a** (préserver les deux vues UxROM dès la couverture). 6502-1a à 1c sont faits (voir les
-journaux). L’ordre général reste Saturn, puis GBA et GP32.
+**Prochaine action — 6502-2b** (valider les optimisations SNES sur la révision candidate). 6502-1a à 2a sont faits
+(voir les journaux). L’ordre général reste Saturn, puis GBA et GP32.
 
 **Témoin immuable.** Utiliser `b54d0a91b9223f400066d07228ada538564cbfe7` pour le fidèle avant les appels directs SNES de `9114d430`. Le portage possédait déjà certains appels directs à cette date. Identifier séparément la révision candidate, même après intégration dans la branche principale. Ne jamais substituer la tête de branche au témoin.
 
@@ -562,3 +562,12 @@ dans `snes_cpu.c`, l’interpréteur de référence restant inchangé :
 de l’ordonnanceur, émises par `snes_host --sync-log`). Sur le binaire fautif il signale seul le dépassement au
 12ᵉ arrêt, bien avant l’IRQ. Résultat après correction : 341 332 points identiques en 120 trames. Aucune mesure
 sur ROM réelle ; ces quatre défauts peuvent avoir touché des jeux exécutés en natif.
+
+## Journal 6502-2a — 29 décembre 2026
+
+Sur UxROM, la dernière banque vue par la fenêtre commutable (`$8000`) était perdue deux fois : deepeel n’écrivait
+aucun `@adresse` pour la NES, et `m0recomp` ignorait ces adresses et plaçait toute la dernière banque à `$C000`.
+deepeel nomme maintenant les fenêtres des mappers à bancs (`cov_windows = 2`, sans ajouter de suspects) et
+`m0recomp` traduit chaque vue nommée. L’export de l’hôte m0boy était déjà correct. CTest `nes_views` : les deux
+producteurs nomment `$8100` et `$C100`, la construction depuis la couverture de deepeel n’interprète aucune des deux
+et rend le même résultat que `--coverage` (tout interprété). Cartouche synthétique seulement.

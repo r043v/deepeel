@@ -259,7 +259,7 @@ void dp_core_write_cov(const char *path, const char *id, const DpMachine *m, con
             else if ((r->prov && r->prov[i]) || (r->inferred && r->inferred[i] == DP_MAP_INF_CODE)) out = 20;
             // Sega/MSX: the speculative gap disassembly's routine-bounded runs too, as
             // suspects: m0boy looks for no code by itself on these machines.
-            else if (m->cov_windows && r->spec && r->spec[i] == 2) out = 20;
+            else if (m->cov_windows == 1 && r->spec && r->spec[i] == 2) out = 20;
             else continue;
         }
         if ((f & (DP_CORE_START_NATURAL | DP_CORE_START_FORCED)) || (r->starts && r->starts[i])) out |= 32;

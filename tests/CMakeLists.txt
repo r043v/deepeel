@@ -423,6 +423,10 @@ if(NOT WIN32)   # the native chain runs m0boy's host toolchain
   set_tests_properties(dos_native_chain PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 120)
 endif()
 add_test(NAME audit_matrix COMMAND $<TARGET_FILE:deepeel> compat audit ${CMAKE_SOURCE_DIR}/docs/COUVERTURE.fr.md ${CMAKE_CURRENT_BINARY_DIR}/audit.md)
+if(TARGET m0recomp)
+  add_test(NAME nes_views COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/nes_views.py
+    --deepeel $<TARGET_FILE:deepeel> --recompiler $<TARGET_FILE:m0recomp> --work ${CMAKE_CURRENT_BINARY_DIR}/nes_views)
+endif()
 add_test(NAME nes_cov COMMAND sh -c "$<TARGET_FILE:deepeel> nes explore ${CMAKE_CURRENT_BINARY_DIR}/fix_nes_branch.nes --attract-frames 0 --max-total 20000 --max-steps 1000 --cov ${CMAKE_CURRENT_BINARY_DIR}/nes.cov >/dev/null 2>&1 && grep -Eq '^00 0000 21 ([2-9]|[1-9][0-9]+)$' ${CMAKE_CURRENT_BINARY_DIR}/nes.cov")
 set_tests_properties(nes_cov PROPERTIES FIXTURES_REQUIRED fixtures)
 add_test(NAME pce_cov COMMAND sh -c "$<TARGET_FILE:deepeel> pce explore ${CMAKE_CURRENT_BINARY_DIR}/fix_pce_branch.pce --attract-frames 0 --max-total 20000 --max-steps 100 --cov ${CMAKE_CURRENT_BINARY_DIR}/pce_cov.cov >/dev/null 2>&1 && grep -Eq '^00 0000 2[13] [1-9][0-9]* @[0-9a-f]+ ~[0-9a-f]+$' ${CMAKE_CURRENT_BINARY_DIR}/pce_cov.cov")
