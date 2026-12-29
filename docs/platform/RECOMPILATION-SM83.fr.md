@@ -230,3 +230,11 @@ même empreinte WRAM dans les six constructions.
 Coûts fixes par trame : empreinte d’image 107 k, conversion et rendu environ 164 k. Hors eux, le portage exécute 4,7
 fois moins d’instructions que le précis. PGO : −14 à −25 %. G1 (`Os` sur le code généré) : sans effet utile sur ce
 programme, le code généré est petit ; réglage conservé. Fixture synthétique seulement. Aucun changement de firmware.
+
+## H3, premier lot — 30 décembre 2026
+
+`MGB` est pris par le HLE : programme DMG, `A = $FF` à la passation (documentation publique, **non vérifié** faute de
+mesure). Chaque variante de `GblBootVariant` s’exécute ou donne sa raison (`gbl_boot_hle_reason`) : `DMG0` et `CGB0`
+ne sont pas écrits faute d’image ou de mesure ; les programmes SameBoy sont des logiciels libres, pas un matériel.
+CTest `meta_boot_variants` (m0boy). Restent : `DMG0` et `CGB0`, et l’usage de la raison dans `desync gb-boot`.
+
