@@ -1242,3 +1242,15 @@ huit tests Neo Geo et 68000 passent. L’écart de VRAM à la trame 750 (239) n�
 pile, les mêmes drapeaux et les mêmes temps : les interruptions tombent au même endroit. C’est la méthode à suivre
 pour le code appelé par le jeu ou interruptible. `neogeo_boot_desync.py` donne la même comparaison avant et après ;
 huit tests Neo Geo et 68000 passent.
+
+### 29 décembre 2026 — M6 : le bloc vidéo
+
+`vram_clear_code`, `fix_clear_code`, `vram_fill_loop`, `vram_fill_code` et `logo_clear` (196 octets) sont supprimés.
+`bios_video()` sert `$C13A3C`, FIX_CLEAR `$C1835E`, LSP_1ST `$C1839A`, la boucle `$C18392` et les deux `jsr` du logo
+`$C17F62`, une instruction par appel : registres, drapeaux de `addq`/`subq`, pile des `jsr`, port VRAM, cycles.
+Deux erreurs corrigées avant le résultat : une adresse suivante à `pc + 2` par défaut (fausse dès qu’un mot
+d’extension suit ; `NG_HLE_TRACE=1` la montre, `no hook` à `pc=c13a64`) et un index passé à
+`ng_bios_hle_video_write`, qui attend le décalage du registre (0, 2, 4). `neogeo_boot_desync.py` redonne la même
+comparaison avant et après (469 trames, écart de M3 inchangé). Entre les deux captures HLE, tous les blocs sont
+identiques sauf `opcode` de `m68k_regs` (dernier opcode réellement interprété). Sept tests `neogeo|^ng_|m68k_flow`
+passent après un `ninja` complet : un `m0recomp` non relié avait fait échouer `m68k_flow` une première fois.
