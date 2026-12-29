@@ -715,3 +715,11 @@ table de recherche `nes_gen_lookup` (aucune entrée native n'était trouvée aup
 `nes_fidelity` (cas matériels + fixture), `nes_fidelity_boundaries`, `nes_diff_nrom`, `nes_diff_uxrom`,
 `nes_reference_corpus` (nestest.nes par variable d'environnement, hors dépôt). Détails et commandes dans
 [RECOMPILATION-6502.fr.md](../RECOMPILATION-6502.fr.md), Journal du 29 décembre 2026.
+
+## 29 décembre 2026 — relecture de 6502-1c (NES) avant publication
+
+Retirés ou corrigés : le modèle DMC partiel (le bit 4 de `$4015` restait à 1 des minutes), la sortie native
+inconditionnelle après `CLI`, `SEI` et `PLP`, et le coût des lectures factices en RAM et ROM dans l'interpréteur.
+`bench_nes` : natif 8,52 → 8,57 (+0,6 %), interprété 62,98 → 64,20 (+1,9 %). Onze tests deepeel et intégrés et
+neuf tests m0boy passent, `nes_reference_corpus` ignoré (pas de corpus). Non fait : vol de cycles DMC, rejeu des
+films TAS NES sur ce comportement, PCE et SNES de 6502-1c.
