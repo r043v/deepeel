@@ -1189,6 +1189,11 @@ if(TARGET deepeel AND TARGET m0recomp)
       set_tests_properties(cov_loop_${platform} PROPERTIES TIMEOUT 600 LABELS conformance
         ENVIRONMENT "M0BOY_DIR=${M0BOY_DIR};SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
     endforeach()
+    # the analysis and translation V30MZ decoders: same lengths and direct destinations (WS plan, step 2)
+    add_executable(v30mz_decoders v30mz_decoders.cpp ${PROJECT_SOURCE_DIR}/src/cpu/v30mz/v30mz.c
+      ${M0BOY_DIR}/recompiler/src/cpu/x86/decoder.cpp)
+    target_include_directories(v30mz_decoders PRIVATE ${PROJECT_SOURCE_DIR}/src ${M0BOY_DIR}/recompiler/include)
+    add_test(NAME v30mz_decoders COMMAND v30mz_decoders)
     add_test(NAME m68k_scout COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/m68k_scout.py $<TARGET_FILE:deepeel>)
     set_tests_properties(m68k_scout PROPERTIES TIMEOUT 900)
     add_test(NAME m68k_flow COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/m68k_flow.py

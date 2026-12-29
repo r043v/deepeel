@@ -103,6 +103,8 @@ unsigned dp_v30mz_decode(const uint8_t *b, unsigned avail, uint32_t pc, DpV30Ins
         case 0xf6: case 0xf7:                 /* mul/div/not/neg/test group */
         case 0x62:                            /* bound */
         case 0xc6: case 0xc7:                 /* mov r/m,imm */
+        case 0x80: case 0x81: case 0x82: case 0x83:   /* alu r/m,imm */
+        case 0x69: case 0x6b:                 /* imul r,r/m,imm */
             if (avail < 2) { o->cls = DP_V30_ILLEGAL; return 0; }
             {
                 uint8_t m = b[1];

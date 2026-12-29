@@ -3,6 +3,15 @@
 Notes de version et de campagne, de la plus ancienne à la plus récente. Résumé : [HISTORIQUE.fr.md](HISTORIQUE.fr.md).
 Les chiffres sont des observations de l'outil, pas des mesures de matériel.
 
+## 30 décembre 2026 — `80`–`83`, `69` et `6B` étaient « illégales » pour l’analyse
+
+Le décodeur V30MZ de deepeel prévoyait la taille de leurs immédiats mais les avait oubliées dans la liste des
+instructions à ModRM : elles sortaient « illégales », longues d’un octet, depuis l’arrivée de la WonderSwan. Les
+octets de leurs opérandes n’étaient pas comptés comme du code. Trouvé par `v30mz_decoders` (nouveau CTest) : quatre
+millions de suites d’octets, décodeur d’analyse contre décodeur de m0boy, préfixes additionnés ; aucun écart de
+longueur ni de destination sur les instructions que les deux acceptent. Les couvertures WS antérieures sont à
+refaire pour compter ces octets.
+
 ## WonderSwan recompilé
 
 - `deepeel ROM.ws` construit maintenant le jeu : projet C (runtime V30MZ interprété, ROM embarquée, lecteur SDL2) compilé par le pilote direct, sans CMake ni Ninja. Le code natif V30MZ n'est pas encore émis (l'interpréteur exécute tout) ; la couverture est acceptée mais pas encore exploitée. Essai : ROM de bench, 300 trames, build en 18 s.

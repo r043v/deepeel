@@ -425,3 +425,10 @@ Corrigé : chaque suite droite vérifie ses octets (entrée du `switch`, cible d
 l’interpréteur, `cov_loop_dos` et le bout en bout DOS verts. Coût : `bench_dos` passe de 19,29 à 25,46 instructions
 hôte. L’écart a été localisé par recherche du premier pas différent : `desync` n’a pas de capture DOS (à ajouter).
 
+## Étape 2, analyse contre traduction — 30 décembre 2026
+
+`v30mz_decoders` compare longueur et destination directe des deux décodeurs WS ; un défaut de l’analyse corrigé
+(voir le journal WS). Restent acceptées d’un seul côté des formes à préfixes multiples et, côté analyse, des
+encodages non définis (`8C`/`8E` segment ≥ 4, `8F`, `C6`/`C7`, `C0`/`C1`/`D0`–`D3` avec `reg` non défini) que la
+traduction laisse à l’interpréteur. Restent pour l’étape 2 : factorisation et profil NEC.
+
