@@ -25,8 +25,12 @@ fait (fichiers neufs compris), `git pull --rebase` et `git push` dans les deux d
 | M4, portage commun | en cours (appels directs `BSR`, `JSR`) ; gain de temps hôte jamais mesuré |
 | M5, temps natif | pas commencé |
 
-**Prochaine action, une seule.** Mesurer M4 : `bench_md` et `bench_neogeo68k` avec et sans les appels directs,
-consigner le résultat. Puis revenir à M3 avant toute nouvelle variante de M4 : compteurs de crédit et miroirs
+**Mesure du 29 décembre, lot complet** (instructions hôte par instruction invitée, natif) : `bench_md` **30,19**
+contre 29,53 à M1 et M2, **recul de 2,2 % non expliqué** ; `bench_neogeo68k` 21,61, inchangé.
+
+**Prochaine action, une seule.** Trouver d’où vient le recul de `bench_md` (ces bancs tournent sans `--md-port` :
+comparer m0boy `6f2186bd` et la tête), le corriger ou l’écarter par écrit. Puis revenir à M3 avant toute nouvelle
+variante de M4 : compteurs de crédit et miroirs
 d’entrée de Top Hunter, trames 556 à 571, avec `deepeel desync`. Les « prochaine action » plus bas dans ce
 document sont l’historique.
 
