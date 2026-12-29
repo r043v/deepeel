@@ -28,6 +28,16 @@ def main(exe):
         p = run(exe, str(ref), str(bad), "--context", "2")
         assert p.returncode == 1 and "DIVERGENCE at sync point 3" in p.stdout, p.stdout
         assert "last common point: clock 2 pc 00855" in p.stdout and "clock 5 pc 00850" in p.stdout, p.stdout
+        # slice stops: a block that ran past a slice end keeps to the reference's path, only its stop differs
+        sliced = "sp 0 850\nst 2 855\nsp 2 855\nsp 5 850\nst 6 853\nsp 6 853\nsp 7 855\n"
+        ref.write_text(sliced)
+        good.write_text("sp 0 850\nst 2 855\nsp 5 850\nst 6 853\n")
+        p = run(exe, str(ref), str(good))
+        assert p.returncode == 0, p.stdout
+        bad.write_text("sp 0 850\nst 5 850\nsp 5 850\nst 6 853\n")
+        p = run(exe, str(ref), str(bad))
+        assert p.returncode == 1 and "DIVERGENCE at slice stop 1: candidate stopped at clock 5 pc 00850, " \
+               "reference at clock 2 pc 00855" in p.stdout, p.stdout
     print("syncpoints ok")
 
 

@@ -4,7 +4,8 @@ Audit initial du 28 décembre 2026. Sources de deepeel `514f5c3c` (travail en co
 
 **Décision du 28 décembre 2026 — moteur commun spécialisé à la génération.** La SNES participe au moteur commun par le graphe, les régions, les appels et l’aiguillage. Le 65C816 conserve son décodeur, sa sémantique et son émission des instructions. La NES et la PCE conservent leur socle 8 bits. L’objectif prioritaire est de réduire fortement le nombre d’instructions hôte exécutées par instruction d’origine et le temps par trame, à fidélité vérifiée.
 
-**Prochaine action — 6502-1c (suite PCE et SNES).** La partie NES de 6502-1c est établie (corpus externe nestest, différentiel aléatoire NROM/UxROM avec réduction, frontières `$2002`/sprite zéro/NMI/DMA/code RAM et cas matériels NES ; voir le Journal du 29 décembre 2026). Restent les tests de fidélité non-NES de 1c : vitesse, transfert en bloc et IRQ raster sur PCE, IRQ H/V, HDMA et échanges SPC700 sur SNES, puis 6502-2a. L’ordre général reste Saturn, puis GBA et GP32.
+**Prochaine action — 6502-2a** (préserver les deux vues UxROM dès la couverture). 6502-1a à 1c sont faits (voir les
+journaux). L’ordre général reste Saturn, puis GBA et GP32.
 
 **Témoin immuable.** Utiliser `b54d0a91b9223f400066d07228ada538564cbfe7` pour le fidèle avant les appels directs SNES de `9114d430`. Le portage possédait déjà certains appels directs à cette date. Identifier séparément la révision candidate, même après intégration dans la branche principale. Ne jamais substituer la tête de branche au témoin.
 
@@ -170,7 +171,7 @@ Décaler un événement de part et d’autre d’une frontière de région. Couv
 
 **Sortie.** Publier par variante les suites exécutées, les corpus absents, les graines et les cas réduits. Vérifier les empreintes avec couverture complète et amincie. Toute divergence reste suivie dans desync.
 
-**État au 29 décembre 2026 (NES seulement).** La partie NES est couverte par les commits m0boy `07183d9d`, `79bb54df`, `c2951d53` et `4ad8fbfc` ; les CTests `nes_reference_corpus` (nestest.nes par `M0BOY_NES_CORPUS`/`NES_CORPUS`, ignoré 77 sans le fichier), `nes_diff_nrom`, `nes_diff_uxrom`, `nes_fidelity_boundaries` et `nes_fidelity` passent. La partie PCE et SNES de 1c reste à faire.
+**État au 29 décembre 2026 (NES seulement).** La partie NES est couverte par les commits m0boy `07183d9d`, `79bb54df`, `c2951d53` et `4ad8fbfc` ; les CTests `nes_reference_corpus` (nestest.nes par `M0BOY_NES_CORPUS`/`NES_CORPUS`, ignoré 77 sans le fichier), `nes_diff_nrom`, `nes_diff_uxrom`, `nes_fidelity_boundaries` et `nes_fidelity` passent. La partie PCE et SNES est établie le même jour (journal « 6502-1c, PCE et SNES » en fin de document).
 
 ### 6502-2a — préserver les deux vues UxROM dès la couverture
 
@@ -539,3 +540,25 @@ reconstruit ici.
   débit n'a été refaite en 1c (travail de tests et de fidélité).
 - La partie PCE et SNES de 6502-1c n'est pas faite (vitesse, transfert en bloc et IRQ raster PCE ; IRQ H/V,
   HDMA et échanges SPC700 SNES).
+
+## Journal 6502-1c, PCE et SNES — 29 décembre 2026
+
+Deux CTests m0boy sur cartouches synthétiques : `pce_fidelity` (vitesse `CSL`/`CSH`, transferts `TII`/`TDD`/`TAI`,
+IRQ raster à ligne mobile et temporisateur ; interpréteur contre couverture complète et couverture réduite de moitié)
+et `snes_fidelity` (IRQ H/V à position mobile, NMI, HDMA, ports APU ; projets précis, rapide et aminci). Le PCE passe
+sans correction. Sans `--coverage` le recompilateur PCE ne traduit rien : le test exige du code traduit.
+
+Le SNES divergeait à la trame 65 (IRQ prise une instruction trop tard). Quatre défauts du code natif, tous corrigés
+dans `snes_cpu.c`, l’interpréteur de référence restant inchangé :
+
+1. un HDMA qui vole des cycles termine la tranche à une limite physique, que la fenêtre native ignorait ;
+2. après l’instruction qui paie le rafraîchissement DRAM, l’interpréteur termine sa tranche ; le code natif continuait ;
+3. l’entrée d’interruption facture le rafraîchissement d’après la position sur le bus de l’instruction précédente,
+   que le pas unique lancé par le code natif n’avait pas ;
+4. quand une IRQ H/V va tomber, l’interpréteur remplace le dernier cycle interne par la lecture de l’opcode suivant :
+   la fenêtre native s’arrête désormais au point de comparaison.
+
+`desync syncpoints` situait le premier écart visible, pas sa cause : il a été étendu (lignes `st`, fins de tranche
+de l’ordonnanceur, émises par `snes_host --sync-log`). Sur le binaire fautif il signale seul le dépassement au
+12ᵉ arrêt, bien avant l’IRQ. Résultat après correction : 341 332 points identiques en 120 trames. Aucune mesure
+sur ROM réelle ; ces quatre défauts peuvent avoir touché des jeux exécutés en natif.
