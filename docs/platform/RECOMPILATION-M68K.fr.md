@@ -20,15 +20,13 @@ M0 à M2bis, M4 et M5 sont faits (rejeu des films TAS de M5 à faire après M3, 
 avant la fin de M3.** Coûts à ne pas faire reculer (instructions hôte par instruction invitée) : `bench_md` 29,52,
 `bench_neogeo68k` 21,61.
 
-## Prochaine action : M3, le trou de lancement (`$C11432`), puis le tableau M6
+## Prochaine action : M6, lancement 2/2 (ligne 1 du tableau)
 
-L'image HLE ne tient pas les gestionnaires des entrées 1 et 2 de la table de lancement (`$C11432`, `$C1149A`) : après
-SYSTEM_RETURN, le vrai BIOS exécute `$C11432` (`$10FD81`=2, son `$C1268A`, sauvegarde `$C123A8`/`$C1241E`), la HLE des
-zéros jusqu'au `rts` de `$C116C4`. C'est l'écart des trames 749-750 (WRAM +f2ec, VRAM +e040, PC), et la raison pour
-laquelle `menu_111ea` et `handoff_11286` semblent jamais exécutées. Les servir en C, instruction par instruction
-(appelés `$C1268A`, `$C123A8`, `$C1241E`, `$C12506`, `$C1255A`, `$C131AA` ; tables `$C124E6` déjà en C, `$C1251E`,
-`$C12572`, et `$C131B4`, binaire de la BCD donc calculable). Oracle : `deepeel desync events --exec` du vrai BIOS
-contre la trace HLE (`NG_HLE_TRACE=1`), trames 748-752 puis au-delà ; le premier écart restant nomme le trou suivant.
+M3, demande 1 ($C11432) faite dans m0boy 1c29444b, avec son et chargement de sauvegarde.
+Top Hunter neutre concorde sur les cinq domaines initiaux de 282 à 1500. La demande 2 ($C1149A)
+reste à traiter en M3 avec une capture qui l’exerce. Écarts dès 282 sur clocks, lspc, sram, zram et z80_regs.
+Oracle : deepeel desync events --exec et NG_HLE_TRACE=1. La garde M6 est ébauchée localement
+dans tests/test_neogeo_bios_bytes.c, à revoir et brancher au dernier bloc.
 
 ## M6, blocs restants
 
@@ -49,13 +47,13 @@ BIOS SNK**, sur un dépôt public, contre la règle « aucun octet du BIOS ». L
 
 **Vérifier** : lancer avant et après la modification, et comparer les deux sorties (elles doivent être identiques) :
 `python3 tests/neogeo_boot_desync.py build-nolto/deepeel ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m6`
-(code non nul tant que le trou de M3 est là). Puis, après un `ninja -C build-nolto` complet (un `m0recomp` non relié
+(dix domaines de 282 à 800, code attendu 0). Puis, après un `ninja -C build-nolto` complet (un `m0recomp` non relié
 fait échouer `m68k_flow`), `ctest --test-dir build-nolto -R 'neogeo|^ng_|m68k_flow'`.
 
 | Ordre | Bloc, tableaux | Octets | Exécuté par le scénario |
 |---|---|---:|---|
 | 1 | lancement 2/2 : `sub_dispatch`, `handler_11174`, `handler_111a0`, `menu_17e26` ; donnée `sub_table` | ~260 | oui |
-| 2 | `menu_111ea`, `handoff_11286` : exécutées dès que le trou `$C11432` est servi (sinon seulement par le `ng_set_pc(m, 0xc11286)` du menu HLE) | 230 | après M3 |
+| 2 | `menu_111ea`, `handoff_11286` : entrées confirmées par desync events --exec | 230 | oui, trame 749 |
 | 3 | crédits : `credit_apply`, `credit_1183c` | 166 | en partie (`test_neogeo_credits`) |
 | 4 | **jamais lues** (masquées par des interceptions C) : `credit_after_cb`, `credit_11836`, `credit_12912`, `credit_129c6`, `credit_121c6`, `credit_12be6` | 430 | non : supprimer |
 

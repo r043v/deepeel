@@ -1286,3 +1286,12 @@ et `$C11396`, une instruction par appel. Écrit par un agent (GLM-5.4, raisonnem
 pris un `bmi` codé `vc`. Trace identique cycle par cycle, `neogeo_boot_desync.py` identique avant et après, quinze
 domaines HLE/HLE identiques, six tests passent. Observation : l'interpréteur 68000 ne touche que Z sur un `bclr`
 statique en mémoire, le vrai processeur met aussi N, V et C à 0 (sans effet ici).
+
+## 29 décembre 2026 — M3, demande de lancement 1
+
+- Reprise du bloc de GLM dans m0boy `1c29444b` sur deepeel `d2f671fb`. `bios_relaunch` sert $C11432, la commande son et la sauvegarde instruction par instruction.
+- `ninja -C build-nolto` puis `python3 tests/neogeo_boot_desync.py build-nolto/deepeel ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m3resume/check` : dix domaines identiques de 282 à 800.
+- Contrôle complémentaire de 801 à 1500 avant rebase : entrées, PC principal, WRAM, VRAM et image identiques.
+- `deepeel desync events --exec --device main` sur les captures BIOS et HLE : trame 749, mêmes cycles à $C11432 (151735512), $C111EA (151743204) et $C11286 (151743324).
+- $C1149A absent de cette fenêtre. Les écarts de GLM dès 282 (clocks, lspc, sram, zram, z80_regs) restent hors du test.
+- CTest ciblé après reconstruction : six succès, m68k_flow interrompu à la limite globale de 295 s, sans verdict.
