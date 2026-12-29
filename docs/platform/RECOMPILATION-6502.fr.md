@@ -641,4 +641,4 @@ les cas SNES (REP/SEP, XCE, PLB, passage par `$FFFF`, JSL/RTL).
 
 Cas SNES de 6502-4, validés le 30 décembre 2026 dans `test_snes_e2e.py` (natif égal à l’interpréteur) : `XCE` aller-retour,
 même `PC` en A 16 puis 8 bits, `JSL`/`RTL`, `PLB`, lecture indexée qui franchit `$80FFFF`. La validation de 6502-4 est
-complète ; reste le gain à mesurer.
+complète ; restent les points 1 à 3 (généralisation) et la mesure du gain.
