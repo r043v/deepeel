@@ -27,9 +27,9 @@ demande :
 M5, puis seulement M3 (Top Hunter). Une divergence introduite par le code écrit en M4 ou M5 reste à corriger tout de
 suite, avec `deepeel desync`.
 
-**À vérifier d’abord (29 décembre).** Le travail non commité trouvé dans les deux copies (mode d’entraînement des
-hôtes Mega Drive et Neo Geo, retouche du HLE Neo Geo, inférence spéculative, capture depuis un état) a été publié
-tel quel, peut-être inachevé. Vérifier qu’il est terminé et testé avant de poursuivre M4.
+**Vérification préalable terminée le 29 décembre.** Les tests d’entraînement, d’inférence et de capture passent.
+Le correctif HLE euro reproduit ses résultats partiels. La divergence de Top Hunter reste en M3 après M5.
+Reprendre directement M4 à la prochaine session.
 
 | Étape | État au 29 décembre 2026 |
 |---|---|
@@ -37,7 +37,7 @@ tel quel, peut-être inachevé. Vérifier qu’il est terminé et testé avant d
 | M1, chaîne complète et mapper MD | fait |
 | M2, vues et invalidation | fait, limites écrites dans le journal |
 | M2a, flot aléatoire | fait |
-| M2bis, campagne native | éclaireurs branchés |
+| M2bis, campagne native | éclaireurs MD et Neo Geo vérifiés sur deux profils |
 | **M3, fidélité** | **ouvert : Top Hunter en HLE diverge du vrai BIOS, parité en échec** |
 | M4, portage commun | en cours (appels directs `BSR`, `JSR`) ; gain de temps hôte jamais mesuré |
 | M5, temps natif | pas commencé |
@@ -1013,3 +1013,27 @@ la localisation dans les banques.
 **Suite M4.** Forcer la fin de tranche juste après l’empilement du BSR
 local en $500 et vérifier la reprise en $504 à profondeur zéro, avec
 A7−8, puis les deux RTS. M3 reste en suspens.
+
+### 29 décembre 2026 — contrôle préalable à la reprise de M4
+
+Bases deepeel ef926736 et m0boy 8a5c28a6. Contrôle de f202e19e, 18552a47
+et d0ee2343 après synchronisation. Aucun changement de runtime.
+Ninja a échoué sur une assertion RefreshDyndepDependents dans le build
+autonome de m0boy. La construction intégrée a recompilé les sources du
+dépôt voisin et fourni les deux exécutables du contrôle.
+
+```sh
+cmake --build build --target deepeel m0recomp -j6
+TMPDIR="$PWD/build" ctest --test-dir build -R '^(m68k_scout|neogeo_credits|neogeo_tables|cov_loop_neogeo|core_gb_entry|core_outputs)$' -V
+python3 tests/neogeo_cold_boot.py build/deepeel ../m0boy/roms/neogeo output/m68k-m3/audit output/m68k-m3/bh1200.dsy
+```
+
+Six tests sur six passent en 62,43 s. L’inférence MD retrouve une plage de
+22 octets. Les quatre captures depuis un état concordent sur quatre trames
+dans les domaines du test M2bis. Après reconstruction, les replis sur douze
+trames passent de 21 942 à zéro sur MD et de 23 575 à zéro sur Neo Geo.
+
+Top Hunter 6651M à froid renvoie 1 comme prévu. Les quatre compteurs contrôlés
+en HLE concordent avec la référence de 559 à 569. À 570, FD81 vaut 02 en HLE
+contre 03 dans la référence et FDB4 vaut respectivement 00 et 02 (03 avec
+la puce émulée). La parité reste ouverte en M3. Suite unique en tête du plan, M4.
