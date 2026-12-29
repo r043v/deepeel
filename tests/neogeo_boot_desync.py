@@ -14,7 +14,7 @@ parser.add_argument("--wait-only", action="store_true",
                     help="Stop at frame 749 and check the 68000 registers during the BIOS wait")
 args = parser.parse_args()
 dp, cart, bios, out = args.dp, args.cart, args.bios, args.out
-end = "749" if args.wait_only else "4298" if args.shared_rng else "800"
+end = "749" if args.wait_only else "4500" if args.shared_rng else "800"
 out.mkdir(parents=True, exist_ok=True)
 env = dict(os.environ, SDL_AUDIODRIVER="dummy", SDL_VIDEODRIVER="dummy",
            DEEPEEL_DSY_FROM="282", DEEPEEL_DSY_STRIDE="1")
@@ -40,7 +40,7 @@ hle = capture("hle", "HLE BIOS armed (variant euro)", "--bios-hle", "euro",
 result = 0
 domains = ("input", "main_pc", "sram", "wram", "vram", "image", "palette", "palette_live", "lspc", "lspc_pending", "board", "board_ports", "rtc_serial", "rtc")
 if args.shared_rng:
-    domains += ("zram", "z80_regs", "clocks")
+    sys.exit(subprocess.run([dp, "desync", real, hle, "--show", "1"], env=env).returncode)
 domains += ("m68k_regs",)
 for domain in domains:
     print(domain, flush=True)

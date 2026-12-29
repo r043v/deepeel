@@ -26,8 +26,8 @@ Demandes 1 et 2 dans m0boy `1c29444b` et `b551dc36`. À 3054, les cinq écarts W
 viennent des lectures de $C04200 à $C04204 par $002482. Le HLE autonome génère sa propre
 permutation. Pour isoler la fidélité des services, charger aussi le BIOS local côté HLE
 (`--bios …/neogeo.zip --bios-key euro --bios-hle euro`). Le code reste synthétique.
-`python3 tests/neogeo_boot_desync.py build-nolto/deepeel ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m3rng --shared-rng`
-contrôle dix-huit domaines de 282 à 4298 (4 017 trames identiques). Sans cette option, conserver le test autonome jusqu’à 800.
+`python3 tests/neogeo_boot_desync.py build-nolto/deepeel-m3sound ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m34500/boot --shared-rng`
+contrôle les 21 domaines de 282 à 4500 (4 219 trames identiques). Sans cette option, conserver le test autonome jusqu’à 800.
 Avec table commune, les cycles concordent à $C00444 et $C112D2 (4295), puis à $C11142 (4296).
 
 À 4296, SYSTEM_INT1 ($C00438) est traité en C par `service_int1`. Les passages internes
@@ -45,7 +45,7 @@ ZRAM et registres Z80 synchronisés avec SM1 (m0boy `4153277f`, euro à froid). 
 RTC série euro à froid corrigée (m0boy `3578f119`). Commande 01 maintenue après lecture de la date.
 Attentes HLE (`fe87c4bc`) : `--wait-only --shared-rng` valide 17 domaines de 282 à 749. Compteur euro à froid corrigé (`284bd8f3`, 6 750 136 instructions).
 Remplissage vidéo (`6be8bc69`) et D7 du logo (`e1a1beda`) corrigés. Registres identiques de 282 à 4298.
-Les 21 domaines concordent de 282 à 4298 avec BIOS partagé. Prochaine action M3 — prolonger les deux captures neutres à 4500 puis comparer sans filtre (`deepeel desync`).
+Commande sonore du logo à 4303 corrigée (`9026627e`, $C1802E). Prochaine action M3 — prolonger les deux captures neutres à 5000 puis comparer sans filtre (`deepeel desync`).
 
 ## M6, garde active
 

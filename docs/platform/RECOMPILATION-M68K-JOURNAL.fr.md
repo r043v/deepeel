@@ -1438,3 +1438,10 @@ statique en mémoire, le vrai processeur met aussi N, V et C à 0 (sans effet ic
 - `ninja -C build-nolto m0boy_neogeo_runtime libdesync` puis lien ciblé comme à l’étape D7. Top Hunter euro, table commune, `--dsy-boot 4298`.
 - `build-nolto/deepeel-m3count desync output/m3rtc-long/real.dsy output/m3count/hle.dsy --from 282` sans filtre, 4 017 trames identiques.
 - Test clocks ajouté avec BIOS partagé. Sans SM1, zcycle et z80_cycles divergent à 282 (capture auto.dsy).
+
+## 29 décembre 2026 — M3, commande sonore du logo
+- Bases deepeel `141b3372`, m0boy `284bd8f3`. `build-nolto/deepeel-m3count desync output/m34500/{real,hle}.dsy` diverge à 4303 (Z80, carte et YM2610).
+- `build-nolto/deepeel-m3count desync events output/m34500/events.dsy --writes --address 0x320000 --with-pc` donne $02 à $C1802E au cycle 872229130. Avec `--exec --device main`, entrée $C17E66 au cycle 872228906.
+- m0boy `9026627e` rend la main après 224 cycles et 19 instructions avant la commande, puis termine en 64 cycles et 5 instructions.
+- `ninja -C build-nolto m0boy_neogeo_runtime` puis lien ciblé vers deepeel-m3sound. `desync output/m34500/{real,fixed}.dsy` valide les 203 trames de 4298 à 4500.
+- `python3 tests/neogeo_boot_desync.py build-nolto/deepeel-m3sound ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m34500/boot --shared-rng` valide les 21 domaines sur 4 219 trames.
