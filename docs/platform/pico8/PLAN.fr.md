@@ -3,7 +3,7 @@
 ## Reprise immédiate
 
 - **État au 28 décembre 2026** — [P01](JOURNAL.fr.md#p01) et [P02](JOURNAL.fr.md#p02) validées dans les périmètres consignés. Capture DSY4 sur hôte Linux. Aucune optimisation intégrée. [P03](JOURNAL.fr.md#p03a) en cours sur hôte Linux, P04 à P15 à faire.
-- **Prochaine action** — META : la RAM (96 % avec Celeste) et la pile Lua de 72 valeurs ; la vitesse de Celeste tient [30 images/s](JOURNAL.fr.md#p03y). load, cstore, tline, rrect et Super Oval vont à P14.
+- **Prochaine action** — essai de Celeste sur une vraie META (70 MHz, [96 % de RAM](JOURNAL.fr.md#p03x)) ; la [pile de 72 valeurs suffit](JOURNAL.fr.md#p03z) aux cartouches essayées. load, cstore, tline, rrect et Super Oval vont à P14.
 - **Ordre révisé** — traiter les suspensions, métatables et données persistantes avant de figer P05. Reprendre ensuite le budget ARM de P03 sur META et Pokitto.
 - **Décision actuelle** — conserver le lecteur et le compilateur Lua de femto8. Garder la traduction directe en C comme oracle sélectionnable. Spécialiser progressivement le programme cartouche par cartouche. Aucune hypothèse de type, d’immuabilité ou de disposition fondée sur le seul profil.
 - **Critère de passage** — une étape est validée quand ses contrôles spécifiques et les contrôles communs applicables sont documentés. Indiquer séparément la portée hôte, émulateur et console.

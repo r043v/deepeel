@@ -838,3 +838,8 @@ p8c calcule par point fixe, pour chaque instruction, les registres qui sont des 
 **P03x comptait un budget faux** : « 800 k cycles par image à 48 MHz ». Le firmware démarre à **70 MHz** (meta_clock, SysTick à 70 000 cycles par ms, lu dans une copie instrumentée de gm0), et une « image » gm0 (--frames) vaut 800 k cycles, pas 1/60 s à cette fréquence. Compté dans la RAM du firmware : 207 images de jeu en 6,86 s d’horloge firmware, **30 images/s**, titre comme niveau 1. Budget : 2,33 M cycles par image de jeu. Estimation d’émulateur.
 
 draw_screen, instruction par instruction : conversion environ 140 M cycles sur 2400 tranches, attente de la fin du transfert SPI environ 250 M (boucle et m0_lcd_done_seq). Le transfert de l’écran limite ; accélérer la seule conversion n’ajouterait que de l’attente. Aucun gain de vitesse nécessaire pour ce jeu ; restent la RAM (96 %) et la pile de 72 valeurs.
+
+<a id="p03z"></a>
+## 2026-12-29 — P03 — pile Lua et tas des cartouches d’essai
+
+Hôte avec P8_STACK_STATS et P8_STATS=1, 900 trames par bouton tenu (O, X, droite+X), cartouches de femto8/carts compilées (Super Oval ne se compile pas). Pile Lua la plus profonde : Celeste 54 valeurs, Desert Drift 38, sfxmusictest 24, les autres 18 ou moins ; **la limite de 72 des consoles n’est atteinte par aucune**, on ne la change pas. Parties courtes sans vraie séquence de jeu : ce relevé ne prouve pas qu’aucune ne la dépasse plus loin, et un dépassement s’arrête sur « stack overflow ». Données vivantes (hôte 64 bits, tas de 2 Mio) : Celeste 22 808 octets, et elle tourne sur META ; Desert Drift 653 408 octets, hors de portée des 18 432 octets du tas META.
