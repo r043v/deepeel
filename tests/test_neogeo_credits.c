@@ -33,6 +33,7 @@ int main(void)
     NgMachine *m = ng_create(&roms);
     CHECK(m && ng_bios_hle_enable(m, ng_bios_variant("us-v2")));
     NgState *s = ng_state(m);
+    NgMainState cpu;
     uint8_t *request = s->wram + 0xFDB0, *balance = s->sram + 0x34;
     s->wram[0xFD82] = 1;
     s->input.dips = 0xff;
@@ -63,9 +64,21 @@ int main(void)
     s->wram[0xFD81] = 2;
     s->wram[0xFDAF] = 1;
     s->sram[0x25] = 1;
+    ng_bios_hle_set_a7(m, 0x10f200);
+    s->wram[0xf202] = 0x12;
+    s->wram[0xf203] = 0x34;
     CHECK(ng_bios_hle_step(m, 0xc0044a, 0));
     CHECK(s->wram[0xFDB4] == 2 && s->input.starts == 0);
-    CHECK(ng_bios_hle_step(m, 0xc11752, 0));
+    ng_main_state(m, &cpu);
+    CHECK(cpu.pc == 0x128 && cpu.a[7] == 0x10f1f4);
+    CHECK(ng_bios_hle_peek(m, cpu.a[7] + 8, 2) == 0xc1);
+    CHECK(ng_bios_hle_peek(m, cpu.a[7] + 10, 2) == 0x16ae);
+    ng_bios_hle_return(m);
+    ng_main_state(m, &cpu);
+    CHECK(cpu.pc == 0xc11752);
+    CHECK(ng_bios_hle_step(m, cpu.pc, 0));
+    ng_main_state(m, &cpu);
+    CHECK(cpu.pc == 0x1234 && cpu.a[7] == 0x10f204);
     CHECK(s->wram[0xFD81] == 3 && balance[1] == 7 && s->sram[0x25] == 1);
     /* US v2 checks both remainders even without a new coin. */
     s->input_vblank.starts = 0;
@@ -101,7 +114,6 @@ int main(void)
     s->sram[0x3A] = 1;
     s->sram[0x4C] = s->sram[0x5D] = 10;
     static const unsigned expected[] = {4018, 4000, 3988, 3970};
-    NgMainState cpu;
     ng_main_state(m, &cpu);
     for (unsigned i = 0; i < 4; ++i) {
         uint32_t before = cpu.cycles;
@@ -119,6 +131,18 @@ int main(void)
         CHECK(ng_bios_hle_step(m, 0xc0044a, 0));
         CHECK(s->sram[0x34] == 1);
     }
+    /* Without a callback the attract check returns inside SYSTEM_IO.
+     * Only the nested return address is left below the caller frame. */
+    ng_bios_hle_set_a7(m, 0x10f200);
+    s->wram[0xf203] = 0x42;
+    s->wram[0xfd82] = 0;
+    s->wram[0xfdaf] = 0;
+    s->wram[0xfee1] = 0;
+    CHECK(ng_bios_hle_step(m, 0xc0044a, 0));
+    ng_main_state(m, &cpu);
+    CHECK(cpu.pc == 0x42 && cpu.a[7] == 0x10f204);
+    CHECK(ng_bios_hle_peek(m, 0x10f1fc, 2) == 0xc1);
+    CHECK(ng_bios_hle_peek(m, 0x10f1fe, 2) == 0x16b2);
     ng_destroy(m);
     return 0;
 }

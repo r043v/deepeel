@@ -1312,3 +1312,12 @@ statique en mémoire, le vrai processeur met aussi N, V et C à 0 (sans effet ic
 - Avant et après `ninja -C build-nolto`, lancement de `python3 tests/neogeo_boot_desync.py build-nolto/deepeel ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m6`.
 - Sorties identiques avec `cmp`, dix domaines concordants sur les 519 trames de 282 à 800. Le scénario ne garantit pas chaque branche du menu.
 - `ctest --test-dir build-nolto -R 'neogeo|^ng_|m68k_flow'` : quatre premiers tests réussis, arrêt pendant m68k_flow après cinq minutes. Doublon accidentel également arrêté. Quatre résultats restent à vérifier.
+
+## 29 décembre 2026 — M6, crédits
+
+- deepeel `9ce1f092`, m0boy `290c4d65` → `77fffc42`. Retrait des 166 octets de `credit_apply` et `credit_1183c`.
+- SYSTEM_IO traite ces routines en C. Après le rappel $128, le crochet $C11752 restaure la pile externe sans exécuter $C116AE.
+- `neogeo_credits` vérifie le retour au jeu avec et sans rappel, dont la trace de $C116B2 sur la pile. Lecture des adresses en deux mots de 16 bits.
+- Avant et après `ninja -C build-nolto`, `python3 tests/neogeo_boot_desync.py build-nolto/deepeel ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m6` donne dix domaines identiques de 282 à 800, sorties comparées par `cmp`.
+- Limite préexistante à vérifier avec un oracle dédié : dans `bios_system_io`, le saut depuis le test de $FEE0 vers `c118ae` saute l’initialisation de `bdd` et `c118b8` publie toujours 6, même pour les demandes 4 et 5. Comportement inchangé.
+- `ctest --test-dir build-nolto -R 'neogeo|^ng_'` : six succès et `neogeo_credits` réussi à la relance ciblée après correction du test. Les quatre appels de `m68k_flow.check` en parallèle (md et neogeo, graines 68000 et 68001) réussissent sous 290 s. Coût natif mesuré par bench_neogeo68k : 21,50.

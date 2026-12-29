@@ -20,7 +20,7 @@ M0 à M2bis, M4 et M5 sont faits (rejeu des films TAS de M5 à faire après M3, 
 avant la fin de M3.** Coûts à ne pas faire reculer (instructions hôte par instruction invitée) : `bench_md` 29,52,
 `bench_neogeo68k` 21,61.
 
-## Prochaine action : M6, crédits (ligne 2 du tableau)
+## Prochaine action : M6, blocs masqués des crédits (ligne 3 du tableau)
 
 M3, demande 1 ($C11432) faite dans m0boy 1c29444b, avec son et chargement de sauvegarde.
 Top Hunter neutre concorde sur les cinq domaines initiaux de 282 à 1500. La demande 2 ($C1149A)
@@ -52,7 +52,6 @@ fait échouer `m68k_flow`), `ctest --test-dir build-nolto -R 'neogeo|^ng_|m68k_f
 
 | Ordre | Bloc, tableaux | Octets | Exécuté par le scénario |
 |---|---|---:|---|
-| 2 | crédits : `credit_apply`, `credit_1183c` | 166 | en partie (`test_neogeo_credits`) |
 | 3 | **jamais lues** (masquées par des interceptions C) : `credit_after_cb`, `credit_11836`, `credit_12912`, `credit_129c6`, `credit_121c6`, `credit_12be6` | 430 | non : supprimer |
 
 Un bloc « jamais exécuté » demande un test à lui (`tests/test_neogeo_credits.c` pour les crédits) : vérifier qu’un
@@ -66,6 +65,7 @@ lancement 1/2 (`$C112D2`, `dispatch_call` et sa table de sept entrées, `$C11396
 lancement 2/2 (m0boy `f1a750b1`, `bios_launch_return`, test `neogeo_launch`). Le chemin hors scénario
 vers `$C11612` est testé jusqu’à l’appel seulement.
 Menu et transfert au jeu (m0boy `b97cfc94`, $C111EA et $C11286) convertis en C, 230 octets retirés.
+Crédits (m0boy `77fffc42`) : 166 octets retirés, appels et retours de SYSTEM_IO vérifiés dans `neogeo_credits`.
 
 **Dernière étape de M6, la garde** : un CTest qui échoue, BIOS présent, si l’image HLE reprend 16 octets consécutifs
 du BIOS. Ne plus ajouter de bloc recopié.
