@@ -691,3 +691,21 @@ respectivement 14, 15 et 17 replis par plateforme.
 
 **Suite M4.** Retirer le MOVE.L en $642 pour vérifier que l’interpréteur
 réécrit le retour sur la pile avant le RTS natif en $648. M3 reste en suspens.
+
+### 29 décembre 2026 — M4, réécriture interprétée du retour interne
+
+Bases deepeel `3352c3c9` et m0boy `e92cc718`. Aucun film rejoué.
+Les profils `port_inner_write` et `port_inner_write_rts` retirent
+le MOVE.L en $642, seul ou avec le RTS en $648. Les deux appelants
+sortent avec PC=$642, A7−8 et du budget restant. Après l’écriture
+interprétée, le RTS natif à profondeur zéro ou interprété rejoint
+$760 avec A7−4. Le retour externe restaure A7 avant le MOVEQ natif.
+
+Essai ciblé de `tests/m68k_flow.py`, graine 68000, sur MD et Neo Geo.
+Les huit comparaisons `deepeel desync` avec `--interp` passent.
+Par plateforme, 14 replis pour `port_inner`, 15 pour `port_inner_first`,
+15 pour `port_inner_write` et 16 pour `port_inner_write_rts`.
+
+**Suite M4.** Mesurer les retours au répartiteur sur les profils
+existants pour distinguer le coût du retour atypique de celui des
+replis vers l’interpréteur. M3 reste en suspens.
