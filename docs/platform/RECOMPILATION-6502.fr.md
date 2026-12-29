@@ -588,3 +588,20 @@ boucle synthétique avec un `JSR` par tour, 20 millions de cycles, harnais CPU d
 Interpréteur : 3 630 M instructions. Les quatre variantes rendent la même empreinte et aucun écart sur les balayages
 d’échéances. Les deux transformations restent. Les durées (31 passes) sont bruitées, machine chargée ; le gain de
 temps de la table seule n’est pas démontré. Non mesuré : boucle sans appel et retours imprévisibles.
+
+## Journal 6502-3, classement des coûts — 29 décembre 2026
+
+Banc `6502_bench.py` sur la révision courante : NES 8,57 instructions hôte par instruction invitée (interpréteur
+64,20), PCE 21,25 (55,47). Ablation textuelle d’un poste dans le code généré, puis recompilation du banc ; ce sont des
+bornes hautes, le comportement n’étant pas conservé quand l’empreinte change.
+
+| Poste retiré | NES | PCE | Empreinte conservée |
+|---|---:|---:|---|
+| sorties de budget après chaque instruction | −46 % | −12 % | non (borne haute) |
+| mise à jour N/Z | −8 % | non mesurable (le programme boucle autrement) | non |
+| remise à zéro de `T` | — | −0,7 % | oui |
+| test de la table mémoire sur page zéro | — | −2 % | oui |
+
+Premier levier : amortir le contrôle de budget sur les suites sans accès hors RAM/ROM ni sortie observable (copie
+sans contrôle quand le budget dépasse le coût maximal de la suite, copie actuelle sinon), à mesurer avec la taille du
+code. `T` et la page zéro ne valent pas une transformation.
