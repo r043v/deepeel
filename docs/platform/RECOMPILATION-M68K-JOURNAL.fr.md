@@ -1415,3 +1415,11 @@ statique en mémoire, le vrai processeur met aussi N, V et C à 0 (sans effet ic
 - `ninja -C build-nolto deepeel` puis `python3 tests/neogeo_boot_desync.py build-nolto/deepeel ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m3op` valide 14 domaines sur 519 trames.
 - Même commande avec sortie output/m3opwait et `--wait-only --shared-rng` : 17 domaines dont m68k_regs sur 468 trames. Seul m68k_instructions diffère à 282 avec SM1.
 - `desync --domain m68k_regs --from 750` sur les paires output/m3rtc-short et output/m3op confirme le même écart $51C9 contre $4EB9 avant et après.
+
+## 29 décembre 2026 — M3, remplissage vidéo
+
+- `deepeel desync events output/m3fill/real.dsy --exec --device main --first-frame 750 --max 100000` puis hle et fixed. À $C18392 et $C18394, $3080 et $51C9 remplacent $4EB9 aux cycles 152045574 et 152045582.
+- m0boy `6be8bc69` renseigne les trois opcodes du remplissage partagé, retour inclus.
+- `ninja -C build-nolto deepeel` bloqué par m0boy-tas-compat.patch sur gbl_core.c et gbl_ppu.c. `ninja -C build-nolto m0boy_neogeo_runtime` puis dernière commande de `ninja -t commands deepeel` avec sortie deepeel-m3fill et bibliothèques existantes.
+- `python3 tests/neogeo_boot_desync.py build-nolto/deepeel-m3fill ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m3fill/boot` valide 15 domaines sur 519 trames.
+- `build-nolto/deepeel-m3fill desync output/m3rtc-long/real.dsy output/m3fill/long.dsy --domain m68k_regs` concorde de 282 à 4297. D7 diffère à 4298 comme avant ($841C côté HLE, mot bas nul côté référence).

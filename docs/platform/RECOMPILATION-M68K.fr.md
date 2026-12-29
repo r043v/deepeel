@@ -44,8 +44,8 @@ cartouche (cycle 56753008 à $C12768, 3266 cycles avant $122). Les autres profil
 ZRAM et registres Z80 synchronisés avec SM1 (m0boy `4153277f`, euro à froid). Sans SM1, démarrage simplifié inchangé.
 RTC série euro à froid corrigée (m0boy `3578f119`). Commande 01 maintenue après lecture de la date.
 Attentes HLE (`fe87c4bc`) : `--wait-only --shared-rng` valide 17 domaines de 282 à 749. Reste m68k_instructions à 282.
-## Prochaine action M3 — opcode à 750
-`build-nolto/deepeel desync output/m3op/{real,hle}.dsy --domain m68k_regs --from 750` donne $51C9 contre $4EB9.
+Remplissage vidéo corrigé (`6be8bc69`). Registres identiques de 282 à 4297. Prochaine action M3 — D7 à 4298.
+`build-nolto/deepeel-m3fill desync output/m3rtc-long/real.dsy output/m3fill/long.dsy --domain m68k_regs --from 4298`.
 
 ## M6, garde active
 
@@ -57,7 +57,7 @@ Toute modification de ces données réactive la comparaison. Ne plus ajouter de 
 
 **Vérifier** : lancer avant et après la modification, et comparer les deux sorties (elles doivent être identiques) :
 `python3 tests/neogeo_boot_desync.py build-nolto/deepeel ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m6`
-(quatorze domaines de 282 à 800, code attendu 0). Puis, après un `ninja -C build-nolto` complet (un `m0recomp` non relié
+(quinze domaines de 282 à 800, code attendu 0). Puis, après un `ninja -C build-nolto` complet (un `m0recomp` non relié
 fait échouer `m68k_flow`), `ctest --test-dir build-nolto -R 'neogeo|^ng_|m68k_flow'`.
 
 Fait le 29 décembre : purge des manettes `$C18462`, attentes `$C1870C` et `$C184EC`, table aléatoire `$C04200`
