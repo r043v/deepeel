@@ -1229,3 +1229,9 @@ Les commits de M3 restés locaux sont publiés. `neogeo_credits` échouait depui
 Neo Geo en attente » : le test ne simulait qu’un retour au système, il en faut deux depuis que le premier passe par
 le processeur émulé. La table `$C04200` n’est plus celle de SNK (mélange à graine fixe), sauf quand une image de
 BIOS est chargée ; `neogeo_tables` le vérifie. Huit tests Neo Geo et `m68k_flow` compris passent.
+
+### 29 décembre 2026 — M6, premier bloc : la purge `$C18462`
+
+`purge_code` est supprimé de l’image HLE ; `$C18462` est servi en C, pour l’appel par la table (`$C004D4`) comme pour
+l’appel direct du lancement. `neogeo_boot_desync.py` (Top Hunter) donne la même comparaison avant et après, et les
+huit tests Neo Geo et 68000 passent. L’écart de VRAM à la trame 750 (239) n’est pas modifié : il reste à traiter.
