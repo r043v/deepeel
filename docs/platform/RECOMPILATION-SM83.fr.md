@@ -1,6 +1,6 @@
 # SM83 — recompilation GB et GBC, contexte permanent et plan de reprise
 
-**Prochaine action — S1** (la relecture de H1 et la passation CGB de H2 sont faites, voir « HLE intégral »). Pour S1, générer une cartouche CGB qui lit VBK et SVBK à adresse constante puis via C. Comparer les résultats dans les trois modes sur PC. Le portage DMG existe déjà. La première incertitude concerne le chemin rapide des lectures couleur.
+**Prochaine action — S2** (S1 est fait, journal en fin de document).
 
 Audit du 28 décembre 2026 sur deepeel `514f5c3c` et `../m0boy` `6af54083`. Arbres locaux avec modifications, notamment le noyau et les tests de deepeel. Les révisions identifient les sources consultées. Les binaires locaux ont été utilisés sans reconstruction.
 
@@ -153,3 +153,11 @@ H3, H4, H5.
 - Comparer aux mêmes événements observables les entrées, l’image, le son, la mémoire utile et la sauvegarde. Documenter séparément PC, cycles, pile inactive et empreinte d’état brute. Une différence de ces derniers en portage demande une qualification. Ne jamais masquer un décalage visible en déplaçant arbitrairement la trame de départ.
 - Garder les ROMs réelles hors dépôt, les sorties locales dans `output/`. Pour tout TAS, résoudre les métadonnées via `deepeel tasdb emu ROM TRAMES` ou `tools/tasmeta.py` et arrêter si la résolution échoue.
 - À chaque reprise, relever les deux révisions, les modifications locales, la provenance des binaires, les options, la fixture et les résultats. Consigner les mesures dans le [journal GB/GBC](gbc/JOURNAL.fr.md), puis actualiser ici l’état, les risques et la prochaine action vérifiable.
+
+## Journal S1 — 29 décembre 2026
+
+Risque confirmé puis corrigé : en portage CGB, la lecture à adresse constante de `$FF4D` (KEY1), `$FF4F` (VBK),
+`$FF55` (HDMA), `$FF68`–`$FF6B` (palettes) et `$FF70` (SVBK) rendait `$FF`. `gbl_gen_port_rd_const` délègue
+maintenant ces registres au bus. CTest `gb_cgb_ports` (couverture de deepeel ; projets précis et portage, avec et sans
+`--interp`, lecture par `LDH A,(a8)` et `LDH A,(C)`) : avant correction le portage différait, après les quatre
+exécutions ont la même empreinte de WRAM. Cartouche synthétique seulement ; des jeux GBC portés ont pu être touchés.
