@@ -38,13 +38,14 @@ tel quel, peut-être inachevé. Vérifier qu’il est terminé et testé avant d
 | M4, portage commun | en cours (appels directs `BSR`, `JSR`) ; gain de temps hôte jamais mesuré |
 | M5, temps natif | pas commencé |
 
-**Mesure du 29 décembre, lot complet** (instructions hôte par instruction invitée, natif) : `bench_md` **30,19**
-contre 29,53 à M1 et M2, **recul de 2,2 % non expliqué** ; `bench_neogeo68k` 21,61, inchangé.
+**Mesure du 29 décembre** (instructions hôte par instruction invitée, natif) : `bench_md` **29,53**,
+`bench_neogeo68k` 21,61, comme à M1. Le recul à 30,19 venait de `md_full_frame_from` rendue publique pour
+l’entraînement : la trame entière perdait sa boucle spécialisée (`resume == 0`). Corrigé ; lancer ces deux bancs à la
+fin de chaque étape qui touche le runtime.
 
-**Prochaine action, une seule.** Trouver d’où vient le recul de `bench_md` (ces bancs tournent sans `--md-port` :
-comparer m0boy `6f2186bd` et la tête), le corriger ou l’écarter par écrit. Puis revenir à M3 avant toute nouvelle
-variante de M4 : compteurs de crédit et miroirs
-d’entrée de Top Hunter, trames 556 à 571, avec `deepeel desync`. Les « prochaine action » plus bas dans ce
+**Prochaine action, une seule.** Revenir à M3 avant toute nouvelle variante de M4 : compteurs de crédit et miroirs
+d’entrée de Top Hunter, trames 556 à 571, avec `deepeel desync`. Le gain de temps hôte des appels directs de M4,
+avec `--md-port`, reste à mesurer. Les « prochaine action » plus bas dans ce
 document sont l’historique.
 
 Audit du 28 décembre 2026 sur deepeel `cd243ca2` et m0boy `a801a6f2` (dépôt voisin `../m0boy`). Périmètre PC. Trois utilisateurs du cœur commun, deux CPU principaux et un CPU sonore. L’ordre général Saturn, GBA puis GP32 reste en vigueur. Les numéros ci-dessous indiquent les dépendances du chantier 68000.
