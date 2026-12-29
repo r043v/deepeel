@@ -123,3 +123,7 @@ exclut son adresse. `pc=?` indique une attribution indisponible, notamment sur l
 ## 29 décembre 2026 — Cycles du BIOS
 
 `deepeel desync events A.dsy --compare-bios-cycles B.dsy` compare le cycle absolu de la première exécution de chaque adresse BIOS commune par trame. Les opcodes peuvent différer en HLE. Pour une boucle, vérifier les passages suivants avec `--exec --address` avant de conclure à un décalage de sortie.
+
+## 29 décembre 2026 — Dernier passage dans le BIOS
+
+`deepeel desync events A.dsy --compare-bios-last-cycles B.dsy` compare le dernier cycle d’exécution de chaque adresse BIOS commune par trame. Une concordance ne garantit ni le même nombre de passages ni la même trace interne.

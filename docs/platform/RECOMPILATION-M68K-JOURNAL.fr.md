@@ -1364,3 +1364,12 @@ statique en mémoire, le vrai processeur met aussi N, V et C à 0 (sans effet ic
 - `ninja -C build-nolto -j8 deepeel`. Nouvelle option `--compare-bios-cycles` vérifiée sur les témoins real/fixed (+16 à $C00444) et ref4298 contre lui-même (1 461 concordances).
 - ref4298/hle4298 donne 10 écarts sur 340 premiers passages communs, tous à 4296 dans $C184F4–$C1850C. Aucun sur les 12 de 4295 ni les 57 de 4297–4298.
 - `--compare-bios --max 1` signale toujours les opcodes différents à $C0044A au même cycle.
+
+## 29 décembre 2026 — M3, sortie du délai à 4296
+
+- memscan `939f9754`, m0boy `b551dc36`, captures Top Hunter euro `output/m3req/{ref,hle}4298.dsy`.
+- `desync events CAPTURE --exec --first-frame 4296 --last-frame 4296 --address 0xc00438 --address 0x000f0a --address 0xc184f4` montre deux passages supplémentaires dans SYSTEM_INT1 côté oracle. Le HLE appelle directement service_int1.
+- Entrée commune à 870801576, reprise à 870805364. Dernier $C1850C à 870934386 puis $C1200A à 870934402 des deux côtés.
+- `ninja -C build-nolto -j8 deepeel`. `desync events A --compare-bios-last-cycles B` valide les 340 derniers passages communs par trame. Les dix écarts de premiers passages restent détectés.
+- Témoin négatif real/fixed, code 1, +16 cycles à $C1871A à 4295. Aucun ajustement du délai.
+- `desync output/m3rng/{real,hle}.dsy --domain lspc --show 2` isole anim_timer à 282 pour la suite.

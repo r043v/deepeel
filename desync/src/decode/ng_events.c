@@ -134,8 +134,10 @@ static void summary_row(Summary *s, long frame, const uint8_t *p) {
 static long sprite_fetches(long frame, const DsyBlk *ev, long limit,
                            const DsyBlk *image, const DsyBlk *other);
 
-// Compare the first execution of each BIOS PC per frame by opcode or absolute cycle.
-static int compare_frames(DsyReader *ref, const char *path, long first, long last, long max, int sprites, int cycles) {
+enum BiosCompare { FIRST_OPCODE, FIRST_CYCLE, LAST_CYCLE };
+
+// Walking both streams backwards selects the last execution of each common PC.
+static int compare_frames(DsyReader *ref, const char *path, long first, long last, long max, int sprites, enum BiosCompare mode) {
     DsyReader other;
     if (!dsy_open(&other, path, 0)) {
         fprintf(stderr, "desync events: cannot read %s\n", path);
@@ -170,8 +172,10 @@ static int compare_frames(DsyReader *ref, const char *path, long first, long las
             if (!rows) { result = 2; break; }
             for (int side = 0; side < 2; ++side) {
                 const DsyBlk *ev = blocks[side];
-                for (size_t off = 0; ev && off + 28 <= ev->len; off += 28) {
-                    const uint8_t *p = ev->d + off;
+                size_t count = ev ? ev->len / 28 : 0;
+                for (size_t n = 0; n < count; ++n) {
+                    size_t index = mode == LAST_CYCLE ? count - 1 - n : n;
+                    const uint8_t *p = ev->d + index * 28;
                     if (p[8] != NGK_EXEC || p[9] != 0 || p[10] != NGD_BIOS) continue;
                     uint32_t pc = row_u32(p, 12);
                     size_t i = (pc >> 1) % cap;
@@ -180,7 +184,7 @@ static int compare_frames(DsyReader *ref, const char *path, long first, long las
                         if (!rows[i].row) rows[i].row = p;
                     } else if (rows[i].row && !rows[i].seen) {
                         ++common;
-                        if (cycles ? row_u64(rows[i].row, 0) != row_u64(p, 0)
+                        if (mode != FIRST_OPCODE ? row_u64(rows[i].row, 0) != row_u64(p, 0)
                                    : ((row_u32(rows[i].row, 24) ^ row_u32(p, 24)) & 0xffff)) {
                             print_row(fa, rows[i].row);
                             print_row(fb, p);
@@ -395,7 +399,8 @@ static long sprite_fetches(long frame, const DsyBlk *ev, long limit,
 int dp_desync_ng_events(int argc, char **argv) {
     const char *path = NULL, *compare = NULL;
     int want_write = 1, want_read = 0, want_exec = 0, summary = 0, landmarks = 0;
-    int cycles = 0, sprites = 0, with_pc = 0, runs = 0, transfers = 0, step = 0;
+    enum BiosCompare mode = FIRST_OPCODE;
+    int sprites = 0, with_pc = 0, runs = 0, transfers = 0, step = 0;
     long first_frame = 0, last_frame = 0x7fffffffL, max = 4096;
     uint32_t addr[256]; int naddr = 0; int device = -1;
     for (int i = 0; i < argc; i++) {
@@ -411,7 +416,8 @@ int dp_desync_ng_events(int argc, char **argv) {
         else if (!strcmp(a, "--write-runs")) runs = 1;
         else if (!strcmp(a, "--with-pc")) with_pc = 1;
         else if (!strcmp(a, "--compare-bios")) compare = NEXT;
-        else if (!strcmp(a, "--compare-bios-cycles")) { compare = NEXT; cycles = 1; }
+        else if (!strcmp(a, "--compare-bios-cycles")) { compare = NEXT; mode = FIRST_CYCLE; }
+        else if (!strcmp(a, "--compare-bios-last-cycles")) { compare = NEXT; mode = LAST_CYCLE; }
         else if (!strcmp(a, "--compare-sprites")) { compare = NEXT; sprites = 1; }
         else if (!strcmp(a, "--summary")) summary = 1;
         else if (!strcmp(a, "--landmarks")) landmarks = 1;
@@ -428,13 +434,13 @@ int dp_desync_ng_events(int argc, char **argv) {
         else { fprintf(stderr, "desync events: unknown option %s\n", a); return 2; }
     }
     if (!path) {
-        fprintf(stderr, "usage: desync events CAPTURE.dsy [--writes|--reads|--exec|--both|--all] [--summary|--landmarks|--sprite-fetches|--video-transfers|--write-runs|--compare-bios OTHER.dsy|--compare-bios-cycles OTHER.dsy|--compare-sprites OTHER.dsy] [--with-pc] [--first-frame N] [--last-frame N] [--address A]... [--device main|sound|video|board] [--max N]\n");
+        fprintf(stderr, "usage: desync events CAPTURE.dsy [--writes|--reads|--exec|--both|--all] [--summary|--landmarks|--sprite-fetches|--video-transfers|--write-runs|--compare-bios OTHER.dsy|--compare-bios-cycles OTHER.dsy|--compare-bios-last-cycles OTHER.dsy|--compare-sprites OTHER.dsy] [--with-pc] [--first-frame N] [--last-frame N] [--address A]... [--device main|sound|video|board] [--max N]\n");
         return 2;
     }
     DsyReader r;
     if (!dsy_open(&r, path, 0)) { fprintf(stderr, "desync events: cannot read %s\n", path); return 2; }
     if (compare) {
-        int status = compare_frames(&r, compare, first_frame, last_frame, max, sprites, cycles);
+        int status = compare_frames(&r, compare, first_frame, last_frame, max, sprites, mode);
         dsy_close(&r);
         return status;
     }

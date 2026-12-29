@@ -32,13 +32,17 @@ Captures des événements autonomes dans `output/m3req/{ref,hle}3054.dsy`.
 Avec table commune, les +16 cycles à $C00444 disparaissent. Les cycles concordent à $C00444
 et $C112D2 (4295), puis à $C11142 (4296). Aucun correctif du retour nécessaire sur ces points.
 
-## Prochaine action M3
+À 4296, SYSTEM_INT1 ($C00438) est traité en C par `service_int1`. Les passages internes
+de l’oracle à $C184F4 expliquent les premiers cycles différents. Reprise commune à $000F0A
+au cycle 870805364. Les 340 derniers passages communs par trame concordent de 4295 à 4298
+(`build-nolto/deepeel desync events output/m3req/ref4298.dsy --compare-bios-last-cycles output/m3req/hle4298.dsy`).
 
-`build-nolto/deepeel desync events output/m3req/ref4298.dsy --compare-bios-cycles output/m3req/hle4298.dsy`
-donne dix premiers passages décalés sur 340, tous à 4296 dans $C184F4–$C1850C.
-Vérifier avec `desync events CAPTURE --exec --address 0xc184f4 --address 0xc184f8 --max 10000`
-si le HLE saute des tours d’attente et si les derniers passages concordent avant la sortie.
-Distinguer ce cas des écarts dès 282 sur clocks, lspc, sram, zram et z80_regs.
+## Prochaine action M3 — LSPC
+
+`build-nolto/deepeel desync output/m3rng/{real,hle}.dsy --domain lspc --show 2` donne à 282
+un seul octet différent, anim_timer (+9), $2B contre $2C. Capturer les trames 1 à 282 à table
+commune et localiser le premier écart avec desync, puis les écritures à $3C0006 avec
+`desync events CAPTURE --writes --address 0x3c0006 --with-pc`. Reste aussi clocks, sram, zram et z80_regs.
 
 ## M6, garde active
 
