@@ -404,3 +404,12 @@ portage. Les trames en retard du jeu d'origine disparaissent. `LODS`/`CMPS`/`SCA
 Étape 2 (socle 16 bits), comme ci-dessus. Pour le portage : écouter un jeu réel hors dépôt et comparer avec `audible`
 une capture fidèle et une capture portage.
 
+
+## Étape 2, premier lot — 29 décembre 2026
+
+`tests/test_ws_random.py` (m0boy) produit maintenant des préfixes de segment sur opérandes mémoire, des `REP STOS/MOVS`
+jusqu’à 1 500 tours coupés par l’interruption VBlank (dont source `CS:`) et des `CALL FAR` par des segments alias du
+segment de code (appel proche sous ce `CS`, retour `RETF`). Huit cartouches, couverture complète et amincie, portage :
+état et RAM égaux à l’interpréteur. **Restent pour l’étape 2** : dépassement d’`IP`, changement de banque entre deux
+entrées, immédiat modifié sans toucher l’opcode, comparaison longueur/flot/destination entre analyse et traduction,
+factorisation et profil NEC.
