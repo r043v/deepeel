@@ -1391,3 +1391,11 @@ statique en mémoire, le vrai processeur met aussi N, V et C à 0 (sans effet ic
 - `ninja -C build-nolto -j8 deepeel test_neogeo_credits test_neogeo_launch`, puis `ctest --test-dir build-nolto -R '^neogeo_(credits|launch)$'` réussit les deux tests.
 - `python3 tests/neogeo_boot_desync.py build-nolto/deepeel ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m3sram` valide les douze domaines sur 519 trames.
 - `desync output/m3rng/real.dsy output/m3req/sram4298.dsy --domain sram` et les onze autres domaines concordent sur 4 017 trames à table commune. ZRAM à traiter.
+
+## 29 décembre 2026 — M3, son euro à froid
+
+- Avant correction, douze écarts ZRAM et trois octets Z80 à 282 (output/m3sram).
+- `build-nolto/deepeel desync events output/m3req/ref282.dsy --writes --address 0x320000` donne 01 à 56036654 et 03 à 56688166. Banques suivies sur $3A000B et $3A001B.
+- m0boy `4153277f` exécute le Z80 avec SM1 jusqu’au transfert. Sans SM1, chemin inchangé.
+- `ninja -C build-nolto deepeel` puis `python3 tests/neogeo_boot_desync.py build-nolto/deepeel ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m3zlong --shared-rng`.
+- Quatorze domaines identiques de 282 à 4298. À 282 restent opcode, m68k_instructions et rtc_serial.command.
