@@ -1355,3 +1355,12 @@ statique en mémoire, le vrai processeur met aussi N, V et C à 0 (sans effet ic
 - `--all --with-pc --device main --max 100000` montre $002482 lisant $C04200 au cycle 619086260 ($EF contre $36), puis quatre autres indices. Les cinq écritures divergent.
 - Le HLE sait déjà reprendre la permutation du BIOS fourni. Avec `--bios-key euro --bios BIOS --bios-hle euro`, les dix domaines concordent de 3053 à 4298 (`output/m3req/shared{ref,hle}.dsy`).
 - `python3 tests/neogeo_boot_desync.py build-nolto/deepeel ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m3rng --shared-rng` donne dix domaines identiques sur 4 017 trames. Sans option dans `output/m3rng-short`, dix sur 519 trames.
+
+## 29 décembre 2026 — M3, cycles du retour à table commune
+
+- memscan `0ac25088`, m0boy `b551dc36`. Top Hunter neutre euro, SDL dummy, BIOS fourni aux deux modes.
+- `DEEPEEL_DSY_FROM=4295`, `--dsy-boot 4298`, `--dsy-events`, sorties `output/m3req/{ref,hle}4298.dsy`.
+- `desync events CAPTURE --exec --address 0xc00444 --address 0xc112d2 --address 0xc11142` donne respectivement 870634586, 870634598 et 870941112 des deux côtés.
+- `ninja -C build-nolto -j8 deepeel`. Nouvelle option `--compare-bios-cycles` vérifiée sur les témoins real/fixed (+16 à $C00444) et ref4298 contre lui-même (1 461 concordances).
+- ref4298/hle4298 donne 10 écarts sur 340 premiers passages communs, tous à 4296 dans $C184F4–$C1850C. Aucun sur les 12 de 4295 ni les 57 de 4297–4298.
+- `--compare-bios --max 1` signale toujours les opcodes différents à $C0044A au même cycle.

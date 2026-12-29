@@ -28,14 +28,17 @@ permutation. Pour isoler la fidélité des services, charger aussi le BIOS local
 (`--bios …/neogeo.zip --bios-key euro --bios-hle euro`). Le code reste synthétique.
 `python3 tests/neogeo_boot_desync.py build-nolto/deepeel ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m3rng --shared-rng`
 valide les dix domaines de 282 à 4298 (4 017 trames identiques). Sans cette option, conserver le test autonome jusqu’à 800.
-Captures des événements autonomes dans `output/m3req/{ref,hle}3054.dsy`. Le décalage de +16 cycles
-à $C00444 observé à 4296 sans table commune reste à revérifier avec la table commune.
+Captures des événements autonomes dans `output/m3req/{ref,hle}3054.dsy`.
+Avec table commune, les +16 cycles à $C00444 disparaissent. Les cycles concordent à $C00444
+et $C112D2 (4295), puis à $C11142 (4296). Aucun correctif du retour nécessaire sur ces points.
 
 ## Prochaine action M3
 
-Recapturer les deux modes à table commune avec `DEEPEEL_DSY_FROM=4295`, `--dsy-boot 4298`
-et `--dsy-events`. Comparer les cycles à $C00444 avec `deepeel desync events CAPTURE --exec
---address 0xc00444`. Écarts dès 282 sur clocks, lspc, sram, zram et z80_regs à traiter séparément.
+`build-nolto/deepeel desync events output/m3req/ref4298.dsy --compare-bios-cycles output/m3req/hle4298.dsy`
+donne dix premiers passages décalés sur 340, tous à 4296 dans $C184F4–$C1850C.
+Vérifier avec `desync events CAPTURE --exec --address 0xc184f4 --address 0xc184f8 --max 10000`
+si le HLE saute des tours d’attente et si les derniers passages concordent avant la sortie.
+Distinguer ce cas des écarts dès 282 sur clocks, lspc, sram, zram et z80_regs.
 
 ## M6, garde active
 

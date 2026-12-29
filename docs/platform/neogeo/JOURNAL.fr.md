@@ -119,3 +119,7 @@ plage. À 570 le HLE manque $03 puis reste à $06 dès 571. Le correctif desync
 Sur une capture `--dsy-events`, `deepeel desync events CAPTURE --with-pc --device main --address 0x10fd81`
 affiche le PC de l’instruction dont l’événement EXEC suit l’accès au même cycle, même si le filtre
 exclut son adresse. `pc=?` indique une attribution indisponible, notamment sur les autres périphériques.
+
+## 29 décembre 2026 — Cycles du BIOS
+
+`deepeel desync events A.dsy --compare-bios-cycles B.dsy` compare le cycle absolu de la première exécution de chaque adresse BIOS commune par trame. Les opcodes peuvent différer en HLE. Pour une boucle, vérifier les passages suivants avec `--exec --address` avant de conclure à un décalage de sortie.
