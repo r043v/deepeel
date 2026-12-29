@@ -4,8 +4,8 @@ Audit initial du 28 décembre 2026. Sources de deepeel `514f5c3c` (travail en co
 
 **Décision du 28 décembre 2026 — moteur commun spécialisé à la génération.** La SNES participe au moteur commun par le graphe, les régions, les appels et l’aiguillage. Le 65C816 conserve son décodeur, sa sémantique et son émission des instructions. La NES et la PCE conservent leur socle 8 bits. L’objectif prioritaire est de réduire fortement le nombre d’instructions hôte exécutées par instruction d’origine et le temps par trame, à fidélité vérifiée.
 
-**Prochaine action — 6502-2b** (valider les optimisations SNES sur la révision candidate). 6502-1a à 2a sont faits
-(voir les journaux). L’ordre général reste Saturn, puis GBA et GP32.
+**Prochaine action — 6502-3** (coûts mémoire, sauvegardes et aiguillage). 6502-1a à 2b sont faits (voir les
+journaux). L’ordre général reste Saturn, puis GBA et GP32.
 
 **Témoin immuable.** Utiliser `b54d0a91b9223f400066d07228ada538564cbfe7` pour le fidèle avant les appels directs SNES de `9114d430`. Le portage possédait déjà certains appels directs à cette date. Identifier séparément la révision candidate, même après intégration dans la branche principale. Ne jamais substituer la tête de branche au témoin.
 
@@ -571,3 +571,20 @@ deepeel nomme maintenant les fenêtres des mappers à bancs (`cov_windows = 2`, 
 `m0recomp` traduit chaque vue nommée. L’export de l’hôte m0boy était déjà correct. CTest `nes_views` : les deux
 producteurs nomment `$8100` et `$C100`, la construction depuis la couverture de deepeel n’interprète aucune des deux
 et rend le même résultat que `--coverage` (tout interprété). Cartouche synthétique seulement.
+
+## Journal 6502-2b — 29 décembre 2026
+
+`9114d430` est déjà intégré sous `f3bcaa90` : rien à appliquer. Quatre variantes mesurées sur la révision courante
+(appels directs neutralisés dans l’émetteur, table de division retirée de `snes_gen.h`, modifications non conservées),
+boucle synthétique avec un `JSR` par tour, 20 millions de cycles, harnais CPU de `test_snes_deadline`.
+
+| Variante | Précis : instructions hôte | Précis : durée médiane | Rapide : instructions hôte | Rapide : durée médiane |
+|---|---:|---:|---:|---:|
+| Aucune | 366,7 M | 26,8 ms | 349,4 M | 25,6 ms |
+| Appels directs | 288,6 M (−21 %) | 23,5 ms | 267,7 M (−23 %) | 23,3 ms |
+| Table de division | 359,9 M (−2 %) | 25,5 ms | 340,5 M (−3 %) | 25,7 ms |
+| Les deux | 280,1 M (−24 %) | 22,7 ms | 257,2 M (−26 %) | 23,8 ms |
+
+Interpréteur : 3 630 M instructions. Les quatre variantes rendent la même empreinte et aucun écart sur les balayages
+d’échéances. Les deux transformations restent. Les durées (31 passes) sont bruitées, machine chargée ; le gain de
+temps de la table seule n’est pas démontré. Non mesuré : boucle sans appel et retours imprévisibles.
