@@ -1329,3 +1329,11 @@ statique en mémoire, le vrai processeur met aussi N, V et C à 0 (sans effet ic
 - Avant et après `ninja -C build-nolto`, exécution de `python3 tests/neogeo_boot_desync.py build-nolto/deepeel ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m6`.
 - `diff -u output/m6-{before,after}.log` vide. Les dix domaines concordent sur 519 trames (282 à 800).
 - `ctest --test-dir build-nolto -R "neogeo|^ng_|m68k_flow"` donne sept succès. Arrêt volontaire de `m68k_flow` à 299,80 s sur Neo Geo 68001, verdict incomplet.
+
+## 29 décembre 2026 — M6, garde du BIOS synthétique
+
+- deepeel `c5cbc30e`, m0boy `e57df545` inchangé. Le programme C émet l’image HLE, Python lit le ZIP euro en mémoire.
+- `ninja -C build-nolto test_neogeo_bios_bytes` puis `ctest --test-dir build-nolto -R '^neogeo_'` donnent quatre succès.
+- Archive absente, code 77. Une injection en mémoire de 16 octets de $C11752 à $C10001 est détectée aux deux adresses.
+- Cinq positions synthétiques détectées, dont la dernière fenêtre et trois tables modifiées. Le témoin de 15 octets passe.
+- `timeout 299 python3 tests/m68k_flow.py "$PWD/build-nolto/deepeel" "$PWD/build-nolto/bin/m0recomp" "$PWD/build-nolto/tests/m68k_flow" GRAINE` réussit séparément pour 68000 et 68001.

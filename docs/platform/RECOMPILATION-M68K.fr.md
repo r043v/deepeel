@@ -16,23 +16,24 @@ Ce fichier suffit pour reprendre après une remise à zéro. Ne lire que lui et 
 
 ## État au 29 décembre 2026
 
-M0 à M2bis, M4 et M5 sont faits (rejeu des films TAS de M5 à faire après M3, par d’autres). **M6 est en cours et passe
-avant la fin de M3.** Coûts à ne pas faire reculer (instructions hôte par instruction invitée) : `bench_md` 29,52,
+M0 à M2bis, M4 et M5 sont faits (rejeu des films TAS de M5 à faire après M3, par d’autres). **M6 est terminé.
+Reprendre M3.** Coûts à ne pas faire reculer (instructions hôte par instruction invitée) : `bench_md` 29,52,
 `bench_neogeo68k` 21,61.
 
-## Prochaine action : M6, revoir et brancher la garde neogeo_bios_bytes
+## Prochaine action : M3, atteindre la demande 2 ($C1149A)
 
 M3, demande 1 ($C11432) faite dans m0boy 1c29444b, avec son et chargement de sauvegarde.
 Top Hunter neutre concorde sur les cinq domaines initiaux de 282 à 1500. La demande 2 ($C1149A)
 reste à traiter en M3 avec une capture qui l’exerce. Écarts dès 282 sur clocks, lspc, sram, zram et z80_regs.
-Oracle : deepeel desync events --exec et NG_HLE_TRACE=1. La garde M6 est ébauchée localement
-dans tests/test_neogeo_bios_bytes.c, à revoir et brancher au dernier bloc.
+Oracle : deepeel desync events --exec et NG_HLE_TRACE=1.
 
-## M6, contrôle de l’image synthétique
+## M6, garde active
 
-Contrôler l’image construite par `synth_rom()` dans `../m0boy/targets/neogeo/runtime/neogeo_bios_hle.c`.
-Pour éviter de maintenir un second lecteur ZIP, envisager `zipfile` côté Python pour la référence.
-Vérifier les exclusions des données calculées, le saut sans BIOS et l’échec sur une copie décalée.
+`ctest --test-dir build-nolto -R '^neogeo_bios_bytes$'` compare l’image de `synth_rom()` au BIOS euro
+(CRC32 9036d879, mots permutés) de `${M0BOY_DIR}/roms/neogeo/neogeo.zip`. Archive absente, saut 77.
+`tests/test_neogeo_bios_bytes.c` émet l’image en mémoire. `tests/neogeo_bios_bytes.py` recherche toute
+suite de 16 octets, même déplacée, hors remplissage nul et données générées vérifiées par CRC.
+Toute modification de ces données réactive la comparaison. Ne plus ajouter de bloc recopié.
 
 **Vérifier** : lancer avant et après la modification, et comparer les deux sorties (elles doivent être identiques) :
 `python3 tests/neogeo_boot_desync.py build-nolto/deepeel ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m6`
@@ -50,10 +51,6 @@ Menu et transfert au jeu (m0boy `b97cfc94`, $C111EA et $C11286) convertis en C, 
 Crédits (m0boy `77fffc42`) : 166 octets retirés, appels et retours de SYSTEM_IO vérifiés dans `neogeo_credits`.
 Blocs masqués des crédits (m0boy `b7915268`) retirés. Les six tableaux totalisaient 274 octets.
 Les sorties des dix domaines restent identiques sur les 519 trames de Top Hunter.
-Sept CTest passent. Relancer `m68k_flow` par graine (68000 et 68001 séparément) pour tenir les cinq minutes.
-
-**Dernière étape de M6, la garde** : un CTest qui échoue, BIOS présent, si l’image HLE reprend 16 octets consécutifs
-du BIOS. Ne plus ajouter de bloc recopié.
 
 ## Règles techniques
 

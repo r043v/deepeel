@@ -1119,6 +1119,11 @@ add_test(NAME core_index_domain COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SO
 add_executable(test_neogeo_credits test_neogeo_credits.c)
 target_link_libraries(test_neogeo_credits PRIVATE m0boy_neogeo_runtime ZLIB::ZLIB m)
 add_test(NAME neogeo_credits COMMAND test_neogeo_credits)
+add_executable(test_neogeo_bios_bytes test_neogeo_bios_bytes.c)
+target_link_libraries(test_neogeo_bios_bytes PRIVATE m0boy_neogeo_runtime ZLIB::ZLIB m)
+add_test(NAME neogeo_bios_bytes COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/neogeo_bios_bytes.py
+    $<TARGET_FILE:test_neogeo_bios_bytes> ${M0BOY_DIR}/roms/neogeo/neogeo.zip)
+set_tests_properties(neogeo_bios_bytes PROPERTIES SKIP_RETURN_CODE 77)
 add_executable(test_neogeo_tables test_neogeo_tables.c)
 target_link_libraries(test_neogeo_tables PRIVATE m0boy_neogeo_runtime ZLIB::ZLIB m)
 add_test(NAME neogeo_tables COMMAND test_neogeo_tables)
