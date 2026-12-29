@@ -1,6 +1,6 @@
 --- a/gbl.h
 +++ b/gbl.h
-@@ -40,6 +40,14 @@ typedef struct {
+@@ -40,6 +40,14 @@
  
  extern gbl_cpu_t gbr;
  
@@ -15,7 +15,7 @@
  #if defined(__has_include)
  #if __has_include("gbl_config.h")
  #include "gbl_config.h" /* GBL_CGB decides the RAM sizes below */
-@@ -446,6 +454,93 @@ uint32_t gbl_bizstate_load(const uint8_t
+@@ -451,6 +459,93 @@
  extern uint8_t gbl_safe_request;
  void gbl_platform_safe_point(void); /* weak default: nothing */
  
@@ -125,7 +125,7 @@
  #include "gbl_config.h"
  #include "gbl_internal.h"
  #include "gbl_timing_layout.h"
-@@ -63,6 +68,25 @@ const uint8_t *gbl_rmap[16];
+@@ -63,6 +68,25 @@
  uint8_t *gbl_wmap[16];
  
  uint8_t gbl_interp_only;
@@ -151,7 +151,7 @@
  uint8_t gbl_boot_locked;
  uint32_t gbl_frame;
  uint32_t gbl_interp_instrs;
-@@ -390,6 +414,9 @@ static struct {
+@@ -390,6 +414,9 @@
      uint32_t days;        /* absolute day counter (register view: days & 1FF) */
      uint32_t carry_ref;   /* day count at the last carry clear/rewrite */
      uint32_t frame_anchor, wall_anchor;
@@ -161,7 +161,7 @@
      uint8_t armed, halted, carry;
      uint8_t latched[5];   /* S M H DL DH, as the game latched them */
      uint8_t dirty, pending;
-@@ -415,11 +442,38 @@ static void rtc_sync(void) {
+@@ -415,11 +442,38 @@
          e = wall - rtc.wall_anchor;
          rtc.wall_anchor += e;
          rtc.frame_anchor += e * 60u;
@@ -200,7 +200,7 @@
      }
      if (rtc.halted) return;
      rtc.days += e / 86400u;
-@@ -474,7 +528,12 @@ static void rtc_mark(void) {
+@@ -474,7 +528,12 @@
  static void rtc_reg_write(uint8_t k, uint8_t v) {
      rtc_sync();
      switch (k) {
@@ -213,7 +213,7 @@
      case 1: rtc.M = (uint8_t)(v & 0x3Fu); break;
      case 2: rtc.H = (uint8_t)(v & 0x1Fu); break;
      case 3:
-@@ -517,6 +576,9 @@ static void rtc_save_load(void) {
+@@ -517,6 +576,9 @@
      rtc.carry_ref = rtc.days;
      rtc.frame_anchor = gbl_frame;
      rtc.wall_anchor = gbl_platform_rtc();
@@ -223,7 +223,7 @@
  }
  
  static int rtc_flush_one(void) {
-@@ -536,6 +598,25 @@ static int rtc_flush_one(void) {
+@@ -536,6 +598,25 @@
  #define RTC_SEL() 0 /* never selected: no RTC in this build */
  #endif
  
@@ -249,7 +249,7 @@
  #if GBL_ERAM_SIZE > 0
  static uint32_t eram_offset(uint16_t a) {
  #if GBL_MBC == 2
-@@ -1099,7 +1180,11 @@ static void map_eram(void) {
+@@ -1099,7 +1180,11 @@
       * gbl_wr_slow. */
      uint32_t off = (eram_bank() * 0x2000u) % GBL_ERAM_SIZE;
  #if GBL_RTC && GBL_MBC == 3
@@ -262,7 +262,7 @@
  #endif
      uint8_t *base = mbc.ram_enable ? BIAS(gbl_eram + off, 0xA000u) : 0;
      gbl_rmap[0xA] = gbl_rmap[0xB] = base;
-@@ -1274,8 +1359,8 @@ void mbc_write(uint16_t a, uint8_t v) {
+@@ -1274,8 +1359,8 @@
      default:
  #if GBL_RTC && !defined(ESP8266)
          /* The latch: 00 arms, 01 snapshots the registers. */
@@ -273,7 +273,7 @@
              rtc_latch();
              rtc.armed = 0;
          }
-@@ -1330,6 +1415,9 @@ _Static_assert(offsetof(gbl_timer_state_
+@@ -1335,6 +1420,9 @@
  /* serial_done is the next bit edge of the transfer in progress */
  static uint8_t serial_bits;
  static uint16_t serial_period;
@@ -283,7 +283,7 @@
  const uint8_t gbl_tac_shift[4] = {10, 4, 6, 8};
  #define tac_shift gbl_tac_shift
  
-@@ -1351,6 +1439,8 @@ void gbl_timer_sync(uint32_t now);
+@@ -1356,6 +1444,8 @@
  static
  #endif
  void timer_sync(uint32_t now) {
@@ -292,7 +292,7 @@
  #if !GBL_TIMING_ASM
      if (gbl_timer_state.tima_irq_pending && (int32_t)(now - gbl_timer_state.tima_irq_at) >= 0) {
          gbl_timer_state.tima_irq_pending = 0;
-@@ -1364,7 +1454,9 @@ void timer_sync(uint32_t now) {
+@@ -1369,7 +1459,9 @@
      if (TAC & 4) {
          uint32_t s = tac_shift[TAC & 3];
          uint32_t done = (tima_sync - div_base) >> s;
@@ -303,7 +303,7 @@
          while (ticks) {
              uint32_t room = 256u - TIMA;
              if (ticks < room) { TIMA = (uint8_t)(TIMA + ticks); break; }
-@@ -1391,6 +1483,30 @@ void timer_sync(uint32_t now) {
+@@ -1396,6 +1488,30 @@
      tima_sync = now;
  }
  
@@ -334,7 +334,7 @@
  #if GBL_TIMER_EDGE
  /* A clock edge forced by a DIV or TAC write: TIMA advances by one. */
  static void tima_edge_tick(void) {
-@@ -1460,6 +1576,9 @@ void gbl_sync_serial(uint32_t now) {
+@@ -1465,6 +1581,9 @@
          gbl_io[0x01] = (uint8_t)((gbl_io[0x01] << 1) | 1u);
          if (++serial_bits == 8) {
              serial_busy = 0;
@@ -344,7 +344,7 @@
              gbl_io[0x02] &= 0x7Fu;
              IF |= 0x08;
          } else serial_done += serial_period;
-@@ -1471,6 +1590,9 @@ void gbl_sync_serial(uint32_t now) {
+@@ -1476,6 +1595,9 @@
  #if !GBL_TIMING_ASM /* else gbl_timing_asm.S */
  void gbl_sync(void) {
      uint32_t now = gbr.cyc;
@@ -354,7 +354,7 @@
  #if GBL_CGB
      if (gbl_cgb) cgb_dma_sync();
  #endif
-@@ -1566,6 +1688,22 @@ static void joypad_update(void) {
+@@ -1571,6 +1693,22 @@
      gbl_joyp = (uint8_t)(0xC0 | (sel & 0x30) | (v & 0x0F));
  }
  
@@ -377,7 +377,7 @@
  void gbl_set_buttons(uint8_t pressed) {
  #if GBL_DEBUG_RESTART
      if (pressed != gbl_dbg_restart.buttons[(gbl_dbg_restart.pos - 1u) & 15u]) {
-@@ -1575,6 +1713,16 @@ void gbl_set_buttons(uint8_t pressed) {
+@@ -1580,6 +1718,16 @@
      }
      if ((pressed & 0x0F) == 0x0F) gbl_dbg_restart.combo_frames++; /* A+B+Select+Start */
  #endif
@@ -394,7 +394,7 @@
      if (pressed & ~buttons) IF |= 0x10;
      buttons = pressed;
      joypad_update();
-@@ -1597,15 +1745,16 @@ uint8_t gbl_io_rd_c(uint8_t n);
+@@ -1602,15 +1750,16 @@
  #endif
  uint8_t gbl_io_rd(uint8_t n) {
      switch (n) {
@@ -413,7 +413,7 @@
      case 0x05: timer_sync(gbr.cyc); return TIMA;
      case 0x07: return TAC | 0xF8;
      case 0x0F: gbl_sync(); return IF | 0xE0;
-@@ -1613,6 +1762,9 @@ uint8_t gbl_io_rd(uint8_t n) {
+@@ -1618,6 +1767,9 @@
      case 0x4F: return gbl_cgb ? (uint8_t)(0xFE | gbl_vbk) : 0xFF;
      case 0x70: return gbl_cgb ? (uint8_t)(0xF8 | gbl_svbk) : 0xFF;
      case 0x68: case 0x69: case 0x6A: case 0x6B: return gbl_cgb ? gbl_cgb_pal_rd(n) : 0xFF;
@@ -423,7 +423,7 @@
      case 0x55: return gbl_cgb ? (uint8_t)(gbl_hdma_active ? hdma_len : 0x80 | hdma_len) : 0xFF;
      case 0x51: case 0x52: case 0x53: case 0x54: return 0xFF;
      case 0x4D: return gbl_cgb ? (uint8_t)(0x7E | gbl_dshift << 7 | (gbl_key1 & 1)) : 0xFF;
-@@ -1621,7 +1773,7 @@ uint8_t gbl_io_rd(uint8_t n) {
+@@ -1626,7 +1778,7 @@
          if (n >= 0x10 && n < 0x40) return gbl_apu_read(n);
          if (n >= 0x40 && n < 0x4C) return gbl_ppu_read(n);
          /* unconnected registers read 1s on the DMG (mooneye unused_hwio) */
@@ -432,7 +432,7 @@
  #if GBL_CGB
          if (n >= 0x4C && n < 0x80 && !gbl_cgb) return 0xFF;
  #else
-@@ -1644,6 +1796,10 @@ static int dma_in;
+@@ -1649,6 +1801,10 @@
  static inline __attribute__((always_inline)) void oam_dma_copy(uint16_t src) {
      uint32_t changed = 0;
      gbl_ppu_sync(gbr.cyc);
@@ -443,7 +443,7 @@
      /* XX00-XX9F never leaves its 4 KiB page: a mapped page is copied
       * straight, without a gbl_rd call per byte (about 30 cycles each
       * on the M0+, 4,800 per DMA). */
-@@ -1679,8 +1835,19 @@ void gbl_io_wr_c(uint8_t n, uint8_t v);
+@@ -1684,8 +1840,19 @@
  #endif
  void gbl_io_wr(uint8_t n, uint8_t v) {
      switch (n) {
@@ -465,7 +465,7 @@
      case 0x02:
          gbl_sync_serial(gbr.cyc);
          gbl_io[0x02] = v;
-@@ -1697,8 +1864,12 @@ void gbl_io_wr(uint8_t n, uint8_t v) {
+@@ -1702,8 +1869,12 @@
          return;
      case 0x04:
          timer_sync(gbr.cyc);
@@ -479,7 +479,7 @@
  #endif
          div_base = gbr.cyc;
          core_invalidate();
-@@ -1717,8 +1888,11 @@ void gbl_io_wr(uint8_t n, uint8_t v) {
+@@ -1722,8 +1893,11 @@
  #endif
          return;
      case 0x07: timer_sync(gbr.cyc);
@@ -492,7 +492,7 @@
              uint32_t c = gbr.cyc - div_base;
              int o = (TAC & 4) && ((c >> (tac_shift[TAC & 3] - 1)) & 1);
              int n = (v & 4) && ((c >> (tac_shift[v & 3] - 1)) & 1);
-@@ -1764,7 +1938,7 @@ void gbl_io_wr(uint8_t n, uint8_t v) {
+@@ -1769,7 +1943,7 @@
  #else
  #define GBL_CGB_ON 0
  #endif
@@ -501,12 +501,16 @@
  #endif
  #if GBL_CGB
          if (gbl_cgb) { cgb_dma_start(src); gbl_io[0x46] = v; return; } /* spread transfer, see cgb_dma_sync */
-@@ -1790,7 +1964,11 @@ void gbl_io_wr(uint8_t n, uint8_t v) {
+@@ -1795,10 +1969,14 @@
  
  #if GBL_CGB
  /* One 16-byte block of a VRAM DMA (GDMA or HDMA). */
 -static void hdma_block(void) {
+-#ifdef GBL_TRACE
 +static int hdma_block(void) {
++#if defined(GBL_TRACE) && !defined(GBL_DEEPEEL_DMA_HOOK)   /* a hook of m0boy's own host */
+     gbl_stop_trace(gbr.pc);
+ #endif
 +#ifdef GBL_DEEPEEL_DMA_HOOK
 +    extern void gbl_deepeel_dma(uint16_t src, uint16_t dst, uint16_t len, unsigned channel);
 +    gbl_deepeel_dma(hdma_src, (uint16_t)(0x8000u + hdma_dst), 16, 2);
@@ -514,7 +518,7 @@
      { static int8_t dlog = -1; if (dlog < 0) dlog = getenv("GBL_SPRITE_LOG") && *getenv("GBL_SPRITE_LOG") == '1';
        if (dlog) fprintf(stderr, "hdma blk f%u src %04x dst %04x vbk %u\n", gbl_frame, hdma_src, hdma_dst, gbl_vbk); }
      for (unsigned i = 0; i < 16; i++) {
-@@ -1798,15 +1976,19 @@ static void hdma_block(void) {
+@@ -1806,15 +1984,19 @@
          gbl_vram_wr((uint16_t)((hdma_dst + i) & 0x1FFFu), v);
      }
      hdma_src = (uint16_t)(hdma_src + 16u);
@@ -536,7 +540,7 @@
      gbl_update_evt();
  }
  
-@@ -1830,7 +2012,7 @@ static void hdma_write(uint8_t n, uint8_
+@@ -1838,7 +2020,7 @@
              { static int8_t dlog = -1; if (dlog < 0) dlog = getenv("GBL_SPRITE_LOG") && *getenv("GBL_SPRITE_LOG") == '1';
                if (dlog) fprintf(stderr, "hdma gdma f%u src %04x dst %04x len %u vbk %u\n",
                                  gbl_frame, hdma_src, hdma_dst, (unsigned)hdma_len + 1u, gbl_vbk); }
@@ -545,7 +549,7 @@
              gbr.cyc += 4; /* one CPU M-cycle at the end of the transfer */
              hdma_len = 0x7F;
          }
-@@ -1841,10 +2023,33 @@ static void hdma_write(uint8_t n, uint8_
+@@ -1849,10 +2031,33 @@
  /* STOP with KEY1 armed: change speed (DIV restarts; the switch itself takes
   * about 2050 M-cycles). */
  void gbl_speed_switch(void) {
@@ -581,7 +585,7 @@
      gbl_update_evt();
  }
  #endif
-@@ -1943,6 +2148,10 @@ static void cgb_dma_sync(void) {
+@@ -1951,6 +2156,10 @@
          while (cgb_dma_pos < target) {
              uint16_t src = (uint16_t)(cgb_dma_src + cgb_dma_pos);
              uint8_t value = cgb_dma_source_read(src);
@@ -592,7 +596,7 @@
              if (gbl_oam[cgb_dma_pos] != value) {
                  gbl_oam[cgb_dma_pos] = value;
                  gbl_oam_dirty = 1;
-@@ -1989,6 +2198,20 @@ static int cgb_dma_conflict(uint16_t add
+@@ -1997,6 +2206,20 @@
      return 1;
  }
  #endif
@@ -613,7 +617,7 @@
  /* Unmapped pages (IO, OAM, HRAM, MBC registers, streamed ROM...); also the
   * tail of the assembly gbl_rd. */
  uint8_t gbl_rd_slow(uint16_t a) {
-@@ -2011,12 +2234,13 @@ uint8_t gbl_rd_slow(uint16_t a) {
+@@ -2019,12 +2242,13 @@
  #else
      if (a >= 0xFE00) return a < 0xFEA0 ? gbl_oam[a - 0xFE00] : 0xFF;
  #endif
@@ -629,7 +633,7 @@
      }
  #endif
  #if GBL_MBC == 2
-@@ -2133,7 +2357,7 @@ void gbl_wr_slow(uint16_t a, uint8_t v)
+@@ -2141,7 +2365,7 @@
          gbl_dbg_tables.echo_last = (uint32_t)a << 16 | (uint32_t)v << 8;
          gbl_dbg_tables.echo_frame = gbl_frame;
  #endif
@@ -638,7 +642,7 @@
          return;
      }
      if (a < 0x8000) { mbc_write(a, v); return; }
-@@ -2141,7 +2365,7 @@ void gbl_wr_slow(uint16_t a, uint8_t v)
+@@ -2149,7 +2373,7 @@
      if (a >= 0xA000 && a < 0xC000 && mbc.ram_enable) {
          uint8_t sel = RTC_SEL();
          if (sel >= 8) {
@@ -647,7 +651,7 @@
              return; /* 0D-0F: ignored, like the real chip */
          }
      }
-@@ -2159,6 +2383,23 @@ void gbl_wr_slow(uint16_t a, uint8_t v)
+@@ -2167,6 +2391,23 @@
  }
  
  #if !(GBL_CORE_ASM && defined(__ARM_ARCH_6M__)) /* else gbl_core_asm.S */
@@ -671,7 +675,7 @@
  void gbl_push(uint16_t v) {
      gbr.sp = (uint16_t)(gbr.sp - 2);
      uint16_t s = gbr.sp;
-@@ -2184,6 +2425,7 @@ uint16_t gbl_pop(void) {
+@@ -2192,6 +2433,7 @@
  #endif
  }
  #endif
@@ -679,7 +683,7 @@
  
  /* ---- interrupts and execution ------------------------------------------- */
  
-@@ -2271,14 +2513,71 @@ void gbl_dbg_reti(void) { /* after the P
+@@ -2279,17 +2521,74 @@
  }
  #endif
  
@@ -720,6 +724,10 @@
 +    }
      uint8_t pending = gbl_ie & IF & 0x1F;
      if (!gbr.ime || !pending) return 0;
+-#ifdef GBL_TRACE
++#if defined(GBL_TRACE) && !defined(GBL_DEEPEEL_DMA_HOOK)   /* a hook of m0boy's own host */
+     gbl_stop_trace(gbr.pc);
+ #endif
 +#if GBL_CGB && defined(GBL_DEEPEEL_DMA_HOOK)
 +    if (gbl_cgb && gbl_sync_vba_off_clock == 4) {
 +        /* Gambatte 2.3 samples IE after the high stack byte and IF
@@ -751,7 +759,7 @@
  #if GBL_STACK_TIMING
      {
          /* Reference mode: two idle M-cycles, the high byte, the low byte, and
-@@ -2311,7 +2610,7 @@ int gbl_irq_enter(void) {
+@@ -2322,7 +2621,7 @@
      while (!(pending & (1u << bit))) bit++;
      IF &= (uint8_t)~(1u << bit);
      gbr.ime = 0;
@@ -760,7 +768,7 @@
  #if GBL_DEBUG_RESTART
      if (gbr.pc - 0x68u < 0x150u - 0x68u && !gbl_dbg_badirq.frame)
          dbg_badirq((uint32_t)(uintptr_t)__builtin_return_address(0));
-@@ -2337,22 +2636,60 @@ int gbl_event(uint16_t resume_pc) {
+@@ -2348,22 +2647,60 @@
  
  /* Wait in HALT until an interrupt is pending, then service it when IME is
   * set.  Returns nonzero when control did not come back to resume_pc. */
@@ -823,7 +831,7 @@
      }
      /* DMG HALT exit (SameBoy model, Gambatte agrees on every traced case):
       * HALT ends at h (on the M-cycle grid: every CPU time is a multiple of
-@@ -2360,22 +2697,101 @@ void gbl_halt_wait(void) {
+@@ -2371,22 +2708,101 @@
       * and the CPU resumes 2 cycles after the sample that sees the request:
       * already pending at h -> h+4; request at t > h -> max(h+8, (t+5)&~3). */
      uint32_t t = gbr.cyc;
@@ -926,7 +934,7 @@
      return gbl_event(resume_pc);
  }
  
-@@ -2537,6 +2953,13 @@ void gbl_run(void) {
+@@ -2548,6 +2964,13 @@
          gbr.cyc = (gbr.cyc & ~3u) + 4u;
          gbl_sync();
      }
@@ -940,7 +948,7 @@
      /* A refused cartridge: IE=0, so the CPU never wakes; devices and frames
       * go on, as on the console.  Not gbl_halt_wait, which only returns on an
       * interrupt: the frontend's safe point has to be served between events. */
-@@ -2572,13 +2995,34 @@ static void map_pages(void) {
+@@ -2591,13 +3014,34 @@
  #endif
      /* E000-EFFF echoes C000-CFFF (F000-FDFF shares a page with OAM, IO
       * and HRAM and stays on the slow path). */
@@ -976,15 +984,14 @@
  #if GBL_OAM_DMA_BUS
      dma_n = dma_pend = 0;
      dma_in = 0;
-@@ -2624,6 +3068,7 @@ void gbl_power_on(void) {
+@@ -2643,12 +3087,16 @@
      gbl_boot_locked = 0;
      gbl_ie = 0;
      gbl_io[0x00] = 0x30;
 +    pad_queued = 0;
      joypad_update();
      TAC = 0; TIMA = 0; TMA = 0;
-     /* The divider phase at power-on the boot HLE is calibrated against. */
-@@ -2632,6 +3077,9 @@ void gbl_power_on(void) {
+     tima_sync = 0;
      serial_busy = 0;
      serial_bits = 0;
      serial_period = 0;
@@ -994,7 +1001,7 @@
      core_invalidate();
  
      map_pages();
-@@ -2744,10 +3192,44 @@ static void state_mem(gbl_state_fn io, v
+@@ -2766,10 +3214,77 @@
      (void)load;
  }
  
@@ -1031,6 +1038,39 @@
 +    gbl_ppu_compat_state_io(io, ctx, load);
 +}
 +
++void gbl_ppu_compat_state_describe(gbl_field_fn fn, void *ctx);
++/* gbl_state_describe for the block above */
++static void compat_state_describe(gbl_field_fn fn, void *ctx) {
++#if defined(GBL_DEEPEEL_DMA_HOOK)
++    fn("compat.deepeel_serial_received", &gbl_deepeel_serial_received, sizeof(gbl_deepeel_serial_received), ctx);
++#endif
++#if GBL_TIMER_EDGE
++    fn("compat.tima_reload_at", &tima_reload_at, sizeof(tima_reload_at), ctx);
++#endif
++    fn("compat.echo_old", echo_old, sizeof(echo_old), ctx);
++    fn("compat.vbl_wait", &vbl_wait, sizeof(vbl_wait), ctx);
++    fn("compat.vbl_wst", &vbl_wst, sizeof(vbl_wst), ctx);
++    fn("compat.vbl_ei_insn", &vbl_ei_insn, sizeof(vbl_ei_insn), ctx);
++    fn("compat.halt_state", &halt_state, sizeof(halt_state), ctx);
++    fn("compat.pad_pending", &pad_pending, sizeof(pad_pending), ctx);
++    fn("compat.pad_queued", &pad_queued, sizeof(pad_queued), ctx);
++    fn("compat.pad_at", &pad_at, sizeof(pad_at), ctx);
++    fn("compat.insn_cyc", &gbl_insn_cyc, sizeof(gbl_insn_cyc), ctx);
++    fn("compat.vbl_cyc", &gbl_vbl_cyc, sizeof(gbl_vbl_cyc), ctx);
++    fn("compat.halt_last_cyc", &halt_last_cyc, sizeof(halt_last_cyc), ctx);
++    fn("compat.sync_halt_snd", &gbl_sync_halt_snd, sizeof(gbl_sync_halt_snd), ctx);
++#if GBL_OAM_DMA_BUS
++    fn("compat.dma_s", dma_s, sizeof(dma_s), ctx);
++    fn("compat.dma_e", dma_e, sizeof(dma_e), ctx);
++    fn("compat.dma_src", dma_src, sizeof(dma_src), ctx);
++    fn("compat.dma_n", &dma_n, sizeof(dma_n), ctx);
++    fn("compat.dma_pend", &dma_pend, sizeof(dma_pend), ctx);
++    fn("compat.dma_psrc", &dma_psrc, sizeof(dma_psrc), ctx);
++    fn("compat.dma_pat", &dma_pat, sizeof(dma_pat), ctx);
++#endif
++    gbl_ppu_compat_state_describe(fn, ctx);
++}
++
  void gbl_state_io(gbl_state_fn io, void *ctx, int load) {
      state_mem(io, ctx, load);
      gbl_ppu_state_io(io, ctx, load);
@@ -1039,9 +1079,17 @@
      if (!load) return;
  #ifdef GB_VIDEO_CAPTURE
      memset(gb_video_dirty, 0xff, sizeof gb_video_dirty);
+@@ -2811,6 +3326,7 @@
+ #undef F
+     gbl_ppu_state_describe(fn, ctx);
+     gbl_apu_state_describe(fn, ctx);
++    compat_state_describe(fn, ctx);
+ }
+ 
+ static void count_bytes(void *data, uint32_t bytes, void *ctx) {
 --- a/gbl_cpu.c
 +++ b/gbl_cpu.c
-@@ -146,6 +146,15 @@ void gbl_setf(uint8_t f) {
+@@ -146,6 +146,15 @@
  #include "gbl_cycles.h"
  #define cyc_main gbl_cyc_main
  
@@ -1057,7 +1105,7 @@
  static uint8_t *const regp[8] = {&gbr.b, &gbr.c, &gbr.d, &gbr.e, &gbr.h, &gbr.l, 0, &gbr.a};
  
  static inline uint8_t get_r(uint32_t i) { return i == 6 ? gbl_rd(gbr.hl) : *regp[i]; }
-@@ -294,7 +303,11 @@ static inline __attribute__((always_inli
+@@ -294,7 +303,11 @@
      case 0x37: gbr.cf = 1; gbr.nf = 0; gbr.hf = 0; break;
      case 0x3F: gbr.cf ^= 1; gbr.nf = 0; gbr.hf = 0; break;
      case 0xC0: case 0xC8: case 0xD0: case 0xD8:
@@ -1070,7 +1118,7 @@
          break;
      case 0xC9: gbr.pc = POPV(4); jump = 1; break;
      case 0xC1: gbr.bc = POPV(0); break;
-@@ -345,6 +358,8 @@ static inline __attribute__((always_inli
+@@ -345,6 +358,8 @@
          }
  #endif
          gbr.cyc += (r == 6) ? (grp == 1 ? 8 : 12) : 4;
@@ -1079,7 +1127,7 @@
          uint8_t v = get_r(r);
          if (grp == 0) set_r(r, gbl_cbop((uint8_t)n8, v));
          else if (grp == 1) { gbr.zr = v & (1u << bit); gbr.nf = 0; gbr.hf = 1; }
-@@ -354,7 +369,12 @@ static inline __attribute__((always_inli
+@@ -354,7 +369,12 @@
      }
  #endif
      /* Always here (the assembly sends these to gbl_interp_op). */
@@ -1093,7 +1141,7 @@
      case 0x08: gbl_wr(n16, (uint8_t)gbr.sp); gbl_wr((uint16_t)(n16 + 1), (uint8_t)(gbr.sp >> 8)); gbr.pc += 2; break;
      case 0x10:
  #if GBL_CGB
-@@ -400,7 +420,7 @@ static inline __attribute__((always_inli
+@@ -400,7 +420,7 @@
      case 0xF5: PUSHV((uint16_t)((gbr.a << 8) | gbl_getf())); break;
      case 0xE8: gbr.sp = gbl_spofs(n8); gbr.pc++; break;
      case 0xF8: gbr.hl = gbl_spofs(n8); gbr.pc++; break;
@@ -1102,7 +1150,7 @@
          gbr.ime = 1; gbl_update_evt(); break;
      default:
          /* Undefined opcode: the DMG locks up.  Spin in place so the
-@@ -413,7 +433,9 @@ static inline __attribute__((always_inli
+@@ -413,7 +433,9 @@
              gbl_dbg_restart.lock_bank = gbr.rom_bank;
          }
  #endif
@@ -1113,7 +1161,7 @@
          jump = 1;
          break;
      }
-@@ -442,10 +464,11 @@ void gbl_interp_block(void) {
+@@ -442,10 +464,11 @@
      for (;;) {
          /* EI takes effect after the following instruction. */
          if (!ei_delay && (int32_t)(gbr.cyc - gbr.next_evt) >= 0) {
@@ -1126,7 +1174,7 @@
          uint16_t pc = gbr.pc;
  #ifdef M0_COV_AVAILABLE
          if (report && pc < 0x8000) {
-@@ -463,6 +486,9 @@ void gbl_interp_block(void) {
+@@ -463,6 +486,9 @@
  #ifdef GBL_TRACE
          gbl_trace_hook(pc);
  #endif
@@ -1138,7 +1186,7 @@
          gbl_rom_fetch = 1;
 --- a/gbl_internal.h
 +++ b/gbl_internal.h
-@@ -75,10 +75,11 @@ extern gbl_interp_ctx_t gbl_interp_ctx;
+@@ -79,11 +79,14 @@
  
  /* Save states: each module streams its state through io (gbl_state_io). */
  void gbl_ppu_state_io(gbl_state_fn io, void *ctx, int load);
@@ -1149,8 +1197,11 @@
 -void gbl_halt_wait(void);    /* advance time until an interrupt is pending */
 +void gbl_halt_wait(int fetched_halt); /* advance time until an interrupt is pending */
  extern uint8_t gbl_halt_bug;
++/* gbl_boot_hle.c: the boot program's instructions start like the CPU's */
++#define GBL_BOOT_INSN_AT(cycle) (gbl_insn_cyc = (cycle))
  
  #if GBL_ERAM_SIZE > 0 && !GBL_ERAM_ON_SD
+ extern uint8_t gbl_eram[GBL_ERAM_SIZE];
 --- a/gbl_ppu.c
 +++ b/gbl_ppu.c
 @@ -1,3 +1,4 @@
@@ -1158,7 +1209,7 @@
  /*
   * gbl PPU: lazy DMG scanline renderer.
   *
-@@ -60,7 +61,11 @@ static inline uint32_t lines_span(uint8_
+@@ -60,7 +61,11 @@
  static inline uint32_t line_len(uint8_t l) { (void)l; return LINE_CYCLES; }
  static inline uint32_t lines_span(uint8_t from, uint32_t to) { return (to - from) * LINE_CYCLES; }
  #endif
@@ -1171,7 +1222,7 @@
  #define FRAME_CYCLES PS(70224u)
  
  uint8_t gbl_skip_render;
-@@ -213,7 +218,9 @@ static const uint8_t reverse8[256] = {
+@@ -221,7 +226,9 @@
   * three source bits out: no source. */
  static inline __attribute__((always_inline)) void stat_update(void) {
      uint8_t line = (uint8_t)(((P.stat_modes >> mode) & 1u) | P.lyc_line);
@@ -1182,7 +1233,7 @@
      stat_line = line;
  }
  
-@@ -1016,6 +1023,7 @@ static void update_due(void);
+@@ -1024,6 +1031,7 @@
  /* KEY1 speed switch: the position inside the current line (or virtual frame)
   * is kept, only its unit changes. */
  int gbl_ppu_in_hblank(void) { return lcd_on && ly < 144 && mode == 0; }
@@ -1190,7 +1241,7 @@
  void gbl_ppu_set_speed(uint8_t d) {
      if (d == gbl_dshift) return;
      uint32_t now = gbr.cyc;
-@@ -1026,6 +1034,7 @@ void gbl_ppu_set_speed(uint8_t d) {
+@@ -1034,6 +1042,7 @@
      next_stage_off = d ? next_stage_off << 1 : next_stage_off >> 1;
      P.m0_start = (uint16_t)(d ? P.m0_start << 1 : P.m0_start >> 1);
      gbl_dshift = d;
@@ -1198,7 +1249,7 @@
      update_due();
      P.evt_dirty = 1;
  }
-@@ -1101,10 +1110,108 @@ int gbl_frame_unchanged_next(int shown)
+@@ -1109,10 +1118,108 @@
   * calls (register polls, VRAM writes) land between two transitions. */
  uint32_t gbl_ppu_due;
  
@@ -1308,7 +1359,7 @@
  /* LCD off: a virtual frame clock (the assembly version jumps here too). */
  void gbl_ppu_vblank(void) {
      if (!gbl_booting) gbl_platform_vblank();
-@@ -1116,10 +1223,57 @@ void gbl_ppu_advance_off(uint32_t now);
+@@ -1124,10 +1231,57 @@
  static
  #endif
  void gbl_ppu_advance_off(uint32_t now) {
@@ -1367,7 +1418,7 @@
          gbl_frame++;
          gbl_ppu_vblank();
      }
-@@ -1137,12 +1291,80 @@ static uint32_t lcd_off_anchor(uint32_t
+@@ -1145,12 +1299,80 @@
      return now - (FRAME_CYCLES - 4u * LINE_CYCLES);
  }
  #if !GBL_TIMING_ASM
@@ -1448,7 +1499,7 @@
      /* the SCX%8 discard shows on STAT in 2-dot steps (an odd SCX%8 ends mode
       * 3 like the even value below it), and line 0 runs 2 dots longer; both
       * measured over ~11k lines against SameBoy (which matches Gambatte) */
-@@ -1186,6 +1408,7 @@ static uint16_t mode3_end(void) {
+@@ -1194,6 +1416,7 @@
              pen += 6;
          }
      }
@@ -1456,7 +1507,7 @@
      return (uint16_t)(MODE0_START + PS(pen));
  }
  #endif
-@@ -1196,8 +1419,30 @@ void gbl_ppu_advance(uint32_t now) {
+@@ -1204,8 +1427,30 @@
          gbl_ppu_advance_off(now);
          return;
      }
@@ -1487,7 +1538,7 @@
          if (ly < 144) {
              if (stage == 0) {
                  if (off < MODE3_START) break;
-@@ -1224,7 +1469,7 @@ void gbl_ppu_advance(uint32_t now) {
+@@ -1232,7 +1477,7 @@
              /* line 153: LY reads 0 after LY153_ZERO cycles; the LYC
               * comparator sees 0 two cycles later (an LYC=0 match fires here,
               * a line before line 0) */
@@ -1496,7 +1547,7 @@
              ppu_moved = 1;
              P.evt_dirty = 1;
              stage = 1;
-@@ -1234,14 +1479,24 @@ void gbl_ppu_advance(uint32_t now) {
+@@ -1242,14 +1487,24 @@
          /* DMG reference: line 0 starts 4 dots late and is 4 dots shorter
           * (frame length unchanged; mooneye intr_1_2_timing) */
          uint32_t llen = line_len(ly);
@@ -1521,7 +1572,7 @@
  #if GBL_FRAME_SIGNATURE
              sig_frame_start();
  #endif
-@@ -1254,27 +1509,31 @@ void gbl_ppu_advance(uint32_t now) {
+@@ -1262,27 +1517,31 @@
  #endif
              mode = 1;
              IF |= 0x01;
@@ -1559,20 +1610,24 @@
      uint8_t s = STAT;
  #if GBL_CGB
      if (gbl_hdma_pend) return gbr.cyc;
-@@ -1286,10 +1545,8 @@ static inline uint32_t ppu_next_event(vo
+@@ -1294,14 +1553,12 @@
      if (ly < 144 && stage == 0 && (s & 0x08)) return line_start + MODE3_START; /* mode 0 offset known at mode 3 */
      if (ly < 144 && stage == 1 && (s & 0x08)) return line_start + P.m0_start;
  #endif
 -    if (ly == 153 && !stage) return line_start + LY153_CMP;
 -    /* past this line's HBlank, the mode 0 source's next edge is on the next
 -     * line: the event of its first stage, not the batch's end */
--    if (GBL_PPU_BATCH == 1 || (s & 0x20) || ((s & 0x08) && ly < 143)) return line_start + line_len(ly);
 +    if (ly == 153 && !stage) return line_start + LY153_EFF;
+ #if GBL_CGB
+     /* an HBlank DMA moves a block on every line: a batch would let it start late, by as much as nobody syncs */
+     if (gbl_hdma_active && ly < 143) return line_start + line_len(ly);
+ #endif
+-    if (GBL_PPU_BATCH == 1 || (s & 0x20) || ((s & 0x08) && ly < 143)) return line_start + line_len(ly);
 +    if (GBL_PPU_BATCH == 1 || (s & 0x28)) return line_start + line_len(ly);
      /* Nothing observable happens inside a batch: the next line start that
       * matters is the batch end, VBlank, the LYC line, or the next frame. */
      uint32_t target = ly < 144 ? ((uint32_t)ly | (GBL_PPU_BATCH - 1u)) + 1u : 154u;
-@@ -1304,6 +1561,21 @@ static inline uint32_t ppu_next_event(vo
+@@ -1316,6 +1573,21 @@
      return t;
  }
  
@@ -1594,7 +1649,7 @@
  #ifndef GBL_VBL_DELAY
  /* reference mode: the CPU services a VBlank request 2 dots after the
   * dispatcher would see it (mooneye di_timing-GS: DI wins by one NOP) */
-@@ -1350,6 +1622,7 @@ void gbl_update_evt(void) {
+@@ -1362,6 +1634,7 @@
  #if GBL_ACCESS_BLOCK
  /* CPU access blocking by mode (GBL_ACCESS_BLOCK): 1 = VRAM, 2 = OAM. */
  int gbl_ppu_blocked(int what) {
@@ -1602,7 +1657,7 @@
      ppu_moved = 0;
      gbl_ppu_sync(gbr.cyc);
      if (ppu_moved) gbl_update_evt();
-@@ -1392,54 +1665,140 @@ uint8_t gbl_ppu_read(uint8_t n) {
+@@ -1404,54 +1677,140 @@
          ppu_moved = 0;
          gbl_ppu_sync(gbr.cyc);
          if (ppu_moved) gbl_update_evt();
@@ -1764,7 +1819,7 @@
      case 0x44: return;
      default: gbl_io[n] = v; break;
      }
-@@ -1453,7 +1812,35 @@ void gbl_ppu_write(uint8_t n, uint8_t v)
+@@ -1465,7 +1824,35 @@
      }
  }
  
@@ -1800,7 +1855,7 @@
      LCDC = 0x91;
      STAT = 0x00;
      BGP = 0xFC;
-@@ -1468,6 +1855,7 @@ void gbl_ppu_reset(void) {
+@@ -1480,6 +1867,7 @@
      stat_line = 0;
      off_start = gbr.cyc;
      update_due();
@@ -1808,7 +1863,7 @@
      stat_refresh();
      P.spr_ly = 0xFF;
      bg_pairs_bgp = -1;
-@@ -1480,6 +1868,24 @@ void gbl_ppu_reset(void) {
+@@ -1492,6 +1880,40 @@
  
  /* Save states (gbl_state_io of gbl_core.c): the line state machine; after
   * a load, everything derived from VRAM, OAM and the registers is voided. */
@@ -1830,90 +1885,6 @@
 +    io(&q153, sizeof(q153), ctx);
 +}
 +
- void gbl_ppu_state_io(gbl_state_fn io, void *ctx, int load) {
-     io(&gbl_ppu_state, sizeof(gbl_ppu_state), ctx);
-     if (!load) return;
-@@ -1536,3 +1942,4 @@ void gbl_ppu_state_load(uint32_t line_st
- #endif
-     update_due();
- }
-+
---- a/gbl_cycles.h
-+++ b/gbl_cycles.h
-@@ -9,7 +9,8 @@
-  * cycle-dependent write.  GBL_CYCLES_EXTERN: included as a declaration only. */
- #include <stdint.h>
- #ifndef GBL_CYCLES_EXTERN
--const uint8_t gbl_cyc_main[256] = {
-+/* gbl.h: a recording emulator's cycle table instead (gbl_sync_cycles_apply), so writable */
-+uint8_t gbl_cyc_main[256] = {
-      4,12, 8, 4, 4, 4, 8, 4,20, 8, 8, 4, 4, 4, 8, 4,
-      4,12, 8, 4, 4, 4, 8, 4,12, 8, 8, 4, 4, 4, 8, 4,
-      8,12, 8, 4, 4, 4, 8, 4, 8, 8, 8, 4, 4, 4, 8, 4,
-@@ -53,6 +54,6 @@ const uint8_t gbl_acc_last[256] = {
- };
- #else /* GBL_CYCLES_EXTERN: the table as a declaration, for a module that only
-  * reads it (gbl_boot_hle.c) */
--extern const uint8_t gbl_cyc_main[256];
-+extern uint8_t gbl_cyc_main[256];
- #endif
- #endif
---- a/gbl_core.c
-+++ b/gbl_core.c
-@@ -3233,6 +3233,39 @@
-     gbl_ppu_compat_state_io(io, ctx, load);
- }
- 
-+void gbl_ppu_compat_state_describe(gbl_field_fn fn, void *ctx);
-+/* gbl_state_describe for the block above */
-+static void compat_state_describe(gbl_field_fn fn, void *ctx) {
-+#if defined(GBL_DEEPEEL_DMA_HOOK)
-+    fn("compat.deepeel_serial_received", &gbl_deepeel_serial_received, sizeof(gbl_deepeel_serial_received), ctx);
-+#endif
-+#if GBL_TIMER_EDGE
-+    fn("compat.tima_reload_at", &tima_reload_at, sizeof(tima_reload_at), ctx);
-+#endif
-+    fn("compat.echo_old", echo_old, sizeof(echo_old), ctx);
-+    fn("compat.vbl_wait", &vbl_wait, sizeof(vbl_wait), ctx);
-+    fn("compat.vbl_wst", &vbl_wst, sizeof(vbl_wst), ctx);
-+    fn("compat.vbl_ei_insn", &vbl_ei_insn, sizeof(vbl_ei_insn), ctx);
-+    fn("compat.halt_state", &halt_state, sizeof(halt_state), ctx);
-+    fn("compat.pad_pending", &pad_pending, sizeof(pad_pending), ctx);
-+    fn("compat.pad_queued", &pad_queued, sizeof(pad_queued), ctx);
-+    fn("compat.pad_at", &pad_at, sizeof(pad_at), ctx);
-+    fn("compat.insn_cyc", &gbl_insn_cyc, sizeof(gbl_insn_cyc), ctx);
-+    fn("compat.vbl_cyc", &gbl_vbl_cyc, sizeof(gbl_vbl_cyc), ctx);
-+    fn("compat.halt_last_cyc", &halt_last_cyc, sizeof(halt_last_cyc), ctx);
-+    fn("compat.sync_halt_snd", &gbl_sync_halt_snd, sizeof(gbl_sync_halt_snd), ctx);
-+#if GBL_OAM_DMA_BUS
-+    fn("compat.dma_s", dma_s, sizeof(dma_s), ctx);
-+    fn("compat.dma_e", dma_e, sizeof(dma_e), ctx);
-+    fn("compat.dma_src", dma_src, sizeof(dma_src), ctx);
-+    fn("compat.dma_n", &dma_n, sizeof(dma_n), ctx);
-+    fn("compat.dma_pend", &dma_pend, sizeof(dma_pend), ctx);
-+    fn("compat.dma_psrc", &dma_psrc, sizeof(dma_psrc), ctx);
-+    fn("compat.dma_pat", &dma_pat, sizeof(dma_pat), ctx);
-+#endif
-+    gbl_ppu_compat_state_describe(fn, ctx);
-+}
-+
- void gbl_state_io(gbl_state_fn io, void *ctx, int load) {
-     state_mem(io, ctx, load);
-     gbl_ppu_state_io(io, ctx, load);
-@@ -3279,6 +3312,7 @@
- #undef F
-     gbl_ppu_state_describe(fn, ctx);
-     gbl_apu_state_describe(fn, ctx);
-+    compat_state_describe(fn, ctx);
- }
- 
- static void count_bytes(void *data, uint32_t bytes, void *ctx) {
---- a/gbl_ppu.c
-+++ b/gbl_ppu.c
-@@ -1894,6 +1894,22 @@
-     io(&q153, sizeof(q153), ctx);
- }
- 
 +/* gbl_state_describe for the block above */
 +void gbl_ppu_compat_state_describe(gbl_field_fn fn, void *ctx) {
 +#if GBL_CGB
@@ -1933,14 +1904,28 @@
  void gbl_ppu_state_io(gbl_state_fn io, void *ctx, int load) {
      io(&gbl_ppu_state, sizeof(gbl_ppu_state), ctx);
      if (!load) return;
---- a/gbl_internal.h
-+++ b/gbl_internal.h
-@@ -85,6 +85,8 @@
- int gbl_irq_enter(void);     /* push PC and vector if IME and pending */
- void gbl_halt_wait(int fetched_halt); /* advance time until an interrupt is pending */
- extern uint8_t gbl_halt_bug;
-+/* gbl_boot_hle.c: the boot program's instructions start like the CPU's */
-+#define GBL_BOOT_INSN_AT(cycle) (gbl_insn_cyc = (cycle))
- 
- #if GBL_ERAM_SIZE > 0 && !GBL_ERAM_ON_SD
- extern uint8_t gbl_eram[GBL_ERAM_SIZE];
+@@ -1548,3 +1970,4 @@
+ #endif
+     update_due();
+ }
++
+--- a/gbl_cycles.h
++++ b/gbl_cycles.h
+@@ -9,7 +9,8 @@
+  * cycle-dependent write.  GBL_CYCLES_EXTERN: included as a declaration only. */
+ #include <stdint.h>
+ #ifndef GBL_CYCLES_EXTERN
+-const uint8_t gbl_cyc_main[256] = {
++/* gbl.h: a recording emulator's cycle table instead (gbl_sync_cycles_apply), so writable */
++uint8_t gbl_cyc_main[256] = {
+      4,12, 8, 4, 4, 4, 8, 4,20, 8, 8, 4, 4, 4, 8, 4,
+      4,12, 8, 4, 4, 4, 8, 4,12, 8, 8, 4, 4, 4, 8, 4,
+      8,12, 8, 4, 4, 4, 8, 4, 8, 8, 8, 4, 4, 4, 8, 4,
+@@ -53,6 +54,6 @@
+ };
+ #else /* GBL_CYCLES_EXTERN: the table as a declaration, for a module that only
+  * reads it (gbl_boot_hle.c) */
+-extern const uint8_t gbl_cyc_main[256];
++extern uint8_t gbl_cyc_main[256];
+ #endif
+ #endif

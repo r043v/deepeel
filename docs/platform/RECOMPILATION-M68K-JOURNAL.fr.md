@@ -1459,3 +1459,15 @@ Base deepeel `72df52ee`, m0boy `5c1da5b4`. Borne portée à 5500 avec la table e
 `python3 tests/neogeo_boot_desync.py build-nolto/deepeel-m3sound ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m35500/boot --shared-rng`
 `deepeel desync` sans filtre retourne 0. Les 21 domaines concordent sur 5 219 trames de 282 à 5500 incluses.
 Prochaine comparaison neutre à 6000.
+
+## 29 décembre 2026 — M3, référence indépendante et exception de privilège
+
+- Bases deepeel `a637d04e`, m0boy `43452e72`. Audit des contrôles 4500 à 5500 : seule la borne du test change.
+- Référence : `github.com/SingleStepTests/m68000` (MIT, cœur microcodé de MAME), clonée hors des dépôts.
+  `m68k_vectors_test v1` avant correction : 226 190 identiques, 18 293 en autre ordre, 17 411 faux, 55 606 erreurs d'adresse.
+- Corrigé dans le cœur commun : vecteur 8, Z au débordement DIVU/DIVS, CHK (drapeaux, 38 ou 40 cycles), BCD,
+  `ANDI.L #,Dn` 16, `BTST Dn,#` 10. Profil Gens inchangé. Après : 231 044 identiques, 30 850 en autre ordre, 0 faux.
+- `saturn_sound` étendu (utilisateur, tranches 40 et 200) a trouvé l'attente de lecture oubliée sur le privilège en C (38/40).
+- Neuf tests 68000 et Saturn son, trois chaînes de bout en bout, `ng_wake`, `megadrive_full_bus`.
+  `neogeo_boot_desync.py` identique sur 519 trames et, à table commune, sur 5 219. Aucun film rejoué, aucune ROM MD.
+- Construction neuve de deepeel cassée depuis m0boy `6ce2efcf` : `cmake/m0boy-tas-compat.patch` régénéré.

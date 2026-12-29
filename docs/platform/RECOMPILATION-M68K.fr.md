@@ -16,36 +16,25 @@ Ce fichier suffit pour reprendre après une remise à zéro. Ne lire que lui et 
 
 ## État au 29 décembre 2026
 
-M0 à M2bis, M4 et M5 sont faits (rejeu des films TAS de M5 à faire après M3, par d’autres). **M6 est terminé.
-Reprendre M3.** Coûts à ne pas faire reculer (instructions hôte par instruction invitée) : `bench_md` 29,52,
-`bench_neogeo68k` 21,61.
+M0 à M2bis, M4 et M5 sont faits (rejeu des films TAS de M5 à faire après M3). **M6 est terminé.
+M3 en cours.** Coûts à ne pas faire reculer (instructions hôte par instruction invitée) : `bench_md` 29,74
+(29,52 avant le test de privilège), `bench_neogeo68k` 21,50.
 
-## M3, Top Hunter neutre euro, table aléatoire
+## M3
 
-Demandes 1 et 2 dans m0boy `1c29444b` et `b551dc36`. À 3054, les cinq écarts WRAM dès $105BE0
-viennent des lectures de $C04200 à $C04204 par $002482. Le HLE autonome génère sa propre
-permutation. Pour isoler la fidélité des services, charger aussi le BIOS local côté HLE
-(`--bios …/neogeo.zip --bios-key euro --bios-hle euro`). Le code reste synthétique.
-`python3 tests/neogeo_boot_desync.py build-nolto/deepeel-m3sound ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m35500/boot --shared-rng`
-contrôle les 21 domaines de 282 à 5500 (5 219 trames identiques). Sans cette option, conserver le test autonome jusqu’à 800.
-Avec table commune, les cycles concordent à $C00444 et $C112D2 (4295), puis à $C11142 (4296).
+Fait : démarrage Neo Geo HLE de Top Hunter contre le BIOS euro (21 domaines sans écart de 282 à 5500, table
+aléatoire commune ; détail au journal). Ne plus prolonger ce contrôle.
 
-À 4296, SYSTEM_INT1 ($C00438) est traité en C par `service_int1`. Les passages internes
-de l’oracle à $C184F4 expliquent les premiers cycles différents. Reprise commune à $000F0A
-au cycle 870805364. Les 340 derniers passages communs par trame concordent de 4295 à 4298
-(`build-nolto/deepeel desync events output/m3req/ref4298.dsy --compare-bios-last-cycles output/m3req/hle4298.dsy`).
+Fait (m0boy, `tests/m68k_vectors_test.c`) : interpréteur contre les vecteurs indépendants SingleStepTests
+(clone hors dépôt, `-DM68K_VECTORS_DIR=…/v1`), 0 faux sur 261 894 hors erreur d'adresse. Exception de privilège
+(vecteur 8) dans l'interpréteur et le C produit ; formes en RAM Saturn en modes superviseur et utilisateur, tranches
+longues. Non modélisés, écrits dans `../m0boy/docs/M68K.fr.md` : erreur d'adresse (vecteur 3, 55 606 vecteurs) et
+ordre des mots d'une écriture longue (30 850).
 
-LSPC corrigé à froid dans m0boy `91e2c8cb`. VMODE $4000, 280 mises à jour à l’entrée
-cartouche, anim_timer 45 puis 43 à 282. À chaud inchangé, non vérifié.
-
-SRAM euro à froid (`2b336602`), premier échantillon de $320001 remis dans l’historique avant l’entrée
-cartouche (cycle 56753008 à $C12768, 3266 cycles avant $122). Les autres profils restent à mesurer.
-
-ZRAM et registres Z80 synchronisés avec SM1 (m0boy `4153277f`, euro à froid). Sans SM1, démarrage simplifié inchangé.
-RTC série euro à froid corrigée (m0boy `3578f119`). Commande 01 maintenue après lecture de la date.
-Attentes HLE (`fe87c4bc`) : `--wait-only --shared-rng` valide 17 domaines de 282 à 749. Compteur euro à froid corrigé (`284bd8f3`, 6 750 136 instructions).
-Remplissage vidéo (`6be8bc69`) et D7 du logo (`e1a1beda`) corrigés. Registres identiques de 282 à 4298.
-Commande sonore du logo à 4303 corrigée (`9026627e`, $C1802E). Prochaine action M3 — prolonger les deux captures neutres à 6000 puis comparer sans filtre (`deepeel desync`).
+Reste : entrée d'IRQ contre une référence indépendante (les vecteurs n'en ont pas) ; film TAS de référence Mega Drive
+avec métadonnées TASVideos et première trame de rupture, borné.
+Prochaine action — rejouer un court film ou des entrées enregistrées en natif et en `--interp` sur une cartouche réelle
+MD (trace DRP1, `deepeel desync`), puis ouvrir la traduction du 68000 en WRAM (limite de M2).
 
 ## M6, garde active
 
