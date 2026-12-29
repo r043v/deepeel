@@ -797,3 +797,8 @@ Séparer les trous d’un objet et les grands, pour que les grosses demandes ne 
 ## 2026-12-29 — P04 — trous rangés par taille
 
 Mesure sur Desert Drift (300 trames) : deux tailles demandées, 4 et 5 unités ; une demande de 4 sautait 100 trous en moyenne, une de 5 en sautait 900. Trois listes (miettes, un objet exactement, plus grand), un grand trou grignoté changeant de liste. **2,73 → 2,44 M instructions par image (−11 %)** ; alloc_imm_try sort du profil. Scénarios femto8 et test de bout en bout verts, firmwares Pokitto compris. Explique aussi l’échec [P04b](#p04b), dont le même défaut restait. Coût en RAM sur console : deux têtes de liste de plus, non mesuré.
+
+<a id="p09a"></a>
+## 2026-12-29 — P09, premier pas — raccourci de lecture de champ
+
+p8_gets_p suit la chaîne de collisions en comparant le pointeur de la clé constante, avant le chemin général. **Celeste 416 → 368 k instructions par image (−11 %), Desert Drift 2,44 → 2,06 M (−16 %)**. Un essai limité à la première case ne gagnait que 2 %. Scénarios femto8 et test de bout en bout verts. Ce ne sont pas encore les champs à emplacement fixe de P09.
