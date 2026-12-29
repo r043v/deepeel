@@ -72,7 +72,12 @@ def generate(cart, md, seed, *, redirect=False, rewrite_return=False, direct_dep
             _asm(rom, 0x760, 0x7400, 0x6000, word_return + 2 - 0x764)
 
     # Absolute short and PC-relative JSR. Check both effects before reusing D2.
-    _asm(rom, 0x500, 0x7403, 0x4E75)  # MOVEQ #3,D2
+    # Keep IRQ redirection timing unchanged. The even seed has room for a
+    # local BSR.S and both returns before the slice ends.
+    if seed & 1:
+        _asm(rom, 0x500, 0x7403, 0x4E75)  # MOVEQ #3,D2 / RTS
+    else:
+        _asm(rom, 0x500, 0x6102, 0x4E75, 0x7403, 0x4E75)  # BSR.S $504 / RTS / MOVEQ #3,D2 / RTS
     _asm(rom, 0x550, 0x5282, 0x4E75)  # ADDQ.L #1,D2
     pc = _asm(rom, pc, 0x7400, 0x4eb8, 0x500, 0x4eba, 0x550 - (pc + 8))
     pc = _asm(rom, pc, 0x0C82, 0, 4)
@@ -146,6 +151,12 @@ def schedule_irq(project, md, short_call):
 
 
 def probe_calls(path, source, short_call, resume_pc, returns, stale_returns):
+    # Depth zero on region entry identifies a native dispatch, unlike a local label.
+    entry = b'switch (entry) {'
+    source = source.replace(entry, br'if (!depth_) fprintf(stderr, "flow-dispatch=%x\n", m->pc); ' + entry)
+    for pc in (0x500, 0x504, 0x502):
+        label = b'L_%06x:' % pc
+        source = source.replace(label, label + br' fprintf(stderr, "flow-local=%x,%%x,%%u\n", m->a[7], depth_);' % pc)
     for direct_pc in returns:
         # Observe the actual return inside the caller, before its PC/budget guard.
         check = b'if (pc_ != 0x%xu || M68K_OVER) goto out;' % direct_pc
@@ -318,9 +329,11 @@ def check(deepeel, recomp, system, root, seed):
             assert source.count(b"depth_ + 1u") == sites, path
             if sites:
                 probe_calls(path, source, short_call, resume_pc, returns, stale_returns)
-            calls.extend(re.findall(rb"/\* (0x(?:6160|6100|4eb8|4eba)u) \*/[^/]*?/\* direct call", source))
+            calls.extend(re.findall(rb"/\* (0x(?:6160|6102|6100|4eb8|4eba)u) \*/[^/]*?/\* direct call", source))
         expected = [b"0x4eb8u", b"0x4ebau", b"0x6100u", b"0x6160u"]
         expected.extend([b"0x4eb8u", b"0x4ebau", b"0x6100u"])
+        if not seed & 1:
+            expected.append(b"0x6102u")
         if len(returns) == 2:
             expected.append(b"0x6100u")
         assert sorted(calls) == (sorted(expected) if port else []), (project, calls)
@@ -357,6 +370,23 @@ def check(deepeel, recomp, system, root, seed):
                 route = ['step720' if 0x720 in omitted else 'alternate',
                          'step722' if 0x722 in omitted else 'rts']
             sp = int(events[0][1], 16)
+            dispatches = [int(pc, 16) for pc in re.findall(r'flow-dispatch=([0-9a-f]+)', traces[0])]
+            if not seed & 1:
+                local = re.findall(r'flow-local=(\S+)', traces[0])
+                assert local == [f'500,{sp - 4:x},1', f'504,{sp - 8:x},2', f'502,{sp - 4:x},1'], local
+                # Neither RTS should need a fresh dispatch to its continuation.
+                assert not {0x502, word_return + 6}.intersection(dispatches), dispatches
+            if inner_only:
+                sites = (0x648, 0x760, word_return, word_return + 2)
+                resumed = [pc for pc in dispatches if pc in sites]
+                expected_resume = []
+                if 0x642 in omitted and 0x648 not in omitted:
+                    expected_resume.append(0x648)
+                if 0x760 not in omitted:
+                    expected_resume.append(0x760)
+                expected_resume.append(word_return + 2 if word_return in omitted else word_return)
+                assert resumed == expected_resume, resumed
+                print("native resumes", [hex(pc) for pc in resumed], flush=True)
             if returns:
                 direct = re.findall(r'flow-direct=(\S+)', traces[0])
                 # The guards report expected PC, actual PC, SP and M68K_OVER.

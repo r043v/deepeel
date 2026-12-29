@@ -20,7 +20,7 @@ Dans m0boy, `targets/m68k/runtime/m68k_{cpu,ops,time,interp,native,wait,trace}.h
 
 ### Jusqu’où va le portage ?
 
-`--md-port` et `--neogeo-port` spécialisent des accès constants et produisent `port_waits.txt`. Dans l’émetteur, l’appel C direct vise un JSR absolu long (`$4EB9`) vers une autre région connue. Il empile encore le retour invité, recharge le temps et vérifie le PC à la sortie. Le marqueur « direct return » du RTS précède le corps ordinaire. Les régions et budgets subsistent. Une attente listée ne prouve pas qu’un événement natif la réveille. Le chemin RAM Saturn reste à évaluer séparément.
+`--md-port` et `--neogeo-port` spécialisent des accès constants et produisent `port_waits.txt`. L’émetteur traduit en appels C directs les BSR.S, BSR.W et JSR absolus courts, absolus longs ou relatifs au PC dont la cible est traduite dans la même vue mémoire, y compris au sein d’une région. Il empile encore le retour invité, recharge le temps et vérifie le PC à la sortie. Le marqueur « direct return » du RTS précède le corps ordinaire. Les régions et budgets subsistent. Une attente listée ne prouve pas qu’un événement natif la réveille. Le chemin RAM Saturn reste à évaluer séparément.
 
 ## Plan et preuves de sortie
 
@@ -709,3 +709,49 @@ Par plateforme, 14 replis pour `port_inner`, 15 pour `port_inner_first`,
 **Suite M4.** Mesurer les retours au répartiteur sur les profils
 existants pour distinguer le coût du retour atypique de celui des
 replis vers l’interpréteur. M3 reste en suspens.
+
+### 29 décembre 2026 — M4, appels directs à l’intérieur d’une région
+
+Base deepeel `b475fc17`, m0boy `e92cc718` puis `3723cf66`. Aucun film rejoué.
+En portage, l’émetteur commun autorise le rappel de la fonction C de la
+région à l’entrée de la cible. La limite de 16 appels, la vue mémoire,
+l’échéance et le contrôle du PC de retour restent en vigueur. Le mode
+fidèle conserve ses sauts locaux.
+
+Sur la graine 68000, le JSR envoie le processeur en $500, où un BSR.S
+appelle $504. Le RTS en $506 revient en $502 et le second RTS rejoint
+le JSR relatif au PC. Les sondes de `tests/m68k_flow.py` mesurent les
+entrées de région à profondeur zéro et vérifient la pile aux profondeurs
+1, 2 puis 1. La graine 68001 conserve le programme IRQ d’origine car
+l’ajout du BSR y déplace la fin de tranche.
+
+Comparaison avant/après sur les mêmes ROM synthétiques et profils.
+Les reprises comptées ci-dessous vont de la sortie des deux appelants
+du retour atypique à l’entrée du JSR relatif incluse, sur MD et Neo Geo.
+Les replis couvrent toute l’exécution sur chaque plateforme.
+
+| Profil | Reprises avant | Reprises après | Replis avant et après |
+|---|---:|---:|---:|
+| `port_inner` | 4 | 2 | 14 |
+| `port_inner_write` | 5 | 3 | 15 |
+| `port_inner_chain` | 3 | 1 | 17 |
+
+Les deux reprises supprimées sont $502 et la continuation du JSR
+absolu court. La mesure porte sur des passages par le répartiteur.
+Le gain en temps hôte reste à mesurer.
+
+Vérifications dans les clones, avec `cmake --build build --target m0recomp`
+et les cibles de tests m0boy. Les six tests CTest `m68k_calls`,
+`m68k_forms_md`, `m68k_forms_ng`, `m68k_runtime`, `m68k_illegal` et
+`saturn_sound` passent. Le nouveau test vérifie les cinq formes à cible
+constante et JSR (A0), profil complet ou cible absente, dans les deux
+modes et sur les deux plateformes. Les quatre couples plateforme/graine
+de `tests/m68k_flow.py` exécutés séparément passent, soit 54 comparaisons
+`deepeel desync` avec `--interp`.
+Les chaînes `md_ssf2_chain.py`, `ng_banks_chain.py` et `md_wram_chain.py`
+passent également, y compris les divergences injectées pour tester
+la localisation dans les banques.
+
+**Suite M4.** Forcer la fin de tranche juste après l’empilement du BSR
+local en $500 et vérifier la reprise en $504 à profondeur zéro, avec
+A7−8, puis les deux RTS. M3 reste en suspens.
