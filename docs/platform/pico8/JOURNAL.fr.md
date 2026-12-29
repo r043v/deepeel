@@ -792,3 +792,8 @@ Super Oval porte un octet nul au milieu d'une chaîne ; le lecteur de cartouche 
 ## 2026-12-29 — P04 — essai rejeté : deux listes de trous
 
 Séparer les trous d’un objet et les grands, pour que les grosses demandes ne parcourent plus les petits : Desert Drift passe de 2,73 à 3,01 M instructions par image (alloc_imm_try 11 % → 20 %). Annulé. Avant un autre essai, mesurer la taille des demandes et la longueur des parcours.
+
+<a id="p04c"></a>
+## 2026-12-29 — P04 — trous rangés par taille
+
+Mesure sur Desert Drift (300 trames) : deux tailles demandées, 4 et 5 unités ; une demande de 4 sautait 100 trous en moyenne, une de 5 en sautait 900. Trois listes (miettes, un objet exactement, plus grand), un grand trou grignoté changeant de liste. **2,73 → 2,44 M instructions par image (−11 %)** ; alloc_imm_try sort du profil. Scénarios femto8 et test de bout en bout verts, firmwares Pokitto compris. Explique aussi l’échec [P04b](#p04b), dont le même défaut restait. Coût en RAM sur console : deux têtes de liste de plus, non mesuré.
