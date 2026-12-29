@@ -25,18 +25,20 @@ Tes jetons sont rares : tout ce qui ne fait pas avancer le code de l’étape es
 |---|---|
 | M0, M1, M2, M2a, M2bis | faits |
 | M4, portage commun (appels directs, registres locaux) | fait sur MD et Neo Geo, mesuré |
-| **M5, temps natif** | **Saturn et MD faits, Neo Geo à suivre** |
-| M3, fidélité (Top Hunter HLE diverge du vrai BIOS) | après M5, ne pas y toucher avant |
+| **M5, temps natif** | Saturn, MD et Neo Geo faits sur fixtures, TAS à vérifier après M3 |
+| M3, fidélité (Top Hunter HLE diverge du vrai BIOS) | **à reprendre** |
 
 Coûts de référence, instructions hôte par instruction invitée : `bench_md` 29,52 (portage 28,50), `bench_neogeo68k`
 21,61 (portage 21,45). Un recul se consigne et s’explique.
 
 ## Prochaine action
 
-**M5, Neo Geo.** Examiner le raster, les changements de banque et les commandes son dans le runtime
-Neo Geo de m0boy et `targets/m68k/runtime/m68k_{wait,time,native}.h`. Prouver la première échéance
-pour une boucle sans effet de bord, sinon conserver le comptage. Comparer réveils, état et PCM sur
-fixture courte avec et sans attente par `deepeel desync`.
+**M3, fidélité Neo Geo.** Localiser avec `deepeel desync` la première divergence de Top Hunter
+entre le BIOS HLE et le vrai BIOS sur une capture courte, à entrées identiques. Examiner
+`targets/neogeo/runtime/neogeo{,_bios_hle}.c` dans m0boy. Aucun rejeu TAS pendant la session.
+
+Neo Geo terminé sur `BRA.S -2` en ROM P fixe après les vecteurs. Oracle `NG_M68K_COUNTED=1`,
+capture `NG_WAKE_TRACE` de `test_ng_wake`, comparaison via `tests/ng_wake_desync.py`.
 
 Mega Drive terminé sur `BRA.S -2` recompilé dans les 512 premiers Kio fixes. Oracle
 `MD_M68K_COUNTED=1`, capture `MD_WAKE_TRACE` de `test_megadrive_full_bus`, comparaison via

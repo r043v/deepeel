@@ -1065,3 +1065,15 @@ gain sur un jeu complet.
   `MD_WAKE_TRACE=build/mdwait.bin build/m4-unit/bin/test_megadrive_full_bus` passent sans repli.
 - `python3 tests/md_wake_desync.py build/deepeel build/mdcount.bin build/mdwait.bin` confirme 4/4 trames
   identiques (réveils V-int, horloges, empreintes CPU/mémoire, PCM PSG non nul). Aucun film rejoué.
+
+## 29 décembre 2026 — M5, Neo Geo
+
+- memscan bba265ba, m0boy 0841335c → d06c1d85. Après un premier `BRA.S -2` natif en ROM P fixe hors vecteurs,
+  la tranche de `main_execute` borne les tours entiers au premier événement, rechargement raster compris.
+  Seules les écritures peuvent changer la banque ou envoyer une commande son. Elles terminent la tranche.
+- `cmake -S ../m0boy -B build/m4-unit` puis `cmake --build build/m4-unit --target test_ng_wake -j4`.
+  Ajout de l’entrée RTE à la fixture après un premier repli. Aucun repli 68000 ensuite.
+- `NG_M68K_COUNTED=1 NG_WAKE_TRACE=build/ngcount.bin build/m4-unit/bin/test_ng_wake` et
+  `NG_WAKE_TRACE=build/ngwait.bin build/m4-unit/bin/test_ng_wake` passent.
+- `python3 tests/ng_wake_desync.py build/deepeel build/ngcount.bin build/ngwait.bin` confirme 4/4 trames
+  identiques (4 IRQ raster, 3 V-blank, empreinte machine et PCM SSG non nul). Aucun film rejoué.
