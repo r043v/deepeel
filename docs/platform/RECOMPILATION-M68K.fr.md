@@ -26,17 +26,17 @@ Tes jetons sont rares : tout ce qui ne fait pas avancer le code de l’étape es
 | M0, M1, M2, M2a, M2bis | faits |
 | M4, portage commun (appels directs, registres locaux) | fait sur MD et Neo Geo, mesuré |
 | **M5, temps natif** | Saturn, MD et Neo Geo faits sur fixtures, TAS à vérifier après M3 |
-| M3, fidélité (Top Hunter HLE diverge du vrai BIOS) | synchronisé jusqu’à f568, phase 8 à traiter |
+| M3, fidélité (Top Hunter HLE diverge du vrai BIOS) | synchronisé jusqu’à f748, sortie du logo à traiter |
 
 Coûts de référence, instructions hôte par instruction invitée : `bench_md` 29,52 (portage 28,50), `bench_neogeo68k`
 21,61 (portage 21,45). Un recul se consigne et s’explique.
 
 ## Prochaine action
 
-**M3, fidélité Neo Geo.** Implémenter la phase 8 ($C18208), décompte de 180 trames. Extraire de logo_highlight la palette différée (niveau 16 en attente).
-Étendre tests/neogeo_boot_desync.py au-delà de f570. Trace BIOS output/m3color/real.dsy.
-m0boy 89d17e9a, output/m3phase7b/{real,hle}.dsy : cinq domaines identiques f282–568.
-À f569 PC 2 octets, WRAM 4 (+fcdd), image 2004. VRAM identique f282–570.
+**M3, fidélité Neo Geo.** Comparer la purge de SYSTEM_RETURN ($C18462) après le logo avec desync events.
+Trace euro output/m3hold8/real.dsy f742–752, écriture $C184F8 vers $10F2EC à f749.
+m0boy 42ffb39f, output/m3phase8/{real,hle}.dsy : cinq domaines identiques f282–748.
+Premier écart WRAM f749 15 octets (+f2ec), PC f750 2, VRAM f750 239 (+e040). Image et entrées identiques jusqu’à f750.
 Entrée euro $122 au cycle 56756274, vérifiée avec NG_BOOT_NOFRAME=1 et desync events --exec.
 Reproduire sans TAS avec `python3 tests/neogeo_boot_desync.py build-nolto/deepeel ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m3boot`.
 

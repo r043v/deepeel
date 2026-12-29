@@ -1214,3 +1214,11 @@ gain sur un jeu complet.
 - Pic rouge corrigé à f557 (3818 octets image puis zéro). Cinq domaines identiques f282–568.
 - f569 PC 2 octets, WRAM 4 (+fcdd), image 2004 (+32c00). VRAM identique jusqu’à f570.
 - Suite à $C18208, dernière palette à appliquer à f569.
+
+### 29 décembre 2026 — M3, phase 8 du logo Neo Geo
+- m0boy 89d17e9a → 42ffb39f. Palette différée commune et décompte de 180 trames, sortie vers SYSTEM_RETURN.
+- desync events --exec et --writes --with-pc sur output/m3hold8/real.dsy. Dernier tour f748, 240 cycles et 20 instructions.
+- cmake --build build-nolto --target deepeel -j8 puis python3 tests/neogeo_boot_desync.py build-nolto/deepeel ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m3phase8
+- À f569, écarts PC 2 → 0, WRAM 4 → 0, VRAM 0 → 0, image 2004 → 0 octets. Cinq domaines identiques f282–748.
+- Contrôle étendu en échec. WRAM f749 15 octets (+f2ec), PC f750 2 et VRAM 239 (+e040). Image et entrées identiques f282–750.
+- Prochaine étape, comparer la purge après le logo à partir de $C18462.
