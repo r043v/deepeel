@@ -33,7 +33,10 @@ int main(void)
         table[i] = (uint8_t)(word >> 8);
         table[i + 1] = (uint8_t)word;
     }
-    CHECK(crc32(0, table, 256) == 0x05774a7fu);
+    /* no BIOS image here: our own permutation, not SNK's */
+    uint8_t seen[256] = {0};
+    for (unsigned i = 0; i < 256; ++i) CHECK(!seen[table[i]]++);
+    CHECK(crc32(0, table, 256) != 0x05774a7fu);
     CHECK(ng_bios_hle_boot(m));
     const uint16_t *vram = ng_state(m)->vram;
     CHECK(vram[0x4f5f] == 0xffff);

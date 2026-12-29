@@ -27,6 +27,7 @@ Tes jetons sont rares : tout ce qui ne fait pas avancer le code de l’étape es
 | M4, portage commun (appels directs, registres locaux) | fait sur MD et Neo Geo, mesuré |
 | **M5, temps natif** | Saturn, MD et Neo Geo faits sur fixtures, TAS à vérifier après M3 |
 | M3, fidélité (Top Hunter HLE diverge du vrai BIOS) | synchronisé jusqu’à f748, sortie du logo à traiter |
+| **M6, HLE sans octet SNK** | à faire, juste après la purge de M3 |
 
 Coûts de référence, instructions hôte par instruction invitée : `bench_md` 29,52 (portage 28,50), `bench_neogeo68k`
 21,61 (portage 21,45). Un recul se consigne et s’explique.
@@ -49,6 +50,23 @@ Mega Drive terminé sur `BRA.S -2` recompilé dans les 512 premiers Kio fixes. O
 
 Saturn terminé sur `BRA.S -2` en RAM sonore. Oracle `SATURN_SND_COUNTED=1`,
 capture `SATURN_WAKE_TRACE` du test `saturn_sound_cpu_test`, comparaison via `tests/saturn_sound_desync.py`.
+
+## M6 — récrire ce que le HLE a recopié du BIOS
+
+`../m0boy/targets/neogeo/runtime/neogeo_bios_hle.c` pose dans son image des instructions 68000 **identiques au BIOS
+SNK** (environ 2 Ko sur un dépôt public), contre la règle « aucun octet du BIOS ». Les récrire en C côté hôte, comme
+les autres services, puis supprimer les tableaux. Un bloc par étape, vérifié avec `deepeel desync` contre le BIOS
+fourni localement (WRAM, VRAM, image, entrées ; les cycles seulement s'ils sont visibles du jeu).
+
+- [ ] lancement du jeu et aiguillage : `handoff_*`, `dispatch_*`, `sub_*`, `handler_*`, `menu_*` (~900 o)
+- [ ] crédits : `credit_*` (~430 o)
+- [ ] lecture de l'en-tête de cartouche : `scan_121d6`, `header_*` (~410 o)
+- [ ] vidéo : `vram_*`, `fix_clear_code`, `logo_clear` (~190 o)
+- [ ] son, attentes, manettes : `sound_11f94`, `wait_code`, `delay_184ec`, `purge_code` (~200 o)
+- [x] table aléatoire `$C04200` : table maison, celle du BIOS quand une image est chargée (décision du 29 décembre)
+- [ ] garde : un CTest qui échoue, BIOS présent, si l'image HLE reprend 16 octets consécutifs du BIOS
+
+Ne plus ajouter de bloc recopié. Un jeu qui lit directement une adresse du BIOS se traite au cas par cas.
 
 ## Règles techniques
 
