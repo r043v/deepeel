@@ -1199,3 +1199,10 @@ gain sur un jeu complet.
 - python3 tests/neogeo_boot_desync.py avec build-nolto/deepeel et Top Hunter euro, output/m3phase5.
 - Image f389 de 193443 octets différents à zéro. Cinq domaines identiques f282–516.
 - f517 PC 2 octets, WRAM 6 (+fcdd). VRAM et image identiques jusqu’à f518. Suite à $C18194.
+
+### 29 décembre 2026 — M3, phase 6
+- m0boy 7e45f8cd, décompte commun aux phases 2 et 6, remise à zéro de l’index de palette à f536.
+- deepeel desync events --writes --with-pc et --exec sur output/m3hold6/real.dsy, 234 cycles et 18 instructions à f536.
+- python3 tests/neogeo_boot_desync.py avec build-nolto/deepeel et Top Hunter euro, output/m3phase6.
+- Cinq domaines identiques f282–536. VRAM et image identiques jusqu’à f538.
+- f537 PC 2 octets, WRAM 3 (+fcdd). Suite à $C181AE.
