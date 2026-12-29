@@ -602,6 +602,11 @@ bornes hautes, le comportement n’étant pas conservé quand l’empreinte chan
 | remise à zéro de `T` | — | −0,7 % | oui |
 | test de la table mémoire sur page zéro | — | −2 % | oui |
 
-Premier levier : amortir le contrôle de budget sur les suites sans accès hors RAM/ROM ni sortie observable (copie
-sans contrôle quand le budget dépasse le coût maximal de la suite, copie actuelle sinon), à mesurer avec la taille du
-code. `T` et la page zéro ne valent pas une transformation.
+**Correction le même jour.** Les lignes dont l’empreinte n’est pas conservée ne bornent rien : sans les sorties,
+le programme exécute un autre travail. Les « −46 % » et « −12 % » sont à écarter.
+
+Amortissement prototypé sur le texte généré (copie sans contrôle quand le budget dépasse le coût total de la suite,
+copie actuelle sinon), empreintes identiques : NES −7,2 % (49 des 57 instructions dans 5 suites), PCE −1,7 % (8 sur 60 :
+les accès à la page zéro passent par la table mémoire). Décision : non retenu pour l’instant, le code des suites étant
+doublé pour ce gain sur une boucle favorable. Ni `T`, ni la page zéro ne valent une transformation. Restent pour clore
+6502-3 : sauvegardes, recherches et replis par millier d’instructions, taille du code et temps par trame par cible.
