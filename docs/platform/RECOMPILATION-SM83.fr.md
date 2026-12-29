@@ -1,6 +1,6 @@
 # SM83 — recompilation GB et GBC, contexte permanent et plan de reprise
 
-**Prochaine action — S5** (S1 à S4 sont faits, journal en fin de document).
+**Prochaine action — HLE** : relire H1, puis H2 (S1 à S5 sont faits, journaux en fin de document).
 
 Audit du 28 décembre 2026 sur deepeel `514f5c3c` et `../m0boy` `6af54083`. Arbres locaux avec modifications, notamment le noyau et les tests de deepeel. Les révisions identifient les sources consultées. Les binaires locaux ont été utilisés sans reconstruction.
 
@@ -211,3 +211,22 @@ VBlank, fond et note), entrées fixes, 90 trames, couverture deepeel. Quatre pro
 `--cgb`, CGB seule ; projets précis et portage, avec et sans `--interp`. Résultat : image, WRAM, son (WAV) et
 sauvegarde identiques partout ; sauvegarde relue au démarrage suivant ; `--state-test 30 30` identique à l’exécution
 continue. Durée courte et cartouche synthétique : ce n’est pas une preuve sur des jeux.
+
+## Journal S5 — 29 décembre 2026
+
+Fixture DMG `gb_port_fixture` (attente par scrutation), couverture fixe, projets PC, 3 000 trames, gcc `Release` ;
+temps CPU = médiane de 5 passages sur une machine partagée (indicatif). Instructions hôte x86-64 par trame ;
+même empreinte WRAM dans les six constructions.
+
+| Construction | Tout | Sans empreinte d’image | Sans rendu ni empreinte | Temps total | Code (octets) |
+|---|---:|---:|---:|---:|---:|
+| Précis | 527 420 | 420 183 | 256 088 | 226 ms | 124 491 |
+| Précis, `GBL_GEN_OPTIMIZE_SIZE=0` | 531 623 | 424 386 | 260 291 | 218 ms | 134 087 |
+| Précis, PGO | 429 172 | 321 926 | 193 320 | 209 ms | 116 347 |
+| Portage | 326 387 | 219 150 | 55 054 | 172 ms | 120 339 |
+| Portage, taille désactivée | 325 526 | 218 289 | 54 193 | 171 ms | 123 695 |
+| Portage, PGO | 281 442 | 174 196 | 45 589 | 160 ms | 111 791 |
+
+Coûts fixes par trame : empreinte d’image 107 k, conversion et rendu environ 164 k. Hors eux, le portage exécute 4,7
+fois moins d’instructions que le précis. PGO : −14 à −25 %. G1 (`Os` sur le code généré) : sans effet utile sur ce
+programme, le code généré est petit ; réglage conservé. Fixture synthétique seulement. Aucun changement de firmware.
