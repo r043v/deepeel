@@ -1423,3 +1423,10 @@ statique en mémoire, le vrai processeur met aussi N, V et C à 0 (sans effet ic
 - `ninja -C build-nolto deepeel` bloqué par m0boy-tas-compat.patch sur gbl_core.c et gbl_ppu.c. `ninja -C build-nolto m0boy_neogeo_runtime` puis dernière commande de `ninja -t commands deepeel` avec sortie deepeel-m3fill et bibliothèques existantes.
 - `python3 tests/neogeo_boot_desync.py build-nolto/deepeel-m3fill ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m3fill/boot` valide 15 domaines sur 519 trames.
 - `build-nolto/deepeel-m3fill desync output/m3rtc-long/real.dsy output/m3fill/long.dsy --domain m68k_regs` concorde de 282 à 4297. D7 diffère à 4298 comme avant ($841C côté HLE, mot bas nul côté référence).
+
+## 29 décembre 2026 — M3, D7 du logo
+- Base deepeel `d366eb3e`, m0boy `10574603`, correction publiée `e1a1beda`.
+- `deepeel desync events output/m3req/ref4298.dsy --exec --device main --first-frame 4298 --max 100000` montre MOVEQ à $C17FF0 puis DBRA à $C17FF4. D7 finit à $0000FFFF.
+- `ninja -C build-nolto deepeel` bloqué par m0boy-tas-compat.patch (GB). Cible m0boy_neogeo_runtime reconstruite puis dernière commande de lien Ninja vers deepeel-m3d7 avec les autres bibliothèques existantes.
+- Top Hunter euro, table commune, `--dsy-boot 4298` depuis 282. `build-nolto/deepeel-m3d7 desync output/m3rtc-long/real.dsy output/m3d7/hle.dsy --domain m68k_regs --from 282` valide 4 017 trames. Test Python étendu.
+- Sans filtre, premier écart à 282 dans clocks+44 (m68k_instructions).

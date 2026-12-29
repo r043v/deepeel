@@ -41,8 +41,7 @@ result = 0
 domains = ("input", "main_pc", "sram", "wram", "vram", "image", "palette", "palette_live", "lspc", "lspc_pending", "board", "board_ports", "rtc_serial", "rtc")
 if args.shared_rng:
     domains += ("zram", "z80_regs")
-if args.wait_only or not args.shared_rng:
-    domains += ("m68k_regs",)
+domains += ("m68k_regs",)
 for domain in domains:
     print(domain, flush=True)
     code = subprocess.run([dp, "desync", real, hle, "--domain", domain, "--show", "1"],

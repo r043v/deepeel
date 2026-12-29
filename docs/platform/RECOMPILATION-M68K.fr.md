@@ -27,7 +27,7 @@ viennent des lectures de $C04200 à $C04204 par $002482. Le HLE autonome génèr
 permutation. Pour isoler la fidélité des services, charger aussi le BIOS local côté HLE
 (`--bios …/neogeo.zip --bios-key euro --bios-hle euro`). Le code reste synthétique.
 `python3 tests/neogeo_boot_desync.py build-nolto/deepeel ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m3rng --shared-rng`
-valide les seize domaines de 282 à 4298 (4 017 trames identiques). Sans cette option, conserver le test autonome jusqu’à 800.
+contrôle dix-sept domaines de 282 à 4298 (4 017 trames identiques). Sans cette option, conserver le test autonome jusqu’à 800.
 Avec table commune, les cycles concordent à $C00444 et $C112D2 (4295), puis à $C11142 (4296).
 
 À 4296, SYSTEM_INT1 ($C00438) est traité en C par `service_int1`. Les passages internes
@@ -44,8 +44,8 @@ cartouche (cycle 56753008 à $C12768, 3266 cycles avant $122). Les autres profil
 ZRAM et registres Z80 synchronisés avec SM1 (m0boy `4153277f`, euro à froid). Sans SM1, démarrage simplifié inchangé.
 RTC série euro à froid corrigée (m0boy `3578f119`). Commande 01 maintenue après lecture de la date.
 Attentes HLE (`fe87c4bc`) : `--wait-only --shared-rng` valide 17 domaines de 282 à 749. Reste m68k_instructions à 282.
-Remplissage vidéo corrigé (`6be8bc69`). Registres identiques de 282 à 4297. Prochaine action M3 — D7 à 4298.
-`build-nolto/deepeel-m3fill desync output/m3rtc-long/real.dsy output/m3fill/long.dsy --domain m68k_regs --from 4298`.
+Remplissage vidéo (`6be8bc69`) et D7 du logo (`e1a1beda`) corrigés. Registres identiques de 282 à 4298.
+Prochaine action M3 — `build-nolto/deepeel-m3d7 desync output/m3rtc-long/real.dsy output/m3d7/hle.dsy --domain clocks --from 282`.
 
 ## M6, garde active
 
