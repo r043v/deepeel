@@ -457,3 +457,17 @@ Game Gear, Mega Drive, NGP) notaient « interprétée » l’instruction interro
 `z80_ram_code` et `test_ngp_e2e`. L’IRQ et l’audio sont comparés par `z80_diff`. Aucune mesure sur ROM réelle. Non
 traité : le code TLCS-900H ajouté par le cas « commandes » du NGP reste en partie interprété après recompilation (hors
 Z80, à examiner avec le plan NGP).
+
+## Journal Z4, premier relevé — 29 décembre 2026
+
+Sonic the Hedgehog (Game Gear, image locale hors dépôt), 1 800 trames d’attraction, couverture relevée par une
+première construction. Construction `--meta-precise` : aucune instruction interprétée, empreintes égales à
+l’interpréteur (1 à 3 600 trames), 977 k → 339 k instructions hôte par trame. Profil : composition du fond et VDP
+environ 45 %, une région 27 % : attente `BIT 0,(IY+0)` / `JR Z` sur un drapeau posé par l’interruption, non reconnue.
+Le mode rapide (défaut) diverge de l’interpréteur sur ce jeu, ce qui est prévu (interruptions servies aux têtes de
+boucle), son retard maximal restant à mesurer.
+
+Fait : `poll_skip` reconnaît `BIT n,(HL)` ou `(IX/IY+d)` puis `JR`/`JP` `Z`/`NZ` sur elle-même, avec garde à
+l’exécution (octet en RAM et encore conforme au drapeau). Sonic GG : 611 M → 514 M instructions hôte (−15,8 %),
+empreintes inchangées. CTest m0boy `z80_flag_wait`. Restent pour Z4 : SG-1000, SMS et MSX sur jeux réels, appels
+indirects, opérations génériques les plus exécutées.
