@@ -8,11 +8,22 @@ pas de copie dans `/tmp`, pas de branche annexe. Les autres agents travaillent a
 **Au début.** `git status` puis `git pull --rebase` dans les deux dépôts. Des fichiers modifiés ou neufs trouvés là
 sont le travail de la session précédente : les finir et les commiter, ne pas les contourner.
 
-**À la fin de chaque étape, sans attendre qu’on le demande.** Tests de l’étape, puis commit de tout ce qui a été
-fait (fichiers neufs compris), `git pull --rebase` et `git push` dans les deux dépôts. Signature
-`Co-Authored-By: Codex <noreply@openai.com>`. Mettre à jour le tableau et la prochaine action ci-dessous.
+**Ce plan est le contexte permanent.** Une session remise à zéro ne connaît que lui : tout ce qu’il faut pour
+reprendre doit y être écrit.
+
+**Une étape à la fois, puis pause.** À la fin de chaque étape, même partielle ou bloquée, sans attendre qu’on le
+demande :
+1. lancer les tests de l’étape ;
+2. mettre ce plan à jour : tableau, prochaine action, commandes, résultats et écarts ;
+3. commiter tout ce qui a été fait, fichiers neufs compris, puis `git pull --rebase` et `git push` dans les deux
+   dépôts, signature `Co-Authored-By: Codex <noreply@openai.com>` ;
+4. **s’arrêter** et le dire. Ne pas enchaîner sur l’étape suivante.
 
 **Journal.** Une entrée par étape, pas par variante de test.
+
+**À vérifier d’abord (29 décembre).** Le travail non commité trouvé dans les deux copies (mode d’entraînement des
+hôtes Mega Drive et Neo Geo, retouche du HLE Neo Geo, inférence spéculative, capture depuis un état) a été publié
+tel quel, peut-être inachevé. Vérifier qu’il est terminé et testé avant de reprendre M3.
 
 | Étape | État au 29 décembre 2026 |
 |---|---|
