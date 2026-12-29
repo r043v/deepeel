@@ -1146,3 +1146,10 @@ gain sur un jeu complet.
 - 72 cellules lues de chaque côté. BIOS, 43 non vides et 40 contrastées sur 224 lignes analysées. HLE, toutes transparentes.
 - 208 pixels différents, tous aux coordonnées contrastées des sprites, retour 1. Référence contre elle-même, 0 écart, retour 0.
 - `--compare-bios` retrouve le piège $C00438. Aucun changement de rendu dans cette étape de diagnostic.
+
+### 29 décembre 2026 — M3, sélection des tuiles du logo
+- m0boy 3067a25e, deepeel ba1a6921. Desync sur output/m3blank, domaine vram, --show 116.
+- Deux bandes en miroir, rangées de 14, 15, 15 et 14 tuiles depuis la page de la cartouche.
+- cmake --build build-nolto --target deepeel -j8 puis tests/neogeo_boot_desync.py vers output/m3tiles.
+- WRAM f284 et f285 inchangée à zéro écart. VRAM f284 de 116 à 0, image f285 de 624 à 0 octet.
+- Premier écart WRAM f286 (29 octets), puis VRAM f287 (20) et image f287 (1 302). Prochain tick pair.

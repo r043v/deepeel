@@ -26,20 +26,18 @@ Tes jetons sont rares : tout ce qui ne fait pas avancer le code de l’étape es
 | M0, M1, M2, M2a, M2bis | faits |
 | M4, portage commun (appels directs, registres locaux) | fait sur MD et Neo Geo, mesuré |
 | **M5, temps natif** | Saturn, MD et Neo Geo faits sur fixtures, TAS à vérifier après M3 |
-| M3, fidélité (Top Hunter HLE diverge du vrai BIOS) | requête 1 corrigée, logo divergent |
+| M3, fidélité (Top Hunter HLE diverge du vrai BIOS) | logo initial fidèle, animation divergente |
 
 Coûts de référence, instructions hôte par instruction invitée : `bench_md` 29,52 (portage 28,50), `bench_neogeo68k`
 21,61 (portage 21,45). Un recul se consigne et s’explique.
 
 ## Prochaine action
 
-**M3, fidélité Neo Geo.** Corriger le choix des tuiles dans `logo_finish_setup` sans embarquer
-de données du BIOS. Examiner comment déduire leur disposition depuis les ressources de la cartouche.
-À f285, les 208 pixels différents (624 octets) coïncident tous avec 40 cellules contrastées du BIOS.
-`build-nolto/deepeel desync events output/m3logo/real.dsy --first-frame 285 --compare-sprites output/m3blank/he.dsy`
-donne le détail (output/m3blank/sprite-report.txt). Côté HLE, 72 cellules lues, toutes transparentes.
-VRAM f284, 116 octets différents. WRAM identique jusqu’à f285 puis 29 octets différents f286
-($C1803C, premier tick pair). Temps approximatif, avance de 3 930 cycles à $C17E66 à isoler.
+**M3, fidélité Neo Geo.** Traiter le premier tick pair de l’animation ($C1803C).
+Avec m0boy 3067a25e, logo_finish_setup sélectionne les tuiles de la cartouche en miroir.
+Sur output/m3tiles/{real,hle}.dsy, WRAM identique de f282 à f285 puis 29 octets différents f286.
+VRAM et image identiques de f282 à f286 puis 20 octets de VRAM (premier +10003) et
+1 302 octets d’image différents f287. Temps approximatif, avance de 3 930 cycles à $C17E66 à isoler.
 Reproduire sans TAS avec `python3 tests/neogeo_boot_desync.py build-nolto/deepeel ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m3boot`.
 
 Neo Geo terminé sur `BRA.S -2` en ROM P fixe après les vecteurs. Oracle `NG_M68K_COUNTED=1`,
