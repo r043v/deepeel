@@ -477,3 +477,30 @@ indirects, opérations génériques les plus exécutées.
 Il y reste 1 833 instructions interprétées (0,02 %) en `$03FF`–`$0408` : une instruction à cheval sur la frontière
 entre le premier kilo-octet fixe et la page commutable (cause probable, non démontrée). Bomb Jack (SG-1000) : rien
 d’interprété, empreintes égales, coût dominé par le filtre vidéo de l’hôte PC (environ 80 %).
+
+## Journal Z5, première campagne — 29 décembre 2026
+
+Neuf jeux locaux (hors dépôt), attraction sans entrée, 1 800 trames ; couverture relevée par une construction sans
+couverture, puis projet `--meta-precise` (gcc `Release`). Les neuf sont égaux à `--interp` à 60 et 1 800 trames.
+Instructions x86-64 par trame ; parts par `perf` d’après les noms de fonctions (approximatives). `compiled` et
+`interpreted` sont les compteurs dynamiques de l’hôte, pas un recensement statique.
+
+| Jeu | `compiled` | `interpreted` | Natif / trame | Interprété / trame | Image et son | Code traduit |
+|---|---:|---:|---:|---:|---:|---:|
+| SMS Alex Kidd | 46 428 | 1 | 874 k | 1 324 k | 76 % | 21 % |
+| SMS Phantasy Star | 23 243 | 5 381 | 664 k | 1 160 k | 92 % | 5 % |
+| SMS R-Type | 29 683 | 0 | 802 k | 1 402 k | 77 % | 17 % |
+| SG Bomb Jack | 2 852 | 0 | 1 514 k | 1 859 k | 85 % | 12 % |
+| SG Flicky | 5 711 | 2 942 | 1 683 k | 2 041 k | 83 % | 14 % |
+| SG Girl’s Garden | 965 | 946 | 1 617 k | 1 871 k | 90 % | 8 % |
+| GG Sonic | 24 011 | 0 | 286 k | 977 k | 67 % | 23 % |
+| GG Ristar | 143 577 | 1 833 | 318 k | 869 k | 50 % | 38 % |
+| GG Columns | 49 245 | 0 | 296 k | 780 k | 71 % | 17 % |
+
+Constat : en mode précis, l’image et le son de l’hôte PC dominent (50 à 92 %) ; le gain restant du processeur seul est
+borné à 5–38 %, et Z6 devra d’abord traiter la composition vidéo.
+
+Replis : Ristar, frontière `$03FF` (cause probable, non démontrée) ; Phantasy Star, deux adresses de la banque `$0C`
+(`$8486`, `$87B8`) pourtant couvertes, cause non expliquée ; Flicky et Girl’s Garden, aucune adresse de ROM manquante,
+donc code hors ROM (RAM), non réinjecté. **Restent pour Z5** : MSX (aucune image locale relevée), attentes par jeu,
+opérations génériques, entrées jouées.
