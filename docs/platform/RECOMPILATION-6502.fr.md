@@ -4,7 +4,7 @@ Audit initial du 28 décembre 2026. Sources de deepeel `514f5c3c` (travail en co
 
 **Décision du 28 décembre 2026 — moteur commun spécialisé à la génération.** La SNES participe au moteur commun par le graphe, les régions, les appels et l’aiguillage. Le 65C816 conserve son décodeur, sa sémantique et son émission des instructions. La NES et la PCE conservent leur socle 8 bits. L’objectif prioritaire est de réduire fortement le nombre d’instructions hôte exécutées par instruction d’origine et le temps par trame, à fidélité vérifiée.
 
-**Prochaine action — 6502-1c.** Établir les tests de fidélité décrits ci-dessous : décaler un événement de part et d’autre d’une frontière de région, couvrir `$2002`, sprite zéro, NMI et DMA sur NES, vitesse, transfert en bloc et IRQ raster sur PCE, IRQ H/V, HDMA et échanges SPC700 sur SNES ; ajouter les corpus externes (nestest, Klaus Dormann, SingleStepTests) derrière une variable d’environnement et le différentiel aléatoire par cible. L’ordre général reste Saturn, puis GBA et GP32.
+**Prochaine action — 6502-1c (suite PCE et SNES).** La partie NES de 6502-1c est établie (corpus externe nestest, différentiel aléatoire NROM/UxROM avec réduction, frontières `$2002`/sprite zéro/NMI/DMA/code RAM et cas matériels NES ; voir le Journal du 29 décembre 2026). Restent les tests de fidélité non-NES de 1c : vitesse, transfert en bloc et IRQ raster sur PCE, IRQ H/V, HDMA et échanges SPC700 sur SNES, puis 6502-2a. L’ordre général reste Saturn, puis GBA et GP32.
 
 **Témoin immuable.** Utiliser `b54d0a91b9223f400066d07228ada538564cbfe7` pour le fidèle avant les appels directs SNES de `9114d430`. Le portage possédait déjà certains appels directs à cette date. Identifier séparément la révision candidate, même après intégration dans la branche principale. Ne jamais substituer la tête de branche au témoin.
 
@@ -169,6 +169,8 @@ Décaler un événement de part et d’autre d’une frontière de région. Couv
   `MVN`/`MVP` interrompus, `WAI`/`STP`.
 
 **Sortie.** Publier par variante les suites exécutées, les corpus absents, les graines et les cas réduits. Vérifier les empreintes avec couverture complète et amincie. Toute divergence reste suivie dans desync.
+
+**État au 29 décembre 2026 (NES seulement).** La partie NES est couverte par les commits m0boy `07183d9d`, `79bb54df`, `c2951d53` et `4ad8fbfc` ; les CTests `nes_reference_corpus` (nestest.nes par `M0BOY_NES_CORPUS`/`NES_CORPUS`, ignoré 77 sans le fichier), `nes_diff_nrom`, `nes_diff_uxrom`, `nes_fidelity_boundaries` et `nes_fidelity` passent. La partie PCE et SNES de 1c reste à faire.
 
 ### 6502-2a — préserver les deux vues UxROM dès la couverture
 
@@ -460,3 +462,80 @@ tmp/6502-1b/deepeel-build/desync/desync syncpoints tmp/6502-1b/reference/interp_
 **Non fait ou non vérifié.** Les `ctest` complets de m0boy et de deepeel n'ont pas été relancés (seuls les tests nommés ci-dessus et `desync_syncpoints` l'ont été) ; le binaire `deepeel` complet courant et la suite de ses tests n'ont pas été reconstruits/exécutés, seule la cible `desync` l'a été. Les scénarios de jeu réels, BIOS ou 600 trames avec mesure ms/trame, replis, recherches et taille de code restent pour les étapes suivantes. Aucune trace de bus exhaustive n'a été comparée (les empreintes d'état incluent MDR/bus ouvert, WRAM et lignes IRQ ; le fixture audio vérifie le son). Le portage SNES `--snes-port` n'a pas été remesuré sur le banc.
 
 **Prochaine action — 6502-1c.** Établir les tests de fidélité de la section suivante (frontières de région, événements matériels, corpus externes, différentiel aléatoire).
+
+### 29 décembre 2026 — 6502-1c (partie NES) : corpus externe, différentiel et fidélité NES
+
+**Révisions et périmètre.** m0boy `07183d9d` (corpus nestest et table de recherche `nes_gen_lookup`),
+`79bb54df` (différentiel aléatoire NROM/UxROM et réduction), `c2951d53` (frontières de région `$2002`,
+sprite zéro, NMI, DMA et code RAM) et `4ad8fbfc` (cas matériels NES : délai d'IRQ, détournement NMI, lectures
+factices, double écriture RMW, DMC pendant DMA OAM, remise à zéro d'OAMADDR). Aucun changement de code deepeel ;
+seule la documentation est modifiée dans memscan. Aucune ROM, aucun corpus ni aucune sortie de jeu n'est
+entré dans les dépôts ; `nestest.nes` a servi uniquement sous `tmp/6502-1c/corpus/`. Aucun `push`.
+
+**Commandes.** Depuis `m0boy`, avec `TMPDIR=$PWD/../tmp/6502-1c`, `SDL_AUDIODRIVER=dummy`,
+`SDL_VIDEODRIVER=dummy`, `-j2` au plus, sans LTO (`-DM0BOY_LTO=OFF`) et `-DCMAKE_BUILD_TYPE=Release` :
+
+```bash
+cmake -S . -B ../tmp/6502-1c/build-m0boy -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DM0BOY_LTO=OFF -DBUILD_TESTS=ON
+cmake --build ../tmp/6502-1c/build-m0boy --target m0recomp nes_fidelity_test test_nes_port_io --parallel 2
+# sans corpus : Skipped 77
+ctest --test-dir ../tmp/6502-1c/build-m0boy -R '^nes_reference_corpus$' --output-on-failure
+M0BOY_NES_CORPUS=$PWD/../tmp/6502-1c/corpus/nestest.nes \
+  ctest --test-dir ../tmp/6502-1c/build-m0boy \
+  -R '^(nes_fidelity|nes_fidelity_boundaries|nes_diff_nrom|nes_diff_uxrom|nes_reference_corpus|nes_port_io|nes_end_to_end|nes_port_end_to_end)$' \
+  --output-on-failure
+```
+
+**Corpus CPU externe.** `tests/nes_corpus.py`, `tests/nes_cpu_probe.c` et `tests/nes_probe.py` (CTest
+`nes_reference_corpus`) lisent `nestest.nes` par `M0BOY_NES_CORPUS` ou `NES_CORPUS` ; sans fichier le test
+retourne 77 et CTest l'ignore. La sonde CPU-only compile l'interpréteur, le projet `--meta-precise` et le
+projet rapide depuis la couverture v1 produite par l'interpréteur, exécute nestest à partir de `$C000`
+(`--pc 0xC000`, 2 trames), vérifie `$02=$03=0` et compare les états CPU/RAM. Résultat avec le corpus externe :
+`nes reference corpus nestest: ok` (45 s environ en CTest) ; les appels générés sont réels. Le test a révélé
+un bogue de recherche : `nes_gen_lookup` calculait le produit 32 bits alors que la table utilisait le produit
+64 bits replié par xor, si bien qu'aucune entrée native n'était jamais trouvée (`dispatch calls=0`). La table
+est alignée sur la recherche ; le corpus exécute alors le code natif (appels précis/rapides non nuls).
+
+**Différentiel aléatoire.** `tests/nes_diff.py` (CTests `nes_diff_nrom` graine 1 et `nes_diff_uxrom` graine 2)
+génère un programme 6502 à descripteurs à partir d'une graine : ALU et modes d'adressage, appels, tables de
+sauts indirects, pile de retour manipulée, boucles bornées, code copié en RAM puis opcode modifié, appels
+bancaires UxROM (banques 1 et 2), NMI et IRQ à échéances absolues aléatoires, couverture v1 complète puis
+amincie (export des manques par `M0_COVERAGE`, régénération et contrôle zéro manque). Interpréteur, précis
+et rapide sont comparés sur l'état CPU/RAM/OAM ; `nes_diff_nrom` et `nes_diff_uxrom` passent (18,33 s chacun)
+avec `0` manque restant après régénération. Un écart déclenche une réduction ddmin des descripteurs
+(`reduce_case`, validée sur un prédicat synthétique) et imprime graine, descripteurs restants et commande de
+reprise ; aucun écart réel n'a été trouvé après la correction de la table de recherche.
+
+**Frontières de région et cas matériels.** `tests/nes_fidelity.py` (CTest `nes_fidelity_boundaries`) construit
+six cartouches synthétiques : `$2002` (vblank et loquet `$2006`), sprite zéro (bit 6 puis effacement au
+pré-rendu), NMI (4 trames, statut vblank dans le gestionnaire), DMA OAM, code copié en RAM puis modifié
+(INC -> DEC), et `hardware_io` (lectures factices `$2002`/`$2007` et double écriture `INC $2004`). Chaque
+scénario compare interpréteur, précis et rapide (état CPU/RAM/OAM, RAM et OAM exportées) et vérifie l'effet
+documenté ; les six passent (64,38 s). `targets/nes/tests/nes_fidelity_test.c` (CTest `nes_fidelity`, compilé
+avec `NES_TRACE=1`) ajoute les cinq cas « à vérifier » : délai d'IRQ après `CLI`/`SEI`/`PLP` selon l'ancien
+et le nouveau I, détournement de `BRK`/`IRQ` par une NMI (bit B conservé selon l'instruction), lectures
+factices indexées visibles sur `$2002`/`$2007`/`$4015`, écritures ancienne puis nouvelle des RMW sur `$2004`
+et le mapper UxROM, vol de cycles DMC pendant le DMA OAM. `nes_fidelity` affiche `0 failure(s)`.
+
+**Résultats bruts de la campagne CTest ciblée (8 tests, 100 %, 223,92 s).** `nes_fidelity` 0,00 s ;
+`nes_port_io` 0,00 s ; `nes_reference_corpus` 44,08 s ; `nes_diff_nrom` 18,33 s ; `nes_diff_uxrom` 18,33 s ;
+`nes_fidelity_boundaries` 64,38 s ; `nes_port_end_to_end` 14,14 s ; `nes_end_to_end` 64,61 s.
+Côté deepeel, la construction ciblée `deepeel` complète ayant été arrêtée pour ne pas compiler les autres
+runtimes, seuls `test_nes_cpu`, `test_nes`, `test_nes_jmpind`, `test_nes_mmc3` et `test_parity_golden` ont été
+reconstruits et lancés (5/5 verts, 12,82 s ; `parity_golden` 12,50 s). Le binaire `deepeel` n'a pas été
+reconstruit ici.
+
+**Écarts et limites.**
+- Le modèle DMC ajouté ne rend pas le son DMC et ne planifie le vol de cycles que pendant le DMA OAM
+  (`nes_apu_dmc_oam` : 2 cycles par get, table de périodes NESdev) ; le temps DMC hors DMA OAM et la parité
+  d'alignement get/put ne sont pas modélisés. `nes_apu_t` gagne les champs DMC correspondants ; le test
+  `nes_fidelity_test` vérifie le cas OAM documenté, sans prétendre couvrir la lecture audio DMC.
+- Le corpus externe n'est pas dans le dépôt : sans `M0BOY_NES_CORPUS`/`NES_CORPUS`, `nes_reference_corpus`
+  reste Skipped (77). `nes_diff_*` sont à une graine chacun en CTest (les graines sont reproductibles via
+  `--seed`).
+- Les suites complètes `ctest` de m0boy et deepeel n'ont pas été relancées ; seuls les tests NES ciblés
+  ci-dessus et, côté deepeel, les tests NES listés à la suite l'ont été. Aucune mesure de performance ni de
+  débit n'a été refaite en 1c (travail de tests et de fidélité).
+- La partie PCE et SNES de 6502-1c n'est pas faite (vitesse, transfert en bloc et IRQ raster PCE ; IRQ H/V,
+  HDMA et échanges SPC700 SNES).

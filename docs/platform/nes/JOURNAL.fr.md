@@ -702,3 +702,16 @@ Dans le runtime m0boy : priorité des sprites, débordement, lecture de palette,
 unités de l'APU, bits hauts de `$4016`. Dans `src/cpu/m6502` : Z, branche non prise, B sur NMI/IRQ, coût de BRK.
 Les couvertures et empreintes d'états NES d'avant cette date peuvent différer (le format de l'état APU change
 aussi) ; aucun film NES n'a été rejoué.
+
+## Conformité CPU NES et tests de fidélité (2026-12-29)
+
+Dans le cadre de 6502-1c (partie NES), le runtime NES de m0boy reçoit : report d'un poll du drapeau I après
+`CLI`/`SEI`/`PLP` (champ `irq_poll` ajouté dans le bourrage de `nes6502_t`), détournement d'une NMI pendant
+`BRK`/`IRQ`, lectures factices des modes indexés (abs,X/Y en franchissement, `(zp),Y`, et magasins indexés),
+double écriture des instructions lecture-modification-écriture sur le bus (sauf `$4014`), remise à zéro
+d'`OAMADDR` dans `nes_ppu_reset`, et un modèle minimal des registres DMC et de leurs gets pendant un DMA OAM
+(2 cycles volés par get ; le rendu audio DMC reste absent). Le générateur NES corrige aussi le calcul de la
+table de recherche `nes_gen_lookup` (aucune entrée native n'était trouvée auparavant). Tests dans m0boy :
+`nes_fidelity` (cas matériels + fixture), `nes_fidelity_boundaries`, `nes_diff_nrom`, `nes_diff_uxrom`,
+`nes_reference_corpus` (nestest.nes par variable d'environnement, hors dépôt). Détails et commandes dans
+[RECOMPILATION-6502.fr.md](../RECOMPILATION-6502.fr.md), Journal du 29 décembre 2026.
