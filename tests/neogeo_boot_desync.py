@@ -36,7 +36,7 @@ real = capture("real", "chip CRC32 9036d879", *source)
 hle = capture("hle", "HLE BIOS armed (variant euro)", "--bios-hle", "euro",
               *(source if args.shared_rng else ()))
 result = 0
-for domain in ("input", "main_pc", "wram", "vram", "image", "palette", "palette_live", "lspc", "lspc_pending", "board", "board_ports"):
+for domain in ("input", "main_pc", "sram", "wram", "vram", "image", "palette", "palette_live", "lspc", "lspc_pending", "board", "board_ports"):
     print(domain, flush=True)
     code = subprocess.run([dp, "desync", real, hle, "--domain", domain, "--show", "1"],
                           env=env).returncode

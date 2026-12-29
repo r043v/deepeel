@@ -1382,3 +1382,12 @@ statique en mémoire, le vrai processeur met aussi N, V et C à 0 (sans effet ic
 - `ninja -C build-nolto -j8`, puis `python3 tests/neogeo_boot_desync.py build-nolto/deepeel ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m3anim` valide onze domaines dont lspc sur 519 trames.
 - `desync output/m3rng/real.dsy output/m3req/anim4298.dsy --domain lspc` et les dix autres domaines concordent sur 4 017 trames avec table commune.
 - `ctest --test-dir build-nolto -R "neogeo|^ng_|m68k_flow"` en cours au point de reprise, cinq tests réussis, m68k_flow sur la seconde graine. Vérifier `output/m3req/anim-ctest.log`.
+
+## 29 décembre 2026 — M3, historique SRAM du port pièces et horloge
+
+- memscan `a0f52635`, m0boy `91e2c8cb` puis `2b336602`. La suite précédente a terminé à 9/9 en 515 s, dont m68k_flow en 391 s.
+- `build-nolto/deepeel desync events output/m3req/ref282.dsy --all --first-frame 281 --address 0x320001 --address 0xd00021 --address 0x122 --with-pc` donne $5F au cycle 56753008, $A0 stocké et entrée au cycle 56756274.
+- Le démarrage euro à froid échantillonne le port 3266 cycles avant l’entrée. La lecture suivante décale $21 vers $20 et calcule les fronts en $22.
+- `ninja -C build-nolto -j8 deepeel test_neogeo_credits test_neogeo_launch`, puis `ctest --test-dir build-nolto -R '^neogeo_(credits|launch)$'` réussit les deux tests.
+- `python3 tests/neogeo_boot_desync.py build-nolto/deepeel ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m3sram` valide les douze domaines sur 519 trames.
+- `desync output/m3rng/real.dsy output/m3req/sram4298.dsy --domain sram` et les onze autres domaines concordent sur 4 017 trames à table commune. ZRAM à traiter.

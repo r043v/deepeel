@@ -27,9 +27,8 @@ viennent des lectures de $C04200 à $C04204 par $002482. Le HLE autonome génèr
 permutation. Pour isoler la fidélité des services, charger aussi le BIOS local côté HLE
 (`--bios …/neogeo.zip --bios-key euro --bios-hle euro`). Le code reste synthétique.
 `python3 tests/neogeo_boot_desync.py build-nolto/deepeel ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m3rng --shared-rng`
-valide les onze domaines de 282 à 4298 (4 017 trames identiques). Sans cette option, conserver le test autonome jusqu’à 800.
-Avec table commune, les +16 cycles à $C00444 disparaissent. Les cycles concordent à $C00444
-et $C112D2 (4295), puis à $C11142 (4296). Aucun correctif du retour nécessaire sur ces points.
+valide les douze domaines de 282 à 4298 (4 017 trames identiques). Sans cette option, conserver le test autonome jusqu’à 800.
+Avec table commune, les cycles concordent à $C00444 et $C112D2 (4295), puis à $C11142 (4296).
 
 À 4296, SYSTEM_INT1 ($C00438) est traité en C par `service_int1`. Les passages internes
 de l’oracle à $C184F4 expliquent les premiers cycles différents. Reprise commune à $000F0A
@@ -37,14 +36,16 @@ au cycle 870805364. Les 340 derniers passages communs par trame concordent de 42
 (`build-nolto/deepeel desync events output/m3req/ref4298.dsy --compare-bios-last-cycles output/m3req/hle4298.dsy`).
 
 LSPC corrigé à froid dans m0boy `91e2c8cb`. VMODE $4000, 280 mises à jour à l’entrée
-cartouche, anim_timer 45 puis 43 à 282. À chaud inchangé, non vérifié. Voir aussi `output/m3req/anim-ctest.log` pour la fin de CTest.
+cartouche, anim_timer 45 puis 43 à 282. À chaud inchangé, non vérifié.
 
-## Prochaine action M3 — SRAM
+SRAM euro à froid (`2b336602`), premier échantillon de $320001 remis dans l’historique avant l’entrée
+cartouche (cycle 56753008 à $C12768, 3266 cycles avant $122). Les autres profils restent à mesurer.
 
-`build-nolto/deepeel desync output/m3rng/real.dsy output/m3req/anim4298.dsy --domain sram --show 2`
-donne à 282 deux écarts, +$20 ($A0 contre $00) et +$22 ($40 contre $E0). Examiner
-`desync events output/m3req/ref282.dsy --writes --address 0xd00020 --address 0xd00022 --with-pc`
-et `bios_backup_init` / `bios_system_init`. Reste aussi clocks, zram et z80_regs.
+## Prochaine action M3 — ZRAM
+
+`build-nolto/deepeel desync output/m3sram/{real,hle}.dsy --domain zram --show 12` donne à 282
+douze écarts, premier à +$43B. Chercher les écritures avec `desync events output/m3req/ref282.dsy
+--writes --device sound --address 0xfc3b --with-pc`. Vérifier aussi clocks et z80_regs.
 
 ## M6, garde active
 
@@ -56,7 +57,7 @@ Toute modification de ces données réactive la comparaison. Ne plus ajouter de 
 
 **Vérifier** : lancer avant et après la modification, et comparer les deux sorties (elles doivent être identiques) :
 `python3 tests/neogeo_boot_desync.py build-nolto/deepeel ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m6`
-(onze domaines de 282 à 800, code attendu 0). Puis, après un `ninja -C build-nolto` complet (un `m0recomp` non relié
+(douze domaines de 282 à 800, code attendu 0). Puis, après un `ninja -C build-nolto` complet (un `m0recomp` non relié
 fait échouer `m68k_flow`), `ctest --test-dir build-nolto -R 'neogeo|^ng_|m68k_flow'`.
 
 Fait le 29 décembre : purge des manettes `$C18462`, attentes `$C1870C` et `$C184EC`, table aléatoire `$C04200`
@@ -66,8 +67,7 @@ Fait le 29 décembre : purge des manettes `$C18462`, attentes `$C1870C` et `$C18
 lancement 1/2 (`$C112D2`, `dispatch_call` et sa table de sept entrées, `$C11396`),
 lancement 2/2 (m0boy `f1a750b1`, `bios_launch_return`, test `neogeo_launch`). Le chemin hors scénario
 vers `$C11612` est testé jusqu’à l’appel seulement.
-Menu et transfert au jeu (m0boy `b97cfc94`, $C111EA et $C11286) convertis en C, 230 octets retirés.
-Crédits (m0boy `77fffc42`) : 166 octets retirés, appels et retours de SYSTEM_IO vérifiés dans `neogeo_credits`.
+Menu et transfert au jeu (m0boy `b97cfc94`, $C111EA et $C11286) convertis en C, 230 octets retirés. Crédits (m0boy `77fffc42`) : 166 octets retirés, appels et retours de SYSTEM_IO vérifiés dans `neogeo_credits`.
 Blocs masqués des crédits (m0boy `b7915268`) retirés. Les six tableaux totalisaient 274 octets.
 Les sorties des dix domaines restent identiques sur les 519 trames de Top Hunter.
 
