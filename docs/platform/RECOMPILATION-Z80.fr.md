@@ -2,7 +2,9 @@
 
 Audit initial du 28 décembre 2026 ; révisions vérifiées pour Z3bis : deepeel `3ca0ab6b` (cette mise à jour ne touche que la documentation) et m0boy `8b8d1997` dans `../m0boy` (Z2bis entre `f3c438b2` et `13bfa3be`, Z3bis au commit `8b8d1997`). Les essais utilisent les constructions locales existantes. Ces révisions repèrent les sources lues, sans garantir la provenance des binaires.
 
-**Prochaine action — Z3** (ordre du plan ; Z0, Z1, Z1bis, Z2, Z2bis et Z3bis sont faits le 28 décembre, journaux ci-dessous). Z3bis est verte : les 20 tests m0boy sélectionnés passent (1 corpus externe ignoré faute de fichier), dont le nouveau `z80_ram_code` et les sept différentiels / quatre fidélités ; les 20 tests deepeel `z80|msx|sms` passent. Z3 doit maintenant prouver le son Mega Drive, NGP et Neo Geo (région réellement exécutée, invalidation, repli, retraduction, banque Neo Geo, commandes/IRQ/NMI/audio, couverture vide et saturation des pages). Garder la priorité générale Saturn, puis GBA et GP32.
+**Prochaine action — Z4** (portage : SG-1000 puis SMS, GG et MSX ; relever d’abord les appels indirects, les attentes
+manquées et les opérations génériques les plus exécutées). Z0 à Z3 sont faits, journaux ci-dessous. Garder la priorité
+générale Saturn, puis GBA et GP32.
 
 ## Ce qui existe
 
@@ -434,4 +436,24 @@ Résultat deepeel final : **20/20 tests passent**, 20,08 s ; aucune régression 
 - Les bascules de slot MSX par le BIOS simulé ou hors PPI A8 ne sont pas couvertes par un test dédié ; aucune latence d'interruption du mode rapide n'est mesurée.
 - Corpus externes ZEXALL/SingleStepTests absents (CTest `z80_reference_corpus` ignoré 77), pas de validation sur ROM réelle.
 
-**Prochaine action — Z3**, conformément à l'ordre du plan : commencer par Mega Drive puis NGP et Neo Geo (région exécutée, invalidation, repli, retraduction, banque Neo Geo, commandes/IRQ/NMI/audio, couverture vide, saturation des pages), sans commencer Z4/Z5/Z6.
+Suite prévue alors (Z3, faite depuis) : commencer par Mega Drive puis NGP et Neo Geo (région exécutée, invalidation, repli, retraduction, banque Neo Geo, commandes/IRQ/NMI/audio, couverture vide, saturation des pages), sans commencer Z4/Z5/Z6.
+
+## Journal Z3 — 29 décembre 2026
+
+Nouveau CTest m0boy `z80_sound` (`tests/z80_sound.py`, cartouches synthétiques) pour les Z80 de son Mega Drive, NGP et
+Neo Geo. Chaque cas : projet sans couverture (tout interprété et signalé), puis recompilé avec ce qui a été signalé ;
+empreintes égales à `--interp` les deux fois.
+
+| Cas | Résultat |
+|---|---|
+| pilote réécrit en RAM (A, B, A) | chaque version a sa page, aucun manque restant |
+| vingt versions au même PC (limite 16) | les surplus restent interprétés et sont comptés |
+| commandes du processeur principal, NMI, réponses (Neo Geo, NGP) | égales ; restent interprétés `IN`/`OUT` et `RETN` (Neo Geo), `RETN` (NGP) |
+| deux bancs M-ROM au même PC (Neo Geo) | les deux bancs compilés ; restent les trois `IN` de changement de banc |
+
+Deux défauts corrigés : le générateur NGP ne signalait pas les pages écartées ; les exports de couverture Z80 (SG-1000,
+Game Gear, Mega Drive, NGP) notaient « interprétée » l’instruction interrompue quand le pas prenait une interruption
+(`z80_takes_interrupt`, référence des sources SG-1000 mise à jour). Passent aussi `z80_diff` sur les sept cibles,
+`z80_ram_code` et `test_ngp_e2e`. L’IRQ et l’audio sont comparés par `z80_diff`. Aucune mesure sur ROM réelle. Non
+traité : le code TLCS-900H ajouté par le cas « commandes » du NGP reste en partie interprété après recompilation (hors
+Z80, à examiner avec le plan NGP).
