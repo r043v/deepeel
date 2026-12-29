@@ -626,3 +626,12 @@ ce programme, la PCE repasse par l’aiguilleur toutes les 18 instructions envir
 6502-4. 6502-3 est clos sans nouvelle transformation (voir le classement ci-dessus) ; les effets combinés sont donc
 sans objet.
 
+
+## 6502-4, préalable : les sorties de la boucle PCE — 29 décembre 2026
+
+Deux sorties vers l’aiguilleur par tour dans le banc PCE : `jmp loop`, qui vise une autre région, et le `rts` d’un
+`jsr` resté dans la même région. La première porte un indice (`pce_gen_next`) : la recherche se réduit à une
+comparaison. La seconde fait une recherche par table. Piste : au `rts`, reprise gardée vers les retours connus des
+`jsr` de la région (`PC` dépilé comparé, contexte MPR inchangé, contrôle de budget en fidèle). Non implémentée : le
+gain attendu est de quelques pour cent et n’est pas démontré. La généralisation de la formation des régions avec la
+SNES (points 1 à 3) reste entière.
