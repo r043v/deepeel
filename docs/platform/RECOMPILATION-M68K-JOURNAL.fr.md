@@ -1098,3 +1098,14 @@ gain sur un jeu complet.
 - Après $C00444, le BIOS écrit FF à $10FEE1 depuis $C112D2 f281, puis 01 à $10FD81
   depuis $C113D2 f282 (cycle 57088424). H_RETURN gare le HLE à $C1FF00, requête toujours 0.
 - Reste à corriger ce chemin et à mesurer son effet sur l’image f285.
+
+## 29 décembre 2026 — M3, sélection de la requête 1
+
+- memscan 247c3f27, m0boy d06c1d85 → 0747f60b. H_RETURN exécute $C112D2 une fois
+  pour la requête 0 en mode attente. Échéance initiale conservée et lancement direct inchangé.
+- `cmake --build build-nolto --target deepeel -j8`, puis sans TAS
+  `python3 tests/neogeo_boot_desync.py build-nolto/deepeel ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m3fix`.
+- `desync timeline --domain wram --extract 0xfd81` et entrées identiques f282–290.
+  `desync events --with-pc --device main --address 0x10fd81` donne $C113D2 cycle 57088420 contre 57088424.
+- Test encore en échec. PC $C1871A contre $C18714 f282, WRAM identique f282–283 puis 115 octets
+  différents f284 dès $10F2F4. Image différente f285 (203664 octets). Examiner le logo.

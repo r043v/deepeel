@@ -26,20 +26,19 @@ Tes jetons sont rares : tout ce qui ne fait pas avancer le code de l’étape es
 | M0, M1, M2, M2a, M2bis | faits |
 | M4, portage commun (appels directs, registres locaux) | fait sur MD et Neo Geo, mesuré |
 | **M5, temps natif** | Saturn, MD et Neo Geo faits sur fixtures, TAS à vérifier après M3 |
-| M3, fidélité (Top Hunter HLE diverge du vrai BIOS) | retour BIOS divergent identifié, correction à faire |
+| M3, fidélité (Top Hunter HLE diverge du vrai BIOS) | requête 1 corrigée, logo divergent |
 
 Coûts de référence, instructions hôte par instruction invitée : `bench_md` 29,52 (portage 28,50), `bench_neogeo68k`
 21,61 (portage 21,45). Un recul se consigne et s’explique.
 
 ## Prochaine action
 
-**M3, fidélité Neo Geo.** Corriger le retour de la requête 0 en mode attente dans
-`targets/neogeo/runtime/neogeo_bios_hle.c` (H_RETURN). Le HLE se gare à $C1FF00 pendant
-243 trames. Le BIOS euro passe par $C112D2 puis écrit USER_REQUEST=1 à $10FD81
-depuis $C113D2 (f282). Vérifier le chemin synthétique avant de le réutiliser, préserver le lancement direct.
-Comparer avec `deepeel desync events CAPTURE --with-pc --device main --address 0x10fd81`
-sur `--dsy-events --dsy-boot 282 CAPTURE` (DEEPEEL_DSY_FROM=279). Vérifier aussi l’image f285.
-Reproduire sans TAS avec `python3 tests/neogeo_boot_desync.py build/deepeel ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m3boot`.
+**M3, fidélité Neo Geo.** Localiser avec `deepeel desync events --with-pc` le premier écart
+du chemin logo f283–285 avant le stationnement à $C1FF00. Examiner `menu_17e26`, `launch_jmp`
+et H_RETURN dans `targets/neogeo/runtime/neogeo_bios_hle.c`. Capturer avec
+`DEEPEEL_DSY_FROM=282` et `--dsy-events --dsy-boot 285 CAPTURE`. USER_REQUEST identique
+f282–290, écriture HLE en avance de 4 cycles f282. WRAM différente f284, image f285.
+Reproduire sans TAS avec `python3 tests/neogeo_boot_desync.py build-nolto/deepeel ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m3boot`.
 
 Neo Geo terminé sur `BRA.S -2` en ROM P fixe après les vecteurs. Oracle `NG_M68K_COUNTED=1`,
 capture `NG_WAKE_TRACE` de `test_ng_wake`, comparaison via `tests/ng_wake_desync.py`.
