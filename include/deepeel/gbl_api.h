@@ -33,6 +33,7 @@ typedef struct DpGblApi {
     /* the boot ROM rewritten as native code (m0boy gbl_boot_hle.h): 0 = hand-off
      * reached, 1 = locked, < 0 = variant not run by this instance */
     int (*boot_hle)(int variant, const GblBootInput *in, GblBootInfo *out);
+    const char *(*boot_hle_reason)(int variant);   // NULL when this build runs the variant
     uint32_t (*state_bytes)(void);
     void (*state_io)(void (*io)(void *data, uint32_t bytes, void *ctx), void *ctx, int load);
     /* the named fields of what state_io streams (gbl.h) */

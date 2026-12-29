@@ -236,5 +236,5 @@ programme, le code généré est petit ; réglage conservé. Fixture synthétiqu
 `MGB` est pris par le HLE : programme DMG, `A = $FF` à la passation (documentation publique, **non vérifié** faute de
 mesure). Chaque variante de `GblBootVariant` s’exécute ou donne sa raison (`gbl_boot_hle_reason`) : `DMG0` et `CGB0`
 ne sont pas écrits faute d’image ou de mesure ; les programmes SameBoy sont des logiciels libres, pas un matériel.
-CTest `meta_boot_variants` (m0boy). Restent : `DMG0` et `CGB0`, et l’usage de la raison dans `desync gb-boot`.
+CTest `meta_boot_variants` (m0boy). `desync gb-boot` affiche la raison. Restent : `DMG0` et `CGB0`.
 

@@ -217,6 +217,7 @@ extern void ${p}gbl_reset(void);
 extern void ${p}gbl_power_on(void);
 extern void ${p}gbl_skip_boot(void);
 extern int ${p}gbl_boot_hle(int variant, const GblBootInput *in, GblBootInfo *out);
+extern const char *${p}gbl_boot_hle_reason(int variant);
 extern void ${p}gbl_run(void);
 extern void ${p}gbl_set_buttons(uint8_t pressed);
 extern uint32_t ${p}gbl_state_bytes(void);
@@ -246,7 +247,7 @@ extern void ${p}gbl_apu_set_rate(uint32_t hz);
 extern void ${p}gbl_apu_render(uint8_t *samples, unsigned count);
 extern uint32_t ${p}gbl_bizstate_load(const uint8_t *st, uint32_t n);
 static const DpGblApi inst_${v}_${i} = {
-    ${v}, ${p}gbl_reset, ${p}gbl_power_on, ${p}gbl_skip_boot, ${p}gbl_run, ${p}gbl_set_buttons, ${p}gbl_boot_hle, ${p}gbl_state_bytes, ${p}gbl_state_io, ${p}gbl_state_describe,
+    ${v}, ${p}gbl_reset, ${p}gbl_power_on, ${p}gbl_skip_boot, ${p}gbl_run, ${p}gbl_set_buttons, ${p}gbl_boot_hle, ${p}gbl_boot_hle_reason, ${p}gbl_state_bytes, ${p}gbl_state_io, ${p}gbl_state_describe,
     &${p}gbr, ${p}gbl_io, &${p}gbl_ie, ${p}gbl_wram, ${p}gbl_vram, ${p}gbl_oam, ${p}gbl_hram,
     &${p}gbl_joyp, ${eram_ref}, (const uint8_t *const *)&${p}gbl_rmap, &${p}gbl_frame,
     &${p}gbl_interp_instrs, &${p}gbl_interp_only, &${p}gbl_skip_render, &${p}gbl_cgb,

@@ -186,7 +186,12 @@ static int boot_run(DpMach *m, const uint8_t *rom, const Side *s, BootRun *r) {
     if (s->hle) {
         // a lock spins to the frame budget inside the HLE: the machine is compared where the real one spins
         int rc = dp_gb_boot_hle(m, s->image.variant, s->max_frames);
-        if (rc < 0) return -1;
+        if (rc < 0) {
+            const char *why = m->api->boot_hle_reason ? m->api->boot_hle_reason(s->image.variant) : NULL;
+            fprintf(stderr, "desync gb-boot: the HLE does not run this boot ROM variant%s%s\n", why ? ": " : "",
+                    why ? why : "");
+            return -1;
+        }
         g.done = 1;
         if (rc > 0) { r->locked = 1; r->how = "logo or checksum failure"; }
     } else if (cgb) {
