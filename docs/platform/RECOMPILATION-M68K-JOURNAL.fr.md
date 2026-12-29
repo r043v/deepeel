@@ -1137,3 +1137,12 @@ gain sur un jeu complet.
 - `desync events CAPTURE --video-transfers --first-frame 285` sur output/m3logo/real.dsy et output/m3blank/he.dsy.
 - Trois lignes FIX et trois transferts de contrôle des sprites, mêmes adresses, pas, longueurs et sommes. `desync --domain vram` donne 116 octets différents f284 dès +$0104 contre 4 606 avant.
 - Entrées identiques f282–290, WRAM identique f282–285 puis 29 octets différents f286. Test en échec, PC différent dès f282.
+
+## 29 décembre 2026 — M3, origine des pixels différents à f285
+
+- memscan 0f8abd7d, m0boy e9ab4932 inchangé. `cmake --build build-nolto --target deepeel -j8`.
+- `desync events output/m3logo/real.dsy --first-frame 285 --compare-sprites output/m3blank/he.dsy`, rapport output/m3blank/sprite-report.txt.
+- `--sprite-fetches` relie lectures VRAM et plans C, zoom et palette finale. Même indice de palette partagé avec FIX indiscernable, contraste mesuré sur les lignes où le fond est lu.
+- 72 cellules lues de chaque côté. BIOS, 43 non vides et 40 contrastées sur 224 lignes analysées. HLE, toutes transparentes.
+- 208 pixels différents, tous aux coordonnées contrastées des sprites, retour 1. Référence contre elle-même, 0 écart, retour 0.
+- `--compare-bios` retrouve le piège $C00438. Aucun changement de rendu dans cette étape de diagnostic.

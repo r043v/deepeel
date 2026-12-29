@@ -131,8 +131,11 @@ static void summary_row(Summary *s, long frame, const uint8_t *p) {
     if (kind == NGK_WRITE && dev == 2) s->video_writes++;
 }
 
+static long sprite_fetches(long frame, const DsyBlk *ev, long limit,
+                           const DsyBlk *image, const DsyBlk *other);
+
 // Compare the first execution of each BIOS PC per frame, ignoring IRQ timing.
-static int compare_bios(DsyReader *ref, const char *path, long first, long last, long max) {
+static int compare_frames(DsyReader *ref, const char *path, long first, long last, long max, int sprites) {
     DsyReader other;
     if (!dsy_open(&other, path, 0)) {
         fprintf(stderr, "desync events: cannot read %s\n", path);
@@ -146,7 +149,20 @@ static int compare_bios(DsyReader *ref, const char *path, long first, long last,
     while (ra == 1 && rb == 1) {
         long fa = a.frame, fb = b.frame;
         if (fa > last || fb > last) break;
-        if (fa == fb && fa >= first) {
+        if (fa == fb && fa >= first && sprites) {
+            const DsyBlk *ev = dsy_find(&a, "ng_events");
+            const DsyBlk *ia = dsy_find(&a, "image"), *ib = dsy_find(&b, "image");
+            if (!ev || !ia || !ib || ia->len != 320 * 224 * 4 || ib->len != ia->len) {
+                fprintf(stderr, "f%ld: need reference ng_events and both 320x224 images\n", fa);
+                result = 2;
+                break;
+            }
+            long n = sprite_fetches(fa, ev, max - differences, ia, ib);
+            if (n < 0) { result = 2; break; }
+            differences += n;
+            ++common;
+            if (memcmp(ia->d, ib->d, ia->len)) result = 1;
+        } else if (fa == fb && fa >= first) {
             const DsyBlk *blocks[] = {dsy_find(&a, "ng_events"), dsy_find(&b, "ng_events")};
             size_t cap = 1;
             if (blocks[0]) cap += 2 * (blocks[0]->len / 28);
@@ -184,7 +200,7 @@ static int compare_bios(DsyReader *ref, const char *path, long first, long last,
     if (rb == 1) dsy_rec_free(&b);
     dsy_close(&other);
     if (ra < 0 || rb < 0 || !common) result = 2;
-    printf("%zu common BIOS PCs checked across matching frames\n", common);
+    if (!sprites) printf("%zu common BIOS PCs checked across matching frames\n", common);
     return result;
 }
 
@@ -255,10 +271,130 @@ static long video_transfers(long frame, const DsyBlk *ev, long limit, int *step)
     return shown;
 }
 
+/* A sprite fetch is an attribute/code pair followed by two four-plane
+ * reads. Count nontransparent samples after zoom, before layer priority. */
+static long sprite_fetches(long frame, const DsyBlk *ev, long limit,
+                           const DsyBlk *image, const DsyBlk *other) {
+    static const uint16_t masks[16] = {
+        0x0080, 0x0880, 0x0888, 0x2888, 0x288a, 0x2a8a, 0x2aaa, 0xaaaa,
+        0xaaea, 0xbaea, 0xbaeb, 0xbbeb, 0xbbef, 0xfbef, 0xfbff, 0xffff
+    };
+    struct Cell { unsigned code, rows, pixels, changed, contrast; };
+    struct Cell *cells = calloc(0x4000, sizeof *cells);
+    if (!cells) return -1;
+    unsigned zoom[512] = {0}, fetched = 0, active = 0, total = 0;
+    /* Match the last sprite at each X against the final palette stream.
+     * A FIX pixel using the same pen is indistinguishable here. */
+    unsigned owner[320] = {0}, pen[320] = {0}, colors[320];
+    unsigned x0 = 0, width = 0, col = 0, contrast = 0, contributing = 0, lines = 0;
+    unsigned scan = 0, different = 0, overlap = 0;
+    uint64_t cycle = 0;
+    int background = -1;
+    for (size_t off = 0; off + 28 <= ev->len; off += 28) {
+        const uint8_t *p = ev->d + off;
+        if (p[8] != NGK_READ || p[9] != 2) continue;
+        if (cycle != row_u64(p, 0)) {
+            cycle = row_u64(p, 0);
+            memset(owner, 0, sizeof owner);
+            col = width = x0 = 0;
+            background = -1;
+        }
+        if (p[10] == NGD_PALETTE && col < 320) {
+            unsigned index = row_u32(p, 12) / 2;
+            colors[col] = row_u32(p, 24);
+            if (index == 0xfff) background = (int)colors[col];
+            if (pen[col] != index) owner[col] = 0;
+            if (++col == 320) {
+                if (background >= 0) ++lines;
+                for (unsigned x = 0; x < 320; ++x) {
+                    size_t pos = (scan * 320u + x) * 4u;
+                    int changed = image && scan < 224 && memcmp(image->d + pos, other->d + pos, 4);
+                    different += changed;
+                    if (background < 0 || !owner[x] || colors[x] == (unsigned)background) continue;
+                    overlap += changed;
+                    struct Cell *hit = &cells[owner[x] - 1];
+                    if (!hit->contrast++) ++contributing;
+                    ++contrast;
+                }
+                ++scan;
+            }
+            continue;
+        }
+        if (p[10] != NGD_VRAM) continue;
+        unsigned addr = row_u32(p, 12);
+        if (addr >= 0x8400 && addr < 0x8600) x0 = row_u32(p, 24) >> 7;
+        if (addr >= 0x8000 && addr < 0x8200) {
+            x0 = (x0 + width) & 511;
+            width = 1 + ((row_u32(p, 24) >> 8) & 15);
+            zoom[addr - 0x8000] = masks[width - 1];
+        }
+        if (addr >= 0x8000 || !(addr & 1) || off + 112 > ev->len) continue;
+        const uint8_t *code = p + 28;
+        if (row_u32(code, 12) != addr - 1 || !zoom[addr / 64]) continue;
+        int valid = 1;
+        for (unsigned j = 1; j <= 3; ++j) {
+            const uint8_t *q = p + 28 * j;
+            if (q[8] != NGK_READ || q[9] != 2 || q[10] != (j == 1 ? NGD_VRAM : NGD_C)
+                || row_u64(q, 0) != row_u64(p, 0)) valid = 0;
+        }
+        if (!valid) continue;
+        struct Cell *cell = &cells[addr / 2];
+        unsigned attr = row_u32(p, 24);
+        unsigned tile = row_u32(code, 24) | ((attr & 0xf0) << 12);
+        if (!cell->rows) { cell->code = tile; ++fetched; }
+        if (cell->code != tile) cell->changed = 1;
+        ++cell->rows;
+        unsigned dst = x0;
+        for (unsigned half = 0; half < 2; ++half) {
+            uint32_t bits = row_u32(p + 28 * (2 + half), 24);
+
+            for (unsigned x = 0; x < 8; ++x) {
+                if (!(zoom[addr / 64] & (0x8000u >> (8 * half + x)))) continue;
+                uint32_t planes = bits >> ((attr & 1) ? 7 - x : x);
+                unsigned pixel = ((planes >> 24) & 1) | ((planes >> 7) & 2)
+                               | ((planes >> 14) & 4) | ((planes << 3) & 8);
+                if (pixel) {
+                    ++cell->pixels;
+                    if (dst < 320) {
+                        owner[dst] = 1 + addr / 2;
+                        pen[dst] = (attr >> 8) * 16 + pixel;
+                    }
+                }
+                dst = (dst + 1) & 511;
+            }
+        }
+        off += 84;
+    }
+    long shown = 0;
+    for (unsigned i = 0; i < 0x4000; ++i) {
+        const struct Cell *c = &cells[i];
+        if (!c->pixels) continue;
+        ++active;
+        total += c->pixels;
+        if (shown >= limit) continue;
+        printf("f%ld sprite=%u row=%u vram+%04x tile=%04x%s reads=%u opaque=%u contrast=%u\n",
+               frame, i / 32, i % 32, i * 4, c->code, c->changed ? "*" : "", c->rows, c->pixels, c->contrast);
+        ++shown;
+    }
+    printf("f%ld sprite cells=%u nonempty=%u opaque=%u before clipping and priority\n",
+           frame, fetched, active, total);
+    printf("f%ld lines with backdrop=%u contrasting cells=%u pixels=%u\n",
+           frame, lines, contributing, contrast);
+    if (image && scan == 224)
+        printf("f%ld changed pixels=%u matching sprite contrast=%u outside=%u\n",
+               frame, different, overlap, different - overlap);
+    else if (image) {
+        fprintf(stderr, "f%ld: incomplete scanout (%u lines)\n", frame, scan);
+        shown = -1;
+    }
+    free(cells);
+    return shown;
+}
+
 int dp_desync_ng_events(int argc, char **argv) {
     const char *path = NULL, *compare = NULL;
     int want_write = 1, want_read = 0, want_exec = 0, summary = 0, landmarks = 0;
-    int with_pc = 0, runs = 0, transfers = 0, step = 0;
+    int sprites = 0, with_pc = 0, runs = 0, transfers = 0, step = 0;
     long first_frame = 0, last_frame = 0x7fffffffL, max = 4096;
     uint32_t addr[256]; int naddr = 0; int device = -1;
     for (int i = 0; i < argc; i++) {
@@ -269,10 +405,12 @@ int dp_desync_ng_events(int argc, char **argv) {
         else if (!strcmp(a, "--exec")) { want_exec = 1; want_write = want_read = 0; }
         else if (!strcmp(a, "--both")) { want_read = 1; want_write = 1; }
         else if (!strcmp(a, "--all")) { want_read = 1; want_write = 1; want_exec = 1; }
+        else if (!strcmp(a, "--sprite-fetches")) sprites = 1;
         else if (!strcmp(a, "--video-transfers")) transfers = 1;
         else if (!strcmp(a, "--write-runs")) runs = 1;
         else if (!strcmp(a, "--with-pc")) with_pc = 1;
         else if (!strcmp(a, "--compare-bios")) compare = NEXT;
+        else if (!strcmp(a, "--compare-sprites")) { compare = NEXT; sprites = 1; }
         else if (!strcmp(a, "--summary")) summary = 1;
         else if (!strcmp(a, "--landmarks")) landmarks = 1;
         else if (!strcmp(a, "--first-frame")) first_frame = atol(NEXT);
@@ -288,13 +426,13 @@ int dp_desync_ng_events(int argc, char **argv) {
         else { fprintf(stderr, "desync events: unknown option %s\n", a); return 2; }
     }
     if (!path) {
-        fprintf(stderr, "usage: desync events CAPTURE.dsy [--writes|--reads|--exec|--both|--all] [--summary|--landmarks|--video-transfers|--write-runs|--compare-bios OTHER.dsy] [--with-pc] [--first-frame N] [--last-frame N] [--address A]... [--device main|sound|video|board] [--max N]\n");
+        fprintf(stderr, "usage: desync events CAPTURE.dsy [--writes|--reads|--exec|--both|--all] [--summary|--landmarks|--sprite-fetches|--video-transfers|--write-runs|--compare-bios OTHER.dsy|--compare-sprites OTHER.dsy] [--with-pc] [--first-frame N] [--last-frame N] [--address A]... [--device main|sound|video|board] [--max N]\n");
         return 2;
     }
     DsyReader r;
     if (!dsy_open(&r, path, 0)) { fprintf(stderr, "desync events: cannot read %s\n", path); return 2; }
     if (compare) {
-        int status = compare_bios(&r, compare, first_frame, last_frame, max);
+        int status = compare_frames(&r, compare, first_frame, last_frame, max, sprites);
         dsy_close(&r);
         return status;
     }
@@ -307,6 +445,14 @@ int dp_desync_ng_events(int argc, char **argv) {
     while (dsy_next(&r, &rec) == 1) {
         const DsyBlk *ev = dsy_find(&rec, "ng_events");
         if (ev && rec.frame >= first_frame && rec.frame <= last_frame) {
+            if (sprites) {
+                long n = sprite_fetches(rec.frame, ev, max - shown, NULL, NULL);
+                dsy_rec_free(&rec);
+                if (n < 0) { dsy_close(&r); return 2; }
+                shown += n;
+                if (shown >= max) break;
+                continue;
+            }
             if (runs || transfers) {
                 shown += transfers ? video_transfers(rec.frame, ev, max - shown, &step)
                                    : write_runs(rec.frame, ev, max - shown);
