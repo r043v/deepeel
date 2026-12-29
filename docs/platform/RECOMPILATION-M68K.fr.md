@@ -1,5 +1,35 @@
 # Recompilation 68000 — contexte permanent et plan de reprise
 
+## Reprise : lire ceci d’abord (après chaque remise à zéro de la session)
+
+**Où travailler.** Toujours dans `/home/m/dev/memscan` (`master`) et `/home/m/dev/m0boy` (`main`). Pas de clone,
+pas de copie dans `/tmp`, pas de branche annexe. Les autres agents travaillent ailleurs.
+
+**Au début.** `git status` puis `git pull --rebase` dans les deux dépôts. Des fichiers modifiés ou neufs trouvés là
+sont le travail de la session précédente : les finir et les commiter, ne pas les contourner.
+
+**À la fin de chaque étape, sans attendre qu’on le demande.** Tests de l’étape, puis commit de tout ce qui a été
+fait (fichiers neufs compris), `git pull --rebase` et `git push` dans les deux dépôts. Signature
+`Co-Authored-By: Codex <noreply@openai.com>`. Mettre à jour le tableau et la prochaine action ci-dessous.
+
+**Journal.** Une entrée par étape, pas par variante de test.
+
+| Étape | État au 29 décembre 2026 |
+|---|---|
+| M0, référence | fait |
+| M1, chaîne complète et mapper MD | fait |
+| M2, vues et invalidation | fait, limites écrites dans le journal |
+| M2a, flot aléatoire | fait |
+| M2bis, campagne native | éclaireurs branchés |
+| **M3, fidélité** | **ouvert : Top Hunter en HLE diverge du vrai BIOS, parité en échec** |
+| M4, portage commun | en cours (appels directs `BSR`, `JSR`) ; gain de temps hôte jamais mesuré |
+| M5, temps natif | pas commencé |
+
+**Prochaine action, une seule.** Mesurer M4 : `bench_md` et `bench_neogeo68k` avec et sans les appels directs,
+consigner le résultat. Puis revenir à M3 avant toute nouvelle variante de M4 : compteurs de crédit et miroirs
+d’entrée de Top Hunter, trames 556 à 571, avec `deepeel desync`. Les « prochaine action » plus bas dans ce
+document sont l’historique.
+
 Audit du 28 décembre 2026 sur deepeel `cd243ca2` et m0boy `a801a6f2` (dépôt voisin `../m0boy`). Périmètre PC. Trois utilisateurs du cœur commun, deux CPU principaux et un CPU sonore. L’ordre général Saturn, GBA puis GP32 reste en vigueur. Les numéros ci-dessous indiquent les dépendances du chantier 68000.
 
 **Décision de départ.** Conserver l’émetteur commun. Le premier risque à lever est la sélection du bon code quand le même PC désigne plusieurs programmes. Le cas le plus net est la fenêtre Neo Geo à `$200000`. La génération actuelle laisse les banques suivantes à l’interpréteur. Sur Saturn, la version du code dépend du contenu de la RAM sonore.
@@ -44,7 +74,7 @@ Lecture de code sur m0boy `a801a6f2` et deepeel, sans essai.
 | Manque | Constat | À faire, et à quelle étape |
 |---|---|---|
 | Natif en campagne | MD et Neo Geo activent maintenant les éclaireurs sur états. Les travailleurs instrumentés continuent de relever les lectures. | Voir M2bis pour les replis, les empreintes et le coût de reconstruction sur cartouches synthétiques. |
-| **Mapper Mega Drive** | `md_full_bus.c` ne traite en `$A130xx` que la SRAM (`$A130F1`) ; les registres de banque `$A130F3` à `$A130FF` manquent, et `generator.cpp` note que la cartouche n'a pas de mapper. Les cartouches de plus de 4 Mio à banques ne sont donc pas couvertes. | À M1, avec la Neo Geo : même problème de « même PC, autre code ». Fixture à deux banques ; refus explicite tant que ce n'est pas écrit. Recenser aussi EEPROM et SVP, et écrire ce qui reste dehors. |
+| **Mapper Mega Drive** (fait à M1) | Constat du 28 décembre : `md_full_bus.c` ne traitait en `$A130xx` que la SRAM (`$A130F1`) ; les registres de banque `$A130F3` à `$A130FF` manquent, et `generator.cpp` note que la cartouche n'a pas de mapper. Les cartouches de plus de 4 Mio à banques ne sont donc pas couvertes. | À M1, avec la Neo Geo : même problème de « même PC, autre code ». Fixture à deux banques ; refus explicite tant que ce n'est pas écrit. Recenser aussi EEPROM et SVP, et écrire ce qui reste dehors. |
 | ROM Neo Geo chiffrées | `neogeo_rom.c` demande un P-ROM déchiffré et refuse les jeux MAME chiffrés. | Hors du périmètre 68000 : le déclarer dans ce plan, avec le format attendu. |
 | HLE du BIOS Neo Geo | Le [journal Neo Geo](neogeo/JOURNAL.fr.md) signale Top Hunter bloqué au titre. La parité sur 2 000 trames depuis un état de jeu dans `../m0boy/docs/NEOGEO-HLE.fr.md` ne tranche pas le cas du démarrage à froid. | À M3 : retester à froid avec `deepeel desync` contre le vrai BIOS, vérifier le mode de démarrage effectif de chaque capture (sélection automatique possible de `neogeo.zip`), puis fixer un test de régression. Aucun BIOS ne doit rester nécessaire. |
 | Films TAS | Aucune étape ne rejoue un film. Le film Mega Drive doit se rejouer en fidèle et en portage sans être adapté, et des ruptures sont déjà connues ([émulateurs](../EMULATEURS.fr.md)). | À M3 et M5 : un film de référence par machine, métadonnées par l'API TASVideos ; consigner la première trame de rupture avant et après. |
