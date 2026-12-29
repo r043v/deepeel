@@ -29,7 +29,7 @@ suite, avec `deepeel desync`.
 
 **Vérification préalable terminée le 29 décembre.** Les tests d’entraînement, d’inférence et de capture passent.
 Le correctif HLE euro reproduit ses résultats partiels. La divergence de Top Hunter reste en M3 après M5.
-Reprendre directement M4 à la prochaine session.
+M4 validée sur fixtures, reprendre à M5.
 
 | Étape | État au 29 décembre 2026 |
 |---|---|
@@ -39,7 +39,7 @@ Reprendre directement M4 à la prochaine session.
 | M2a, flot aléatoire | fait |
 | M2bis, campagne native | éclaireurs MD et Neo Geo vérifiés sur deux profils |
 | **M3, fidélité** | **ouvert : Top Hunter en HLE diverge du vrai BIOS, parité en échec** |
-| M4, portage commun | en cours (appels directs `BSR`, `JSR`) ; gain de temps hôte jamais mesuré |
+| M4, portage commun | fait sur MD et Neo Geo, retours contrôlés et registres locaux, temps CPU mesuré |
 | M5, temps natif | pas commencé |
 
 **Mesure du 29 décembre** (instructions hôte par instruction invitée, natif) : `bench_md` **29,53**,
@@ -47,12 +47,10 @@ Reprendre directement M4 à la prochaine session.
 l’entraînement : la trame entière perdait sa boucle spécialisée (`resume == 0`). Corrigé ; lancer ces deux bancs à la
 fin de chaque étape qui touche le runtime.
 
-**Prochaine action, une seule.** Finir l’implémentation de M4, telle que décrite au tableau des étapes plus bas :
-reconstruire les fonctions et les retours pour les appels prouvés, garder les registres du 68000 dans des variables
-locales, les remettre à plat aux sorties, IRQ et retours atypiques, garder le mode fidèle sélectionnable. Puis
-mesurer le gain avec `--md-port` et `--neogeo-port`. Pas de nouvelle variante de test sans code nouveau à couvrir.
-Ensuite M5. Les « prochaine action » plus bas dans ce
-document sont l’historique.
+**Prochaine action, une seule.** M5, temps natif. Commencer par le son Saturn. Identifier une boucle
+d’attente sans effet de bord, prouver son réveil par le SCSP ou une commande SH-2 et vérifier avec
+`deepeel desync` le réveil, l’état et le PCM face au chemin fidèle. Conserver le comptage si la preuve
+manque. Suivre ensuite le tableau M5. M3 reste différée. Les prochaines actions du journal sont historiques.
 
 Audit du 28 décembre 2026 sur deepeel `cd243ca2` et m0boy `a801a6f2` (dépôt voisin `../m0boy`). Périmètre PC. Trois utilisateurs du cœur commun, deux CPU principaux et un CPU sonore. L’ordre général Saturn, GBA puis GP32 reste en vigueur. Les numéros ci-dessous indiquent les dépendances du chantier 68000.
 
@@ -74,7 +72,7 @@ Dans m0boy, `targets/m68k/runtime/m68k_{cpu,ops,time,interp,native,wait,trace}.h
 
 ### Jusqu’où va le portage ?
 
-`--md-port` et `--neogeo-port` spécialisent des accès constants et produisent `port_waits.txt`. L’émetteur traduit en appels C directs les BSR.S, BSR.W et JSR absolus courts, absolus longs ou relatifs au PC dont la cible est traduite dans la même vue mémoire, y compris au sein d’une région. Il empile encore le retour invité, recharge le temps et vérifie le PC à la sortie. Le marqueur « direct return » du RTS précède le corps ordinaire. Les régions et budgets subsistent. Une attente listée ne prouve pas qu’un événement natif la réveille. Le chemin RAM Saturn reste à évaluer séparément.
+`--md-port` et `--neogeo-port` spécialisent des accès constants et produisent `port_waits.txt`. L’émetteur traduit en appels C directs les BSR.S, BSR.W et JSR absolus courts, absolus longs ou relatifs au PC dont la cible est traduite dans la même vue mémoire, y compris au sein d’une région. Les fonctions C conservent leurs entrées multiples pour la reprise en milieu de région. L’appel empile le retour invité. Seul un RTS avec PC et A7 attendus peut reprendre directement l’appelant si la tranche reste ouverte et la vue stable. Les suites de calcul sans interaction avec la machine gardent Dn et An en variables locales. Les régions et budgets subsistent. Une attente listée ne prouve pas qu’un événement natif la réveille. Le chemin RAM Saturn reste à évaluer séparément.
 
 ## Plan et preuves de sortie
 
@@ -108,7 +106,7 @@ Lecture de code sur m0boy `a801a6f2` et deepeel, sans essai.
 
 Hors périmètre, à dire explicitement : Mega CD, 32X et Neo Geo CD.
 
-**Ordre conseillé :** M0, M1 (avec le mapper MD), M2, M2a, M2bis, M3, M4, M5. Le natif en campagne passe avant la fidélité
+**Ordre retenu le 29 décembre.** M0, M1 (avec le mapper MD), M2, M2a, M2bis, M4, M5, M3. Le natif en campagne passe avant la fidélité
 fine et le portage : il accélère toute la couverture dont les étapes suivantes dépendent.
 
 ## Journal de reprise — 28 décembre 2026
@@ -1037,3 +1035,64 @@ Top Hunter 6651M à froid renvoie 1 comme prévu. Les quatre compteurs contrôl�
 en HLE concordent avec la référence de 559 à 569. À 570, FD81 vaut 02 en HLE
 contre 03 dans la référence et FDB4 vaut respectivement 00 et 02 (03 avec
 la puce émulée). La parité reste ouverte en M3. Suite unique en tête du plan, M4.
+
+### 29 décembre 2026 — M4, registres locaux et retours contrôlés
+
+Bases deepeel `e184c1be` et m0boy `8a5c28a6`. Aucun film rejoué.
+Les entrées de sous-programmes connues dans une même vue restent des
+entrées de fonctions C à plusieurs points de reprise. Le résultat de la
+fonction distingue maintenant RTS des autres sorties. Le retour direct
+vérifie aussi A7 avant de poursuivre. Le compteur Neo Geo est publié avant
+l’appel et le dernier opcode du sous-programme est conservé à la remontée.
+Les registres Dn et An des suites de calcul sont locaux. Les entrées
+externes les rechargent et les sorties les publient, même en fin de
+tranche avec des drapeaux différés. Les accès au bus et les appels
+séparent les suites. La RAM sonore Saturn conserve son mode gardé.
+
+```sh
+cmake --build build --target m0recomp -j6
+cmake -S ../m0boy -B build/m4-unit -DBUILD_TESTS=ON -DBUILD_LTO=OFF -DCMAKE_BUILD_TYPE=Release
+cmake --build build/m4-unit --target m68k_calls_test m68k_forms_md_test m68k_forms_ng_test saturn_sound_cpu_test m68k_runtime_test m68k_illegal_test saturn_sound_test md_vulkan_test neogeo_vulkan_test -j4
+ctest --test-dir build/m4-unit -R '^(saturn_sound|saturn_sound_cpu|m68k_calls|m68k_runtime|m68k_illegal|m68k_forms_md|m68k_forms_ng|megadrive_vulkan|neogeo_vulkan)$' --output-on-failure
+ctest --test-dir build -R '^m68k_flow$' -V
+ctest --test-dir build -R '^(md_ssf2_chain|ng_banks_chain|md_wram_chain|bench_md|bench_neogeo68k)$' --output-on-failure -j2
+python3 tests/bench_platforms.py --deepeel build/deepeel --m0recomp build/bin/m0recomp --work build/m4-bench md md_port neogeo68k neogeo68k_port
+```
+
+Les neuf tests m0boy et les cinq contrôles des chaînes et bancs passent.
+Le test `m68k_calls` vérifie le C produit en fidèle et en portage, notamment
+l’écriture partielle de D0, la publication de A0 et le contrôle du retour.
+Les tests de formes comparent le mode fidèle à l’interpréteur.
+
+Coût différentiel sur fixtures, en instructions hôte par instruction invitée.
+La boucle MD avec BSR et RTS passe de 29,52 à 28,50 (−3,46 %).
+La boucle Neo Geo sans appel passe de 21,61 à 21,45 (−0,74 %).
+Ces écarts comparent les deux modes complets et ne permettent pas
+d’attribuer séparément le gain à chaque modification.
+
+`m68k_flow` passe en 354,04 s avec 54 comparaisons `deepeel desync`
+contre `--interp` sur les graines 68000 et 68001. La récursion, la limite
+de profondeur, les IRQ, les retours modifiés et les reprises après repli
+restent couverts. Révision m0boy publiée pour M4, `e32a0470`.
+
+Temps CPU hôte sur 2 000 trames, médiane de neuf passages par mode sur
+le même cœur, ordre inversé à chaque passage. Depuis `build/m4-bench`,
+avec `SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy`, répéter pour
+`s=""` puis `s="_port"` en alternant l’ordre.
+
+```sh
+taskset -c 4 perf stat -x, -e task-clock "md$s/p128/build/md_pc" --frames 2000
+taskset -c 4 perf stat -x, -e task-clock "neogeo68k$s/p_compute/build/neogeo_host" "neogeo68k$s/ng_compute.zip" --frames 2000
+```
+
+| Fixture | Fidèle | Portage | Variation |
+|---|---:|---:|---:|
+| MD K=128 | 124,82 ms | 123,93 ms | −0,71 % |
+| Neo Geo compute | 239,28 ms | 230,58 ms | −3,64 % |
+
+Sur MD, 296 003 puis 60 002 entrées natives et aucun repli. Les empreintes
+d’exécution, d’image et de son coïncident. Sur Neo Geo, même empreinte
+d’état et 57 957 322 instructions invitées dans les deux modes. Ces temps
+incluent le démarrage et le reste de la machine. Le faible écart MD est à
+interpréter avec prudence. Ces mesures sur cet hôte ne prédisent pas le
+gain sur un jeu complet.

@@ -1254,8 +1254,8 @@ def md_rom(K):
     return bytes(rom)
 
 
-def bench_md(args):
-    work = pathlib.Path(args.work) / "md"
+def bench_md(args, port=False):
+    work = pathlib.Path(args.work) / ("md_port" if port else "md")
     work.mkdir(parents=True, exist_ok=True)
     frames = 20
     K1, K2, loop_len = 64, 128, 10
@@ -1266,7 +1266,8 @@ def bench_md(args):
         plain = build_project(args.m0recomp, "megadrive", "pc", rp, work / f"plain{K}")
         cov = work / f"md{K}.cov"
         run(plain, "--frames", "2", "--interp", "--coverage", cov)
-        exe = build_project(args.m0recomp, "megadrive", "pc", rp, work / f"p{K}", cov)
+        exe = build_project(args.m0recomp, "megadrive", "pc", rp, work / f"p{K}", cov,
+                            extra=("--md-port",) if port else ())
         vals[K] = {}
         for mode in ("native", "interp"):
             cmd = [exe, "--frames", str(frames)]
@@ -1277,7 +1278,7 @@ def bench_md(args):
     return {"native": (vals[K2]["native"] - vals[K1]["native"]) / guest,
             "interp": (vals[K2]["interp"] - vals[K1]["interp"]) / guest,
             "guest_delta": guest,
-            "fixture": "MD 68000 VBlank STOP + 10-instruction compute loop with RAM and BSR/RTS K=64/128 20 frames"}
+            "fixture": ("port: " if port else "") + "MD 68000 VBlank STOP + 10-instruction compute loop with RAM and BSR/RTS K=64/128 20 frames"}
 
 
 # --------------------------------------------------------------------------
@@ -1420,8 +1421,8 @@ def neogeo_68k_cart(path, code):
             z.writestr(name, data)
 
 
-def bench_neogeo_68k(args):
-    work = pathlib.Path(args.work) / "neogeo68k"
+def bench_neogeo_68k(args, port=False):
+    work = pathlib.Path(args.work) / ("neogeo68k_port" if port else "neogeo68k")
     work.mkdir(parents=True, exist_ok=True)
     frames = 5
     # MOVEA.L #$100000,A0; loop: MOVE.W (A0),D4; ADD.W D4,D0; EOR.W D0,(A0);
@@ -1437,7 +1438,9 @@ def bench_neogeo_68k(args):
         cov = work / f"ng_{tag}.cov"
         run(args.deepeel, "neogeo", "explore", rp, "--attract-frames", "0",
             "--max-total", "200000", "--max-steps", "200", "--cov", cov)
-        data[tag] = (build_project(args.m0recomp, "neogeo", "desktop", rp, work / f"p_{tag}", cov), rp)
+        exe = build_project(args.m0recomp, "neogeo", "desktop", rp, work / f"p_{tag}", cov,
+                            extra=("--neogeo-port",) if port else ())
+        data[tag] = (exe, rp)
     vals, count = {}, {}
     for tag, (exe, rp) in data.items():
         vals[tag] = {}
@@ -1454,7 +1457,7 @@ def bench_neogeo_68k(args):
     return {"native": (vals["compute"]["native"] - vals["idle"]["native"]) / guest,
             "interp": (vals["compute"]["interp"] - vals["idle"]["interp"]) / guest,
             "guest_delta": guest,
-            "fixture": "Neo Geo synthetic cart 68000 6-instruction loop minus a DIVU loop, 5 frames"}
+            "fixture": ("port: " if port else "") + "Neo Geo synthetic cart 68000 6-instruction loop minus a DIVU loop, 5 frames"}
 
 
 # --------------------------------------------------------------------------
@@ -1913,9 +1916,11 @@ PLATFORMS = {
     "pcecd": bench_pcecd,
     "snes": bench_snes,
     "md": bench_md,
+    "md_port": lambda a: bench_md(a, True),
     "vectrex": bench_vectrex,
     "neogeo": bench_neogeo,
     "neogeo68k": bench_neogeo_68k,
+    "neogeo68k_port": lambda a: bench_neogeo_68k(a, True),
     "ngp": bench_ngp,
     "ws": bench_ws,
     "ws_port": lambda a: bench_ws(a, True),
