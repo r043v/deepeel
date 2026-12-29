@@ -629,9 +629,8 @@ sans objet.
 
 ## 6502-4, préalable : les sorties de la boucle PCE — 29 décembre 2026
 
-Deux sorties vers l’aiguilleur par tour dans le banc PCE : `jmp loop`, qui vise une autre région, et le `rts` d’un
-`jsr` resté dans la même région. La première porte un indice (`pce_gen_next`) : la recherche se réduit à une
-comparaison. La seconde fait une recherche par table. Piste : au `rts`, reprise gardée vers les retours connus des
-`jsr` de la région (`PC` dépilé comparé, contexte MPR inchangé, contrôle de budget en fidèle). Non implémentée : le
-gain attendu est de quelques pour cent et n’est pas démontré. La généralisation de la formation des régions avec la
-SNES (points 1 à 3) reste entière.
+Deux entrées dans le code traduit par tour (`callgrind` : 32 026 et 32 025 appels des deux régions) : le `bne` vers
+la région suivante et le `jmp loop` vers la première. Les deux portent un indice (`pce_gen_next`), la recherche se
+réduit à une comparaison. Le `rts` reste dans sa région par la reprise gardée déjà en place (`ret:`). Aucun gain à
+attendre de ce côté sur ce programme ; une première analyse attribuait à tort une recherche au `rts`. La
+généralisation de la formation des régions avec la SNES (points 1 à 3) reste entière.
