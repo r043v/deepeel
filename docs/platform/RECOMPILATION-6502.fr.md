@@ -461,7 +461,7 @@ tmp/6502-1b/deepeel-build/desync/desync syncpoints tmp/6502-1b/reference/interp_
 
 **Non fait ou non vérifié.** Les `ctest` complets de m0boy et de deepeel n'ont pas été relancés (seuls les tests nommés ci-dessus et `desync_syncpoints` l'ont été) ; le binaire `deepeel` complet courant et la suite de ses tests n'ont pas été reconstruits/exécutés, seule la cible `desync` l'a été. Les scénarios de jeu réels, BIOS ou 600 trames avec mesure ms/trame, replis, recherches et taille de code restent pour les étapes suivantes. Aucune trace de bus exhaustive n'a été comparée (les empreintes d'état incluent MDR/bus ouvert, WRAM et lignes IRQ ; le fixture audio vérifie le son). Le portage SNES `--snes-port` n'a pas été remesuré sur le banc.
 
-**Prochaine action — 6502-1c.** Établir les tests de fidélité de la section suivante (frontières de région, événements matériels, corpus externes, différentiel aléatoire).
+La suite est en tête de ce fichier.
 
 ### 29 décembre 2026 — 6502-1c (partie NES) : corpus externe, différentiel et fidélité NES
 
