@@ -114,3 +114,13 @@ Première divergence publiée, fidèle contre `--gba-port` sur `fix_gba_video.gb
 identiques, son identique. Cause probable, non démontrée : le portage ne compte pas le temps, l’écriture faite
 pendant la ligne 0 prend effet avant son tracé. `desync screens` accepte désormais les suites d’images et donne les
 lignes et colonnes du premier écart. Le relevé antérieur « 11 pixels » comptait 33 octets comme 11 pixels.
+
+## Étape 15, premier lot — 30 décembre 2026
+
+`MultiBoot` (`0x25`) est écrit : sans câble, le service échoue (`r0 = 1`), sa durée n’est pas modélisée ; fixture dans
+`test_gba_parts`. Services GBA restant à écrire, tous du pilote sonore du BIOS : `SoundDriverInit/Mode/Main/VSync`,
+`SoundChannelClear` (`0x1A`–`0x1E`), lecteur de musique (`0x20`–`0x24`), `SoundDriverVSyncOff/On` et
+`SoundGetJumpList` (`0x28`–`0x2A`). Ils lisent et écrivent une structure d’état en RAM que rien ici ne mesure : il faut
+comparer au BIOS exécuté par le même cœur, comme pour les autres services. Un appel à l’un d’eux reste signalé
+(`BIOS services missing=`). Le recensement GP32 reste à faire.
+
