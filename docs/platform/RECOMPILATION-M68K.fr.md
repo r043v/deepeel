@@ -43,9 +43,9 @@ cartouche (cycle 56753008 à $C12768, 3266 cycles avant $122). Les autres profil
 
 ZRAM et registres Z80 synchronisés avec SM1 (m0boy `4153277f`, euro à froid). Sans SM1, démarrage simplifié inchangé.
 RTC série euro à froid corrigée (m0boy `3578f119`). Commande 01 maintenue après lecture de la date.
-## Prochaine action M3 — opcode 68000
-
-`build-nolto/deepeel desync output/m3rtc-long/{real,hle}.dsy --domain m68k_regs` à 282. Reste aussi m68k_instructions.
+Attentes HLE (`fe87c4bc`) : `--wait-only --shared-rng` valide 17 domaines de 282 à 749. Reste m68k_instructions à 282.
+## Prochaine action M3 — opcode à 750
+`build-nolto/deepeel desync output/m3op/{real,hle}.dsy --domain m68k_regs --from 750` donne $51C9 contre $4EB9.
 
 ## M6, garde active
 

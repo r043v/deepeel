@@ -1407,3 +1407,11 @@ statique en mémoire, le vrai processeur met aussi N, V et C à 0 (sans effet ic
 - `ninja -C build-nolto deepeel` puis `python3 tests/neogeo_boot_desync.py build-nolto/deepeel ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m3rtc-short`, puis sortie output/m3rtc-long avec `--shared-rng`.
 - 14 domaines identiques sur 519 trames en autonome, 16 sur 4017 avec BIOS partagé, dont rtc et rtc_serial.
 - `build-nolto/deepeel desync output/m3rtc-long/{real,hle}.dsy --show 1` à 282 ne relève plus que opcode et m68k_instructions.
+
+## 29 décembre 2026 — M3, opcodes des attentes
+
+- `build-nolto/deepeel desync events output/m3req/ref282.dsy --exec --device main --first-frame 282 --max 100000` et idem hle282. À $C1871A au cycle 57157644, $66F8 contre $4E73.
+- m0boy `fe87c4bc` renseigne last_opcode pour les instructions exécutées par bios_routine, sans modifier la ROM synthétique.
+- `ninja -C build-nolto deepeel` puis `python3 tests/neogeo_boot_desync.py build-nolto/deepeel ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m3op` valide 14 domaines sur 519 trames.
+- Même commande avec sortie output/m3opwait et `--wait-only --shared-rng` : 17 domaines dont m68k_regs sur 468 trames. Seul m68k_instructions diffère à 282 avec SM1.
+- `desync --domain m68k_regs --from 750` sur les paires output/m3rtc-short et output/m3op confirme le même écart $51C9 contre $4EB9 avant et après.
