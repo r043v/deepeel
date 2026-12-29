@@ -1118,3 +1118,13 @@ gain sur un jeu complet.
 - Premier opcode par PC BIOS commun et par trame. 17 comparaisons, retour 1. Référence contre elle-même, 1 004 comparaisons, retour 0.
 - $C00438 est le piège H_INT1 attendu. À $C17E66 f284, BIOS $4BF9 cycle 57368586, HLE $4EF9 cycle 57364656.
 - `desync events --exec --device main --first-frame 284 --max 50000` confirme le saut vers $000122 au lieu du menu. Correction à suivre.
+
+## 29 décembre 2026 — M3, initialisation du logo
+
+- memscan b66d9d6e, m0boy 0747f60b → ade53f2b. Interception de $C17E66 en attente, requête 1.
+- Effacement des palettes, routines invitées FIX et sprites, tables d’animation et première palette. Lancement direct conservé dans le code.
+- `cmake --build build-nolto --target deepeel -j8`, puis `python3 tests/neogeo_boot_desync.py build-nolto/deepeel ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m3phase`.
+- Premier essai output/m3clear, 46 octets WRAM différents f284. Correction des deux tableaux de 18 mots.
+- `desync events output/m3logo/real.dsy --first-frame 284 --write-runs --max 50000` confirme les bornes $10FC90–B3 et $10FCB4–D7.
+- Entrées identiques sur 9 trames, PC différent dès f282. WRAM identique jusqu’à f284, 16 octets différents f285.
+- Image f285, 624 octets différents contre 203664. Test encore en échec. Temps estimé, motifs et animation à poursuivre.

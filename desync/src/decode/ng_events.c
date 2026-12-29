@@ -188,10 +188,44 @@ static int compare_bios(DsyReader *ref, const char *path, long first, long last,
     return result;
 }
 
+/* Collapse consecutive main CPU stores of the same value and width. */
+static long write_runs(long frame, const DsyBlk *ev, long limit) {
+    const uint8_t *start = NULL;
+    uint32_t next = 0, pc = 0;
+    long count = 0, shown = 0;
+    for (size_t off = 0; ; off += 28) {
+        const uint8_t *p = off + 28 <= ev->len ? ev->d + off : NULL;
+        if (p && (p[9] != 0 || p[8] != NGK_WRITE)) continue;
+        const uint8_t *exec = NULL;
+        for (size_t j = off + 28; p && j + 28 <= ev->len; j += 28) {
+            const uint8_t *q = ev->d + j;
+            if (q[9] != 0) continue;
+            if (row_u64(q, 0) != row_u64(p, 0) || q[8] == NGK_RESET) break;
+            if (q[8] == NGK_EXEC) { exec = q; break; }
+        }
+        if (start && (!exec || pc != row_u32(exec, 12) || next != row_u32(p, 12)
+                   || start[10] != p[10] || row_u32(start, 20) != row_u32(p, 20)
+                   || row_u32(start, 24) != row_u32(p, 24))) {
+            if (count > 1) {
+                printf("pc=%06x count=%ld end=%06x ", pc, count, next - 1);
+                print_row(frame, start);
+                if (++shown >= limit) break;
+            }
+            start = NULL;
+        }
+        if (!p) break;
+        if (!exec) continue;
+        if (!start) { start = p; pc = row_u32(exec, 12); count = 0; }
+        ++count;
+        next = row_u32(p, 12) + row_u32(p, 20);
+    }
+    return shown;
+}
+
 int dp_desync_ng_events(int argc, char **argv) {
     const char *path = NULL, *compare = NULL;
     int want_write = 1, want_read = 0, want_exec = 0, summary = 0, landmarks = 0;
-    int with_pc = 0;
+    int with_pc = 0, runs = 0;
     long first_frame = 0, last_frame = 0x7fffffffL, max = 4096;
     uint32_t addr[256]; int naddr = 0; int device = -1;
     for (int i = 0; i < argc; i++) {
@@ -202,6 +236,7 @@ int dp_desync_ng_events(int argc, char **argv) {
         else if (!strcmp(a, "--exec")) { want_exec = 1; want_write = want_read = 0; }
         else if (!strcmp(a, "--both")) { want_read = 1; want_write = 1; }
         else if (!strcmp(a, "--all")) { want_read = 1; want_write = 1; want_exec = 1; }
+        else if (!strcmp(a, "--write-runs")) runs = 1;
         else if (!strcmp(a, "--with-pc")) with_pc = 1;
         else if (!strcmp(a, "--compare-bios")) compare = NEXT;
         else if (!strcmp(a, "--summary")) summary = 1;
@@ -219,7 +254,7 @@ int dp_desync_ng_events(int argc, char **argv) {
         else { fprintf(stderr, "desync events: unknown option %s\n", a); return 2; }
     }
     if (!path) {
-        fprintf(stderr, "usage: desync events CAPTURE.dsy [--writes|--reads|--exec|--both|--all] [--summary|--landmarks|--compare-bios OTHER.dsy] [--with-pc] [--first-frame N] [--last-frame N] [--address A]... [--device main|sound|video|board] [--max N]\n");
+        fprintf(stderr, "usage: desync events CAPTURE.dsy [--writes|--reads|--exec|--both|--all] [--summary|--landmarks|--write-runs|--compare-bios OTHER.dsy] [--with-pc] [--first-frame N] [--last-frame N] [--address A]... [--device main|sound|video|board] [--max N]\n");
         return 2;
     }
     DsyReader r;
@@ -238,6 +273,12 @@ int dp_desync_ng_events(int argc, char **argv) {
     while (dsy_next(&r, &rec) == 1) {
         const DsyBlk *ev = dsy_find(&rec, "ng_events");
         if (ev && rec.frame >= first_frame && rec.frame <= last_frame) {
+            if (runs) {
+                shown += write_runs(rec.frame, ev, max - shown);
+                dsy_rec_free(&rec);
+                if (shown >= max) break;
+                continue;
+            }
             for (size_t off = 0; off + 28 <= ev->len; off += 28) {
                 const uint8_t *p = ev->d + off;
                 if (summary) { summary_row(&sum, rec.frame, p); continue; }
