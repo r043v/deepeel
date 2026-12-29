@@ -410,6 +410,6 @@ une capture fidèle et une capture portage.
 `tests/test_ws_random.py` (m0boy) produit maintenant des préfixes de segment sur opérandes mémoire, des `REP STOS/MOVS`
 jusqu’à 1 500 tours coupés par l’interruption VBlank (dont source `CS:`) et des `CALL FAR` par des segments alias du
 segment de code (appel proche sous ce `CS`, retour `RETF`). Huit cartouches, couverture complète et amincie, portage :
-état et RAM égaux à l’interpréteur. **Restent pour l’étape 2** : dépassement d’`IP`, changement de banque entre deux
-entrées, immédiat modifié sans toucher l’opcode, comparaison longueur/flot/destination entre analyse et traduction,
+état et RAM égaux à l’interpréteur. Ajouté ensuite : changement de banque de la fenêtre `$2000` entre deux appels à la même adresse (le test échoue si
+ce code ne s’exécute pas). **Restent pour l’étape 2** : dépassement d’`IP`, immédiat modifié sans toucher l’opcode, comparaison longueur/flot/destination entre analyse et traduction,
 factorisation et profil NEC.
