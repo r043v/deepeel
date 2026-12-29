@@ -623,12 +623,97 @@ def sms_bank_case(root):
           f"RAM={list(runs[('fast', 'native')][0])} run_hash={runs[('fast', 'native')][1]}")
 
 
+def arm_fixture(system, path):
+    """The synthetic program of the m0boy native test of this console (its main() is not run)."""
+    tests = pathlib.Path(os.environ.get("M0BOY_DIR") or pathlib.Path(__file__).resolve().parents[2] / "m0boy") / "tests"
+    source = (tests / f"test_{system}_native.py").read_text()
+    module = {"__name__": "fixture", "__file__": str(tests / f"test_{system}_native.py")}
+    exec(source[:source.rindex("\nif __name__")] if "\nif __name__" in source else source.rstrip().removesuffix("main()"),
+         module)
+    path.write_bytes(module["cartridge"]() if system == "gba" else module["fxe"](module["application"]()))
+
+
+def arm_loop(root, system):
+    """(a) (b) (f) for the ARM consoles: m0recomp reads deepeel's code map (`code v1`, not the byte coverage), the
+    native program reports what it lacked in the same format, and that map completes it."""
+    work = root / system
+    work.mkdir()
+    rom = work / ("loop.gba" if system == "gba" else "loop.fxe")
+    arm_fixture(system, rom)
+    code = work / "explored.code"
+    run([DEEPEEL, system, "explore", rom, "--code", code, "--cov", work / "bytes.cov", "--max-total", "20000",
+         "--max-steps", "2000"])
+    image = code.with_name(code.name + ".image.bin")      # the GP32 map comes with its loaded image
+    lines = code.read_text().splitlines()
+    head = [line for line in lines if line.startswith(("#", "base ", "image "))]
+    natural = [line for line in lines if " natural " in line]
+    assert head and natural, f"{system}: deepeel wrote no code"
+
+    def generate(name, *maps):
+        out = work / name
+        args = [M0RECOMP, rom, "--target", "desktop", "-o", out]
+        for m in maps:
+            args += ["--coverage", m]
+        report = run(args)
+        counts = re.search(r"(\d+) ARM and (\d+) Thumb instructions", report)
+        assert counts, f"{system}: no instruction count in the report:\n{report}"
+        return out, sum(map(int, counts.groups()))
+
+    def build(out):
+        options = ["-DM0_GBA_WINDOW=OFF"] if system == "gba" else ["-DM0_GP32_LTO=OFF"]
+        target = [] if system == "gba" else ["--target", "m0_gp32_bench"]
+        run(["cmake", "-G", "Ninja", "-S", out, "-B", out / "build", *options])
+        run(["cmake", "--build", out / "build", *target])
+        return next(p for p in (out / "build").rglob("m0_gba" if system == "gba" else "m0_gp32_bench") if p.is_file())
+
+    def play(host, miss):
+        if miss.exists():
+            miss.unlink()
+        if system == "gba":
+            out = run([host, rom, "--frames", "4"], dict(ENV, M0_COVERAGE=str(miss)))
+            line = next(l for l in out.splitlines() if l.startswith("frames="))
+        else:
+            out = run([host, "--hle", "2000000", "--exec", rom, "--found", miss])
+            line = re.search(r"state=([0-9a-f]+)", out).group(0)
+        lacked = [l for l in miss.read_text().splitlines() if " natural " in l] if miss.exists() else []
+        return line, lacked
+
+    # the routines the GP32 HLE itself writes into RAM are always compiled (hle_stubs in m0boy): no application analysis
+    base = 40 if system == "gp32" else 0
+    for name, rows, count in (("none", [], 0), ("one", [next(l for l in natural if l.endswith(" arm"))], 1)):
+        profile = work / f"{name}.code"
+        first = rows[0].split() if rows else []
+        rows = [f"{first[0]} 4 natural arm"] if rows else []   # one ARM instruction, not the whole run
+        profile.write_text("\n".join(head + rows) + "\n")
+        if image.exists():
+            shutil.copy(image, profile.with_name(profile.name + ".image.bin"))
+        out, translated_count = generate(name, profile)
+        assert translated_count == base + count, f"{system}: {translated_count} instructions from {count} head(s)"
+    reference, lacked = play(build(work / "none"), work / "none.miss")
+    partial, missing = play(build(work / "one"), work / "one.miss")
+    assert partial == reference, f"{system}: partial project differs: {partial} != {reference}"
+    assert missing, f"{system}: the partial project reported nothing it lacked"
+    if system == "gba":
+        out, _ = generate("full", code, work / "one.miss")
+    else:                                                 # one map only: the lacked lines join the explored one
+        merged = work / "merged.code"
+        merged.write_text(code.read_text() + "\n".join(missing) + "\n")
+        shutil.copy(image, merged.with_name(merged.name + ".image.bin"))
+        out, _ = generate("full", merged)
+    full, left = play(build(out), work / "full.miss")
+    assert full == reference, f"{system}: recompiled from the map and the misses differs: {full} != {reference}"
+    assert not left, f"{system}: still lacking after feeding the misses back: {left[:4]}"
+    print(f"{system}: ok ({len(missing)} lines lacked by the one-instruction project, none left)")
+
+
 def main():
     platforms = sys.argv[3:] or ["pce", "pcecd", "snes", "gb", "neogeo", "ngp", "sms", "sms_bank", "gg", "sg1000", "msx", "nes", "md", "ws"]
     with tempfile.TemporaryDirectory(prefix="cov_loop_") as tmp:
         root = pathlib.Path(tmp)
         for platform in platforms:
-            if platform == "sms_bank":
+            if platform in ("gba", "gp32"):
+                arm_loop(root, platform)
+            elif platform == "sms_bank":
                 sms_bank_case(root)
             elif platform == "md":
                 loop(root, "md")

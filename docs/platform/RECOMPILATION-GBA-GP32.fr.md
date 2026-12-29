@@ -90,3 +90,11 @@ sauvegarde ni sortie de jeu dans les dépôts.
 
 À chaque étape, même bloquée : mettre à jour « Reprise » (date, révisions, contrôles réellement lancés, résultats,
 écarts, une seule prochaine action), consigner les mesures dans le journal, puis s'arrêter.
+
+## Étape 12 — 29 décembre 2026
+
+`cov_loop_gba` et `cov_loop_gp32` (cartouche et application synthétiques des tests natifs de m0boy) : la carte de
+code écrite par deepeel est lue directement ; carte vide puis à une ligne (GBA 0 puis 1 instruction, GP32 40 puis 41 :
+les 40 sont les routines du HLE) ; le projet à une instruction restitue ses manques dans le même format (68 lignes GBA,
+92 GP32) ; recompilé avec eux, il ne lui manque plus rien ; empreintes égales aux trois passes. (a), (b) et (f) sont
+prouvés. L’étape 11 (vidéo GBA) reste à faire : elle demande `desync` sur 24 trames.
