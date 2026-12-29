@@ -1194,6 +1194,13 @@ if(TARGET deepeel AND TARGET m0recomp)
       ${M0BOY_DIR}/recompiler/src/cpu/x86/decoder.cpp)
     target_include_directories(v30mz_decoders PRIVATE ${PROJECT_SOURCE_DIR}/src ${M0BOY_DIR}/recompiler/include)
     add_test(NAME v30mz_decoders COMMAND v30mz_decoders)
+    # the same comparison for the Z80 and the 6502, through deepeel's DpIsa
+    add_executable(isa_decoders isa_decoders.cpp isa_decoders_shim.c
+      ${M0BOY_DIR}/recompiler/src/cpu/z80/decoder.cpp ${M0BOY_DIR}/recompiler/src/cpu/m6502/decoder.cpp)
+    target_compile_features(isa_decoders PRIVATE cxx_std_20)
+    target_include_directories(isa_decoders PRIVATE ${M0BOY_DIR}/recompiler/include)
+    target_link_libraries(isa_decoders PRIVATE deepeel_nes deepeel_z80)
+    add_test(NAME isa_decoders COMMAND isa_decoders)
     add_test(NAME m68k_scout COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/m68k_scout.py $<TARGET_FILE:deepeel>)
     set_tests_properties(m68k_scout PROPERTIES TIMEOUT 900)
     add_test(NAME m68k_flow COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/m68k_flow.py
