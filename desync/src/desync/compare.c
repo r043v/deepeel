@@ -233,12 +233,24 @@ static void explain_events(FILE *out, const Blk *a, const Blk *b) {
 }
 
 // "  (m68k_regs.pc+1)": the declared field holding a differing byte, from the capture's .map sidecar (domain_map.h)
+static uint32_t counter_le32(const uint8_t *p) {
+    return p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+}
+
 static const char *field_label(const DpDmNames *nm, const char *block, uint32_t off, const uint8_t *a, const uint8_t *b, uint32_t len, char *buf, size_t cap) {
     uint32_t fo = 0;
     char t[80];
     if (dp_types_label(dp_dm_names_types(nm), block, off, a, b, len, t, sizeof t)) { snprintf(buf, cap, "  (%s)", t); return buf; }   // typed contents: "TVMD.DISP 0->1"
     const char *f = dp_dm_names_at(nm, block, off, &fo);
     if (!f) return "";
+    // A counter difference can span nonadjacent bytes. Report the full offset.
+    if (strstr(f, "instructions") && fo <= len && len - fo >= 4 &&
+        dp_dm_names_at(nm, block, fo + 3, NULL) == f &&
+        (len - fo == 4 || dp_dm_names_at(nm, block, fo + 4, NULL) != f)) {
+        uint32_t x = counter_le32(a + fo), y = counter_le32(b + fo);
+        snprintf(buf, cap, "  (%s LE32 A=%u B=%u A-B=%lld)", f, x, y, (long long)x - y);
+        return buf;
+    }
     if (off > fo) snprintf(buf, cap, "  (%s+%u)", f, off - fo); else snprintf(buf, cap, "  (%s)", f);
     return buf;
 }

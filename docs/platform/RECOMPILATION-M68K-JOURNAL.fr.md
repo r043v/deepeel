@@ -1430,3 +1430,11 @@ statique en mémoire, le vrai processeur met aussi N, V et C à 0 (sans effet ic
 - `ninja -C build-nolto deepeel` bloqué par m0boy-tas-compat.patch (GB). Cible m0boy_neogeo_runtime reconstruite puis dernière commande de lien Ninja vers deepeel-m3d7 avec les autres bibliothèques existantes.
 - Top Hunter euro, table commune, `--dsy-boot 4298` depuis 282. `build-nolto/deepeel-m3d7 desync output/m3rtc-long/real.dsy output/m3d7/hle.dsy --domain m68k_regs --from 282` valide 4 017 trames. Test Python étendu.
 - Sans filtre, premier écart à 282 dans clocks+44 (m68k_instructions).
+
+## 29 décembre 2026 — M3, compteur au démarrage
+- Bases deepeel `04f78072`, m0boy `e1a1beda`. Correction m0boy `284bd8f3`, euro à froid uniquement.
+- `build-nolto/deepeel-m3count desync output/m3rtc-long/real.dsy output/m3d7/hle.dsy --domain clocks --from 282` affiche désormais 6 783 127 − 32 991 = 6 750 136.
+- `NG_HLE_TRACE=1 NG_HLE_TRACE_REAL=1 NG_HLE_TRACE_FROM=279 NG_HLE_TRACE_TO=280` confirme 6 750 135 instructions avant le JMP $C112CE à 56 756 264 cycles.
+- `ninja -C build-nolto m0boy_neogeo_runtime libdesync` puis lien ciblé comme à l’étape D7. Top Hunter euro, table commune, `--dsy-boot 4298`.
+- `build-nolto/deepeel-m3count desync output/m3rtc-long/real.dsy output/m3count/hle.dsy --from 282` sans filtre, 4 017 trames identiques.
+- Test clocks ajouté avec BIOS partagé. Sans SM1, zcycle et z80_cycles divergent à 282 (capture auto.dsy).

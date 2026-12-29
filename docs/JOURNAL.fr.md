@@ -3260,3 +3260,7 @@ Le double décalage pouvait écrire hors de la table, notamment sur une cartouch
 MD de 4 Kio. Une instruction tronquée en fin d’image est désormais rejetée.
 La capture commune `--dsy-boot` accepte `--from-state` et applique le premier
 masque de commande avant l’exécution.
+
+## 29 décembre 2026 — desync
+
+La comparaison affiche les deux valeurs et leur différence pour les champs de quatre octets dont le nom contient `instructions`, interprétés en petit-boutiste (LE32).
