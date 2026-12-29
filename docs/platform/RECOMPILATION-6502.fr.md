@@ -636,5 +636,5 @@ attendre de ce côté sur ce programme ; une première analyse attribuait à tor
 généralisation de la formation des régions avec la SNES (points 1 à 3) reste entière.
 
 Validation PCE demandée par 6502-4, au 30 décembre 2026 : `test_pce_e2e.py` (m0boy) passe sur le générateur actuel —
-TAM simple, mêmes octets sous deux vues de MPR2 (pages 1 et 3), BSR/RTS, natif égal à l’interpréteur. Restent : TAM
-à plusieurs registres, et les cas SNES (REP/SEP, XCE, PLB, passage par `$FFFF`, JSL/RTL).
+TAM simple, mêmes octets sous deux vues de MPR2 (pages 1 et 3), BSR/RTS, natif égal à l’interpréteur, TAM à deux registres compris (ajouté). Restent :
+les cas SNES (REP/SEP, XCE, PLB, passage par `$FFFF`, JSL/RTL).
