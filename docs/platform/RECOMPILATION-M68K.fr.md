@@ -20,7 +20,7 @@ M0 à M2bis, M4 et M5 sont faits (rejeu des films TAS de M5 à faire après M3, 
 avant la fin de M3.** Coûts à ne pas faire reculer (instructions hôte par instruction invitée) : `bench_md` 29,52,
 `bench_neogeo68k` 21,61.
 
-## Prochaine action : M6, bloc son
+## Prochaine action : M6, bloc en-tête de cartouche
 
 `../m0boy/targets/neogeo/runtime/neogeo_bios_hle.c` pose dans son image des instructions 68000 **identiques au BIOS
 SNK**, sur un dépôt public, contre la règle « aucun octet du BIOS ». Les récrire en C et supprimer les tableaux.
@@ -45,11 +45,10 @@ Puis, après un `ninja -C build-nolto` complet (un `m0recomp` non relié fait é
 
 | Ordre | Bloc, tableaux | Octets | Exécuté par le scénario |
 |---|---|---:|---|
-| 1 | son : `sound_11f94` (il appelle `$C184EC`, déjà en C) | 126 | oui |
-| 2 | en-tête de cartouche : `scan_121d6`, `header_122d8`, `header_12322` | 412 | oui |
-| 3 | lancement : `handoff_code`, `dispatch_call`, `dispatch_11396`, `sub_dispatch`, `handler_11174`, `handler_111a0`, `menu_17e26`, `launch_jmp` | ~575 | oui, en partie |
-| 4 | crédits : `credit_apply`, `credit_1183c` | 166 | en partie |
-| 5 | **jamais exécutés** : `handoff_11286`, `menu_111ea`, `dispatch_table`, `sub_table`, `credit_after_cb`, `credit_11836`, `credit_12912`, `credit_129c6`, `credit_121c6`, `credit_12be6` | ~580 | non |
+| 1 | en-tête de cartouche : `scan_121d6`, `header_122d8`, `header_12322` | 412 | oui |
+| 2 | lancement : `handoff_code`, `dispatch_call`, `dispatch_11396`, `sub_dispatch`, `handler_11174`, `handler_111a0`, `menu_17e26`, `launch_jmp` | ~575 | oui, en partie |
+| 3 | crédits : `credit_apply`, `credit_1183c` | 166 | en partie |
+| 4 | **jamais exécutés** : `handoff_11286`, `menu_111ea`, `dispatch_table`, `sub_table`, `credit_after_cb`, `credit_11836`, `credit_12912`, `credit_129c6`, `credit_121c6`, `credit_12be6` | ~580 | non |
 
 Un bloc « jamais exécuté » demande un test à lui (`tests/test_neogeo_credits.c` pour les crédits) : vérifier qu’un
 chemin du HLE l’atteint ; sinon le supprimer. Les tables de données (`*_table`) ne se servent pas instruction par
@@ -57,7 +56,8 @@ instruction : regarder qui les lit.
 
 Fait le 29 décembre : purge des manettes `$C18462`, attentes `$C1870C` et `$C184EC`, table aléatoire `$C04200`
 (table maison, celle du BIOS quand une image est chargée), bloc vidéo (`$C13A3C`, FIX_CLEAR `$C1835E`, LSP_1ST
-`$C1839A`, boucle `$C18392`, appels du logo `$C17F62`).
+`$C1839A`, boucle `$C18392`, appels du logo `$C17F62`), bloc son (`$C11F94`, `$C11FB2`, lecture du bus par
+`ng_bios_hle_peek`).
 
 **Dernière étape de M6, la garde** : un CTest qui échoue, BIOS présent, si l’image HLE reprend 16 octets consécutifs
 du BIOS. Ne plus ajouter de bloc recopié.

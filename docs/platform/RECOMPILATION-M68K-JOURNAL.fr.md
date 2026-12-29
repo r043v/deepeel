@@ -1254,3 +1254,14 @@ d’extension suit ; `NG_HLE_TRACE=1` la montre, `no hook` à `pc=c13a64`) et un
 comparaison avant et après (469 trames, écart de M3 inchangé). Entre les deux captures HLE, tous les blocs sont
 identiques sauf `opcode` de `m68k_regs` (dernier opcode réellement interprété). Sept tests `neogeo|^ng_|m68k_flow`
 passent après un `ninja` complet : un `m0recomp` non relié avait fait échouer `m68k_flow` une première fois.
+
+### 29 décembre 2026 — M6 : le bloc son
+
+`sound_11f94` (126 octets) est supprimé. `bios_sound()` sert `$C11F94` (publication d’une commande : sauvegarde
+`$D00108`, verrous `$380021`, `$3A001B`, `$3A0013`) et `$C11FB2` (attente de la réponse `$320000`, boucle de huit,
+chien de garde, appel du délai `$C184EC`), une instruction par appel ; `ng_bios_hle_peek` (neogeo.c) lit le bus carte
+avec l’observateur silencieux, comme `ng_poke`. Écrit par un agent, arrêté par la limite d’usage avec une divergence à
+la trame 282 : le `bsr.w $C184EC` poussait `pc + 6` au lieu de `pc + 4` et le retour tombait dans les zéros de l’image.
+Corrigé, avec les deux `move …,sr` qui relisent A7 quand le bit S bascule. Le trace `NG_HLE_TRACE` à 290 trames est
+identique cycle par cycle (130 903 lectures du BIOS), `neogeo_boot_desync.py` redonne la même comparaison avant et
+après (écart de M3 inchangé), les seize domaines HLE/HLE sont identiques, six tests `neogeo|^ng_` passent.
