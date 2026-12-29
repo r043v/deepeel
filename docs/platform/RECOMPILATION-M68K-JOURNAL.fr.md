@@ -1162,3 +1162,11 @@ gain sur un jeu complet.
 - Test étendu à la VRAM et à f315. VRAM et image identiques sur 34 trames (f287 auparavant 20 et 1 302 octets).
 - WRAM f286 de 29 à 1 octet (+f2fb, PC empilé). PC divergent dès f282, test global en échec.
 - Isoler la chronologie de l’IRQ avant la phase 2.
+
+### 29 décembre 2026 — M3, synchronisation IRQ1
+- m0boy c821d610. Desync events --exec sur output/m3irq et output/m3early (HLE avec NG_BOOT_NOFRAME=1).
+- À $C17E66 f284, retard initial mesuré de 124 cycles, ancienne estimation de 3 930 cycles dépassée.
+- MESS_OUT poursuit les transferts contigus. Installation du logo mesurée à 44 210 cycles, 5 223 instructions.
+- Entrée euro $122 de 56 756 140 à 56 756 274 cycles. Autres variantes inchangées pour cette entrée.
+- cmake --build build-nolto --target deepeel -j8 puis tests/neogeo_boot_desync.py vers output/m3entry.
+- PC et WRAM identiques f282–314, VRAM et image f282–315. Échec f315, PC et 3 octets WRAM, phase 2.

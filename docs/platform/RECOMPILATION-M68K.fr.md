@@ -26,19 +26,18 @@ Tes jetons sont rares : tout ce qui ne fait pas avancer le code de l’étape es
 | M0, M1, M2, M2a, M2bis | faits |
 | M4, portage commun (appels directs, registres locaux) | fait sur MD et Neo Geo, mesuré |
 | **M5, temps natif** | Saturn, MD et Neo Geo faits sur fixtures, TAS à vérifier après M3 |
-| M3, fidélité (Top Hunter HLE diverge du vrai BIOS) | zoom initial fidèle à l’écran, synchronisation en cours |
+| M3, fidélité (Top Hunter HLE diverge du vrai BIOS) | synchronisé jusqu’à f314, phase 2 à traiter |
 
 Coûts de référence, instructions hôte par instruction invitée : `bench_md` 29,52 (portage 28,50), `bench_neogeo68k`
 21,61 (portage 21,45). Un recul se consigne et s’explique.
 
 ## Prochaine action
 
-**M3, fidélité Neo Geo.** Isoler le décalage d’IRQ dans la boucle $C18714/$C1871A.
-PC divergent dès f282, avance observée de 3 930 cycles à $C17E66 f284. Comparer les cycles
-de sortie de VBlank et d’entrée dans logo_expand avec desync events --exec et --writes --with-pc.
-m0boy d18bfd62, output/m3phase1/{real,hle}.dsy : WRAM identique f282–285, seul +f2fb
-diffère f286 (PC empilé). VRAM et image identiques f282–315. Phase 1 terminée f314,
-puis reste à traiter la phase 2 ($C18074, décompte de 10). Traces BIOS output/m3tick/{re,end}.dsy.
+**M3, fidélité Neo Geo.** Implémenter la phase 2 ($C18074, décompte de 10) après logo_expand.
+Étendre tests/neogeo_boot_desync.py au-delà de f324. Trace BIOS output/m3tick/end.dsy.
+m0boy c821d610, output/m3entry/{real,hle}.dsy : PC et WRAM identiques f282–314,
+puis f315 PC divergent et 3 octets WRAM (premier +fcdd). VRAM et image identiques f282–315.
+Entrée euro $122 au cycle 56756274, vérifiée avec NG_BOOT_NOFRAME=1 et desync events --exec.
 Reproduire sans TAS avec `python3 tests/neogeo_boot_desync.py build-nolto/deepeel ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m3boot`.
 
 Neo Geo terminé sur `BRA.S -2` en ROM P fixe après les vecteurs. Oracle `NG_M68K_COUNTED=1`,
