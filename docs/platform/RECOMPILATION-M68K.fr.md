@@ -25,7 +25,7 @@ Tes jetons sont rares : tout ce qui ne fait pas avancer le code de l’étape es
 |---|---|
 | M0, M1, M2, M2a, M2bis | faits |
 | M4, portage commun (appels directs, registres locaux) | fait sur MD et Neo Geo, mesuré |
-| **M5, temps natif** | **Saturn fait, MD en cours** |
+| **M5, temps natif** | **Saturn et MD faits, Neo Geo à suivre** |
 | M3, fidélité (Top Hunter HLE diverge du vrai BIOS) | après M5, ne pas y toucher avant |
 
 Coûts de référence, instructions hôte par instruction invitée : `bench_md` 29,52 (portage 28,50), `bench_neogeo68k`
@@ -33,11 +33,14 @@ Coûts de référence, instructions hôte par instruction invitée : `bench_md` 
 
 ## Prochaine action
 
-**M5, Mega Drive.** Examiner les échéances VDP, DMA et Z80 dans le runtime MD de m0boy et
-`targets/m68k/runtime/m68k_{wait,time,native}.h`. Identifier une boucle sans effet de bord, prouver
-la première échéance de réveil et limiter l’attente à celle-ci. Faute de preuve, conserver le comptage.
-Comparer réveils, état et PCM sur fixture courte avec et sans attente par `deepeel desync`.
-Ensuite seulement, Neo Geo (raster, banque, commandes son).
+**M5, Neo Geo.** Examiner le raster, les changements de banque et les commandes son dans le runtime
+Neo Geo de m0boy et `targets/m68k/runtime/m68k_{wait,time,native}.h`. Prouver la première échéance
+pour une boucle sans effet de bord, sinon conserver le comptage. Comparer réveils, état et PCM sur
+fixture courte avec et sans attente par `deepeel desync`.
+
+Mega Drive terminé sur `BRA.S -2` recompilé dans les 512 premiers Kio fixes. Oracle
+`MD_M68K_COUNTED=1`, capture `MD_WAKE_TRACE` de `test_megadrive_full_bus`, comparaison via
+`tests/md_wake_desync.py`. Régénérer les projets pour bénéficier du changement.
 
 Saturn terminé sur `BRA.S -2` en RAM sonore. Oracle `SATURN_SND_COUNTED=1`,
 capture `SATURN_WAKE_TRACE` du test `saturn_sound_cpu_test`, comparaison via `tests/saturn_sound_desync.py`.

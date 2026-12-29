@@ -1054,3 +1054,14 @@ gain sur un jeu complet.
 - `SATURN_SND_COUNTED=1 SATURN_WAKE_TRACE=$PWD/build/count.bin build/m4-unit/bin/saturn_sound_cpu_test` passe.
 - `python3 tests/saturn_sound_desync.py build/deepeel build/count.bin build/wait.bin` confirme 80/80 points identiques
   (état CPU, SCSP, pile IRQ et PCM non nul). Réveil par IRQ échantillon niveau 1, aucun film rejoué.
+
+## 29 décembre 2026 — M5, Mega Drive
+
+- memscan 92f5e428, m0boy 2c3c594e → 0841335c. Le générateur regroupe les tours de `BRA.S -2` en ROM fixe.
+- Aucun accès de données. Le VDP borne la tranche, le DMA et le Z80 interviennent hors tranche.
+  La dernière branche de 10 cycles reste exécutée, y compris si une IRQ impose une seule instruction.
+- `cmake --build build/m4-unit --target test_megadrive_full_bus -j4` puis
+  `MD_M68K_COUNTED=1 MD_WAKE_TRACE=build/mdcount.bin build/m4-unit/bin/test_megadrive_full_bus` et
+  `MD_WAKE_TRACE=build/mdwait.bin build/m4-unit/bin/test_megadrive_full_bus` passent sans repli.
+- `python3 tests/md_wake_desync.py build/deepeel build/mdcount.bin build/mdwait.bin` confirme 4/4 trames
+  identiques (réveils V-int, horloges, empreintes CPU/mémoire, PCM PSG non nul). Aucun film rejoué.
