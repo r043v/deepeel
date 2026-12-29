@@ -33,12 +33,13 @@ Coûts de référence, instructions hôte par instruction invitée : `bench_md` 
 
 ## Prochaine action
 
-**M3, fidélité Neo Geo.** Diagnostiquer f285 avant de poursuivre la phase 1 du logo.
-WRAM identique f282–284, puis 16 octets différents dès $10F2B5 et 624 octets image f285.
-Comparer les écritures VRAM et le traitement de la liste de messages $10FF00 avec
-`desync events --with-pc` et `--write-runs --max 50000` sur f284–285 (référence output/m3logo/real.dsy).
-`logo_finish_setup` ne charge pas les motifs des sprites. Le HLE applique la première palette
-puis stationne à $C1FF00. Temps approximatif, avance de 3 930 cycles à $C17E66 à isoler.
+**M3, fidélité Neo Geo.** Isoler les tuiles de sprites visibles f285 parmi les 116 octets
+VRAM différents f284 dès +$0104. `logo_finish_setup` utilise la tuile vide de la cartouche.
+Ne pas embarquer de données du BIOS. Comparer les lectures vidéo avec `desync events`.
+Les six transferts f285 concordent (`--video-transfers --first-frame 285` sur
+output/m3logo/real.dsy et output/m3blank/he.dsy). Image f285 encore différente de 624 octets.
+WRAM identique jusqu’à f285. Prochaine animation f286 ($C1803C, premier tick pair),
+29 octets WRAM différents. Temps approximatif, avance de 3 930 cycles à $C17E66 à isoler.
 Reproduire sans TAS avec `python3 tests/neogeo_boot_desync.py build-nolto/deepeel ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m3boot`.
 
 Neo Geo terminé sur `BRA.S -2` en ROM P fixe après les vecteurs. Oracle `NG_M68K_COUNTED=1`,

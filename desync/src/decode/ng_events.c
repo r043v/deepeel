@@ -222,10 +222,43 @@ static long write_runs(long frame, const DsyBlk *ev, long limit) {
     return shown;
 }
 
+/* Group LSPC data writes by address setup. Ignore the video processor's
+ * own sprite evaluation writes, which also appear in the VRAM domain. */
+static long video_transfers(long frame, const DsyBlk *ev, long limit, int *step) {
+    long shown = 0;
+    unsigned count = 0, address = 0, first = 0, last = 0;
+    int addressed = 0;
+    uint32_t checksum = 0;
+    for (size_t off = 0; ; off += 28) {
+        const uint8_t *p = off + 28 <= ev->len ? ev->d + off : NULL;
+        if (p && (p[8] != NGK_WRITE || p[9] != 2 || p[10] != NGD_LSPC)) continue;
+        unsigned reg = p ? row_u32(p, 12) : 0;
+        if (reg == 2 && addressed) {
+            last = row_u32(p, 24) & 0xffff;
+            if (!count++) first = last;
+            checksum = checksum * 65599u + last;
+            continue;
+        }
+        if (reg != 0 && reg != 4) continue;
+        if (count) {
+            printf("f%ld vram word=%04x step=%d count=%u first=%04x last=%04x sum=%08" PRIx32 "\n",
+                   frame, address, *step, count, first, last, checksum);
+            checksum = 0;
+            if (++shown >= limit) break;
+            address = (address & 0x8000) | ((address + count * (unsigned)*step) & (address & 0x8000 ? 0x7ff : 0x7fff));
+            count = 0;
+        }
+        if (!p) break;
+        if (reg == 4) *step = (int16_t)row_u32(p, 24);
+        else { address = row_u32(p, 24) & 0xffff; addressed = 1; }
+    }
+    return shown;
+}
+
 int dp_desync_ng_events(int argc, char **argv) {
     const char *path = NULL, *compare = NULL;
     int want_write = 1, want_read = 0, want_exec = 0, summary = 0, landmarks = 0;
-    int with_pc = 0, runs = 0;
+    int with_pc = 0, runs = 0, transfers = 0, step = 0;
     long first_frame = 0, last_frame = 0x7fffffffL, max = 4096;
     uint32_t addr[256]; int naddr = 0; int device = -1;
     for (int i = 0; i < argc; i++) {
@@ -236,6 +269,7 @@ int dp_desync_ng_events(int argc, char **argv) {
         else if (!strcmp(a, "--exec")) { want_exec = 1; want_write = want_read = 0; }
         else if (!strcmp(a, "--both")) { want_read = 1; want_write = 1; }
         else if (!strcmp(a, "--all")) { want_read = 1; want_write = 1; want_exec = 1; }
+        else if (!strcmp(a, "--video-transfers")) transfers = 1;
         else if (!strcmp(a, "--write-runs")) runs = 1;
         else if (!strcmp(a, "--with-pc")) with_pc = 1;
         else if (!strcmp(a, "--compare-bios")) compare = NEXT;
@@ -254,7 +288,7 @@ int dp_desync_ng_events(int argc, char **argv) {
         else { fprintf(stderr, "desync events: unknown option %s\n", a); return 2; }
     }
     if (!path) {
-        fprintf(stderr, "usage: desync events CAPTURE.dsy [--writes|--reads|--exec|--both|--all] [--summary|--landmarks|--write-runs|--compare-bios OTHER.dsy] [--with-pc] [--first-frame N] [--last-frame N] [--address A]... [--device main|sound|video|board] [--max N]\n");
+        fprintf(stderr, "usage: desync events CAPTURE.dsy [--writes|--reads|--exec|--both|--all] [--summary|--landmarks|--video-transfers|--write-runs|--compare-bios OTHER.dsy] [--with-pc] [--first-frame N] [--last-frame N] [--address A]... [--device main|sound|video|board] [--max N]\n");
         return 2;
     }
     DsyReader r;
@@ -273,8 +307,9 @@ int dp_desync_ng_events(int argc, char **argv) {
     while (dsy_next(&r, &rec) == 1) {
         const DsyBlk *ev = dsy_find(&rec, "ng_events");
         if (ev && rec.frame >= first_frame && rec.frame <= last_frame) {
-            if (runs) {
-                shown += write_runs(rec.frame, ev, max - shown);
+            if (runs || transfers) {
+                shown += transfers ? video_transfers(rec.frame, ev, max - shown, &step)
+                                   : write_runs(rec.frame, ev, max - shown);
                 dsy_rec_free(&rec);
                 if (shown >= max) break;
                 continue;

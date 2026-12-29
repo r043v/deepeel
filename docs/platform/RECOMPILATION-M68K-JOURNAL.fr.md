@@ -1128,3 +1128,12 @@ gain sur un jeu complet.
 - `desync events output/m3logo/real.dsy --first-frame 284 --write-runs --max 50000` confirme les bornes $10FC90–B3 et $10FCB4–D7.
 - Entrées identiques sur 9 trames, PC différent dès f282. WRAM identique jusqu’à f284, 16 octets différents f285.
 - Image f285, 624 octets différents contre 203664. Test encore en échec. Temps estimé, motifs et animation à poursuivre.
+
+## 29 décembre 2026 — M3, messages vidéo du logo
+
+- memscan 5662970a, m0boy ade53f2b → e9ab4932. Listes MESS_OUT synthétiques, registres IRQ et premier tick impair.
+- `cmake --build build-nolto --target deepeel -j8`, puis `python3 tests/neogeo_boot_desync.py build-nolto/deepeel ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m3blank`.
+- Premier essai output/m3msg, 1 776 octets image différents. Tuile vide de la cartouche au lieu de zéro, retour à 624 f285.
+- `desync events CAPTURE --video-transfers --first-frame 285` sur output/m3logo/real.dsy et output/m3blank/he.dsy.
+- Trois lignes FIX et trois transferts de contrôle des sprites, mêmes adresses, pas, longueurs et sommes. `desync --domain vram` donne 116 octets différents f284 dès +$0104 contre 4 606 avant.
+- Entrées identiques f282–290, WRAM identique f282–285 puis 29 octets différents f286. Test en échec, PC différent dès f282.
