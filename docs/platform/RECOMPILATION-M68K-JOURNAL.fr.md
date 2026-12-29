@@ -1399,3 +1399,11 @@ statique en mémoire, le vrai processeur met aussi N, V et C à 0 (sans effet ic
 - m0boy `4153277f` exécute le Z80 avec SM1 jusqu’au transfert. Sans SM1, chemin inchangé.
 - `ninja -C build-nolto deepeel` puis `python3 tests/neogeo_boot_desync.py build-nolto/deepeel ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m3zlong --shared-rng`.
 - Quatorze domaines identiques de 282 à 4298. À 282 restent opcode, m68k_instructions et rtc_serial.command.
+
+## 29 décembre 2026 — M3, RTC série euro à froid
+
+- `build-nolto/deepeel desync events output/m3req/ref282.dsy --writes --address 0x380051 --with-pc` montre le dernier strobe à $C12DB0 au cycle 56023402.
+- m0boy `3578f119` conserve la commande 01 après lecture. Autres profils inchangés.
+- `ninja -C build-nolto deepeel` puis `python3 tests/neogeo_boot_desync.py build-nolto/deepeel ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m3rtc-short`, puis sortie output/m3rtc-long avec `--shared-rng`.
+- 14 domaines identiques sur 519 trames en autonome, 16 sur 4017 avec BIOS partagé, dont rtc et rtc_serial.
+- `build-nolto/deepeel desync output/m3rtc-long/{real,hle}.dsy --show 1` à 282 ne relève plus que opcode et m68k_instructions.

@@ -27,7 +27,7 @@ viennent des lectures de $C04200 à $C04204 par $002482. Le HLE autonome génèr
 permutation. Pour isoler la fidélité des services, charger aussi le BIOS local côté HLE
 (`--bios …/neogeo.zip --bios-key euro --bios-hle euro`). Le code reste synthétique.
 `python3 tests/neogeo_boot_desync.py build-nolto/deepeel ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m3rng --shared-rng`
-valide les quatorze domaines de 282 à 4298 (4 017 trames identiques). Sans cette option, conserver le test autonome jusqu’à 800.
+valide les seize domaines de 282 à 4298 (4 017 trames identiques). Sans cette option, conserver le test autonome jusqu’à 800.
 Avec table commune, les cycles concordent à $C00444 et $C112D2 (4295), puis à $C11142 (4296).
 
 À 4296, SYSTEM_INT1 ($C00438) est traité en C par `service_int1`. Les passages internes
@@ -42,10 +42,11 @@ SRAM euro à froid (`2b336602`), premier échantillon de $320001 remis dans l’
 cartouche (cycle 56753008 à $C12768, 3266 cycles avant $122). Les autres profils restent à mesurer.
 
 ZRAM et registres Z80 synchronisés avec SM1 (m0boy `4153277f`, euro à froid). Sans SM1, démarrage simplifié inchangé.
-## Prochaine action M3 — RTC série
+RTC série euro à froid corrigée (m0boy `3578f119`). Commande 01 maintenue après lecture de la date.
 
-`build-nolto/deepeel desync output/m3zlong/{real,hle}.dsy --domain rtc_serial` donne command 01 contre 00 à 282.
-Tracer les écritures RTC de SP-S2 avec desync events. Restent aussi opcode et m68k_instructions à 282.
+## Prochaine action M3 — opcode 68000
+
+`build-nolto/deepeel desync output/m3rtc-long/{real,hle}.dsy --domain m68k_regs` à 282. Reste aussi m68k_instructions.
 
 ## M6, garde active
 
@@ -57,7 +58,7 @@ Toute modification de ces données réactive la comparaison. Ne plus ajouter de 
 
 **Vérifier** : lancer avant et après la modification, et comparer les deux sorties (elles doivent être identiques) :
 `python3 tests/neogeo_boot_desync.py build-nolto/deepeel ../m0boy/roms/neogeo/{tophuntr,neogeo}.zip output/m6`
-(douze domaines de 282 à 800, code attendu 0). Puis, après un `ninja -C build-nolto` complet (un `m0recomp` non relié
+(quatorze domaines de 282 à 800, code attendu 0). Puis, après un `ninja -C build-nolto` complet (un `m0recomp` non relié
 fait échouer `m68k_flow`), `ctest --test-dir build-nolto -R 'neogeo|^ng_|m68k_flow'`.
 
 Fait le 29 décembre : purge des manettes `$C18462`, attentes `$C1870C` et `$C184EC`, table aléatoire `$C04200`
