@@ -824,3 +824,10 @@ p8_gfx_sprite n’a plus qu’un chemin : chaque rangée de 8 pixels devient un 
 Nouveau tests/pico8_random.py : 18 fonctions par graine (arithmétique 16.16, bits, comparaisons, tables, boucles, fermetures, varargs, chaînes), affichées à l’écran et comparées à femto8 par desync. Commande : `python3 -B tests/pico8_random.py --seed 100 --count 30` (--keep garde les cartouches en échec). Trouvé et corrigé dès les premières graines : **pile Lua de 72 valeurs sur toutes les cibles** (4096 sur hôte, PC et AKA ; META et Pokitto restent à 72), **tostr ignorait ses drapeaux** hexadécimal et entier, printh ne faisait rien en natif. Graines 1–4 et 100–129 identiques.
 
 Manque consigné, non corrigé : le préprocesseur de femto8, que m0recomp réutilise, refuse `~((b))` et `~(b)^^c` ; le générateur écrit bnot().
+
+<a id="p08a"></a>
+## 2026-12-29 — P08, premier pas — registres connus comme nombres
+
+p8c calcule par point fixe, pour chaque instruction, les registres qui sont des nombres sur tous les chemins (jamais ceux qu’une fermeture capture) ; + - * / % & | ^^ == < <= émettent alors le calcul direct. P8C_GENERIC=1 garde l’émission générique. tests/pico8_random.py fait changer des variables de type ; graines 1–30 identiques à femto8, et avec l’analyse sabotée (captures ignorées) 11 sur 12 diffèrent, donc le test la voit.
+
+**Gain faible.** 66 opérations spécialisées sur Celeste, 74 sur Desert Drift. PC : Celeste 369 → 361 k instructions par image (−2 %), Desert Drift inchangé. META dans gm0 : flash −272 octets, code généré 88,1 → 87,5 M cycles sur 1904. Les valeurs des jeux viennent surtout de champs et de globales, de type inconnu. Pas encore de représentation intermédiaire séparée (P05) : l’analyse lit le bytecode.

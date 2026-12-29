@@ -80,6 +80,8 @@ class Program:
         r = self.r
         v = r.choice(VARS)
         pad = " " * depth
+        if r.random() < 0.12:
+            return self.retype(names, depth, v)
         k = r.randrange(14 if depth < 3 else 8)
         if k == 0:
             return f"{pad}{v}={self.expr(names)}"
@@ -119,6 +121,22 @@ class Program:
             return (f"{pad}add(t,{self.expr(names)}) for e in all(t) do {v}+=e\n{pad}end "
                     f"del(t,t[{r.randint(1, 4)}])")
         return f"{pad}{v}=select({r.randint(1, 2)},{self.expr(names)},{self.expr(names)},{self.expr(names)})"
+
+    def retype(self, names, depth, v):
+        """A variable that stops being a number: what a type analysis must not miss."""
+        r, pad = self.r, " " * depth
+        k = r.randrange(4)
+        if k == 0:  # a numeric string on one path only
+            return (f"{pad}if {self.condition(names)} then\n{pad} {v}=\"{r.randint(0, 9)}\"\n{pad}end\n"
+                    f"{pad}{v}={v}+{self.number()}")
+        if k == 1:  # __add and __mul answer what they like
+            return (f"{pad}{v}=setmetatable({{}},{{__add=function() return \"{r.randint(0, 9)}\" end}})+1\n"
+                    f"{pad}{v}={v}*{self.number()}")
+        if k == 2:  # a closure changes a captured local behind the caller's back
+            return (f"{pad}do local u={self.number()}\n{pad} local h=function() u=\"{r.randint(0, 9)}\" end\n"
+                    f"{pad} h()\n{pad} {v}=u+{self.number()}\n{pad}end")
+        return (f"{pad}do local u={self.number()}\n{pad} for i{depth}=1,3 do\n{pad}  {v}=u+i{depth}\n"
+                f"{pad}  u=(i{depth}==1) and \"{r.randint(0, 9)}\" or u\n{pad} end\n{pad}end")
 
     def block(self, index, names, depth):
         return "\n".join(self.statement(index, names, depth) for _ in range(self.r.randint(1, 3)))
