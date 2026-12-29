@@ -471,3 +471,9 @@ Fait : `poll_skip` reconnaît `BIT n,(HL)` ou `(IX/IY+d)` puis `JR`/`JP` `Z`/`NZ
 l’exécution (octet en RAM et encore conforme au drapeau). Sonic GG : 611 M → 514 M instructions hôte (−15,8 %),
 empreintes inchangées. CTest m0boy `z80_flag_wait`. Restent pour Z4 : SG-1000, SMS et MSX sur jeux réels, appels
 indirects, opérations génériques les plus exécutées.
+
+**Suite le même jour.** Ristar (Game Gear) attend sur `CP (HL)` puis `JR Z` : la reconnaissance couvre aussi
+`CP (HL)` et `CP (IX/IY+d)`. Ristar : 716 M → 573 M instructions hôte sur 1 800 trames (−20 %), empreintes égales.
+Il y reste 1 833 instructions interprétées (0,02 %) en `$03FF`–`$0408` : une instruction à cheval sur la frontière
+entre le premier kilo-octet fixe et la page commutable (cause probable, non démontrée). Bomb Jack (SG-1000) : rien
+d’interprété, empreintes égales, coût dominé par le filtre vidéo de l’hôte PC (environ 80 %).
