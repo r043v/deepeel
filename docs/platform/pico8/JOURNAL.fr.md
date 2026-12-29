@@ -831,3 +831,10 @@ Manque consigné, non corrigé : le préprocesseur de femto8, que m0recomp réut
 p8c calcule par point fixe, pour chaque instruction, les registres qui sont des nombres sur tous les chemins (jamais ceux qu’une fermeture capture) ; + - * / % & | ^^ == < <= émettent alors le calcul direct. P8C_GENERIC=1 garde l’émission générique. tests/pico8_random.py fait changer des variables de type ; graines 1–30 identiques à femto8, et avec l’analyse sabotée (captures ignorées) 11 sur 12 diffèrent, donc le test la voit.
 
 **Gain faible.** 66 opérations spécialisées sur Celeste, 74 sur Desert Drift. PC : Celeste 369 → 361 k instructions par image (−2 %), Desert Drift inchangé. META dans gm0 : flash −272 octets, code généré 88,1 → 87,5 M cycles sur 1904. Les valeurs des jeux viennent surtout de champs et de globales, de type inconnu. Pas encore de représentation intermédiaire séparée (P05) : l’analyse lit le bytecode.
+
+<a id="p03y"></a>
+## 2026-12-29 — P03 — cadence de Celeste sur META, correction de P03x
+
+**P03x comptait un budget faux** : « 800 k cycles par image à 48 MHz ». Le firmware démarre à **70 MHz** (meta_clock, SysTick à 70 000 cycles par ms, lu dans une copie instrumentée de gm0), et une « image » gm0 (--frames) vaut 800 k cycles, pas 1/60 s à cette fréquence. Compté dans la RAM du firmware : 207 images de jeu en 6,86 s d’horloge firmware, **30 images/s**, titre comme niveau 1. Budget : 2,33 M cycles par image de jeu. Estimation d’émulateur.
+
+draw_screen, instruction par instruction : conversion environ 140 M cycles sur 2400 tranches, attente de la fin du transfert SPI environ 250 M (boucle et m0_lcd_done_seq). Le transfert de l’écran limite ; accélérer la seule conversion n’ajouterait que de l’attente. Aucun gain de vitesse nécessaire pour ce jeu ; restent la RAM (96 %) et la pile de 72 valeurs.
