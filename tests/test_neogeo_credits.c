@@ -19,6 +19,9 @@ int main(void)
         ng_bios_hle_wait_start(menu, 1);
         NgState *state = ng_state(menu);
         CHECK(ng_bios_hle_step(menu, 0xc00444, 0));
+        /* the first return dispatches the menu initialisation on the guest CPU; the game coming back parks it,
+         * without restarting the logo deadline */
+        CHECK(ng_bios_hle_step(menu, 0xc00444, 0));
         state->frame += 242;
         CHECK(!ng_bios_hle_step(menu, 0xc1ff00, 0));
         ++state->frame;

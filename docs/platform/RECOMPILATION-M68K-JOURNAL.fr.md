@@ -1222,3 +1222,10 @@ gain sur un jeu complet.
 - À f569, écarts PC 2 → 0, WRAM 4 → 0, VRAM 0 → 0, image 2004 → 0 octets. Cinq domaines identiques f282–748.
 - Contrôle étendu en échec. WRAM f749 15 octets (+f2ec), PC f750 2 et VRAM 239 (+e040). Image et entrées identiques f282–750.
 - Prochaine étape, comparer la purge après le logo à partir de $C18462.
+
+### 29 décembre 2026 — publication de la phase 8, table aléatoire
+
+Les commits de M3 restés locaux sont publiés. `neogeo_credits` échouait depuis « Initialise la phase logo du menu
+Neo Geo en attente » : le test ne simulait qu’un retour au système, il en faut deux depuis que le premier passe par
+le processeur émulé. La table `$C04200` n’est plus celle de SNK (mélange à graine fixe), sauf quand une image de
+BIOS est chargée ; `neogeo_tables` le vérifie. Huit tests Neo Geo et `m68k_flow` compris passent.
