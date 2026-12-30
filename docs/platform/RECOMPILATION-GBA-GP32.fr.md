@@ -145,7 +145,9 @@ m0boy : `targets/gp32/video/` (`gp32_lcd.comp`, `gp32_capture.c`) décode un `Gp
 `ctest -R gp32_vulkan` : 20 images identiques au décodage logiciel de la même machine (cinq formats, quatre ordres
 d’octets, palettes aléatoires), sur une RADV.
 
-**Restent** : `gp32_sdl.c` garde sa fenêtre OpenGL (contraire à la règle de la fenêtre unique) ; la passer sur
-`pc_frontend` demande que la présentation commune sache tourner l’image d’un quart de tour (la dalle est balayée en
-colonnes), ainsi que le menu. Puis le film de référence.
+**Fenêtre (même jour)** : `gp32_sdl.c` ouvre la fenêtre commune (`pc_frontend`), OpenGL retiré ; la dalle est décodée
+et tournée sur le processeur (`gp32_frame.h`, couvert par `gp32_vulkan`). `gp32_native_end_to_end` passe. Pas essayé
+à l’écran avec un vrai clavier ni sur un jeu.
 
+**Restent** : brancher le shader sur la fenêtre quand elle est en Vulkan (la présentation commune ne sait pas tourner),
+et le film de référence.
