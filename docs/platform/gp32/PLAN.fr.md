@@ -31,7 +31,10 @@ j58 et les trois ZPK inchangés. Les profils de memory_fast ci-dessus précèden
 Après intégration, `gp32_access` arrive en tête par nom de fonction (10,32 à 10,58 %
 des échantillons). La copie de `app.part002.c` en regroupe environ les deux tiers.
 
-Prochaine action — localiser dans le désassemblage de `gp32_access` de `app.part002.c` les chemins les plus échantillonnés sur les deux captures sdram de j59.
+Sur cette copie, entrée et restauration des registres réunissent 36,7 % des
+échantillons. Les contrôles du chemin SDRAM direct en réunissent 27,5 à 28,5 %.
+
+Prochaine action — identifier les appelants dominants de cette copie de `gp32_access` sur j59 1801–2200 par un profil avec piles d’appels.
 
 <a id="contexte-permanent"></a>
 ## Contexte permanent — audit GBA/GP32 du 28 décembre 2026

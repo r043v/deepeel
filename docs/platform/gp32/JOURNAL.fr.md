@@ -956,3 +956,36 @@ déplacement comme pour memory_fast, la copie de gp32_access de app.part002.c
 65,97 puis 66,68 % de ce nom. Deux fois 100 971 817 pas, zéro repli et
 zéro exception. Médias et vblanks identiques. Aucun code modifié, j58 et
 les ZPK non rejoués pour ce profil.
+
+### 31 décembre 2026 — Étape 14, répartition interne de gp32_access
+
+memscan `f2817c0b`, m0boy `3005e678`, déjà à jour après les deux
+`git pull --ff-only`. Réutilisation des deux captures j59 1801–2200.
+Aucun rejeu ni changement du moteur, j58 et ZPK inchangés.
+
+```sh
+cd /tmp/j59/window14
+objdump -d --no-show-raw-insn --start-address=0x40c639 --stop-address=0x40c861 ../port/replay >access.asm
+python3 access.py
+```
+
+Filtrer les lignes gp32_access de sdram-$n.txt par IP moins déplacement
+(0x5600ecadc639 puis 0x5557a0425639), puis additionner par plage ELF
+de app.part002.c. Bornes finales exclues, préfixe 0x40c omis.
+
+| Plage | Chemin | 1 000 003 | 500 009 |
+|---|---|---:|---:|
+| 639–67b | Entrée et préparation | 296 | 558 |
+| 67b–6b9 | Premiers contrôles SDRAM | 219 | 431 |
+| 6b9–70c | Appels hors chemin direct, hors corps appelés | 9 | 6 |
+| 70c–742 | Test des périphériques et succès | 124 | 240 |
+| 742–761 | Restauration et retour | 109 | 240 |
+| 761–788 | Autres contrôles SDRAM | 85 | 190 |
+| 788–861 | Transferts et branches restantes | 261 | 512 |
+| Total | | 1 103 | 2 177 |
+
+Entrée et retour représentent 405/1 103 et 798/2 177 (36,7 %).
+Les sauts suivant la lecture et l’écriture 32 bits recueillent respectivement
+109/221 et 65/115 échantillons aux adresses 0x40c7fa et 0x40c7eb.
+Le décalage possible de l’IP échantillonnée interdit d’en déduire le coût
+des sauts ou un nombre d’accès. Les piles permettront de cibler les appels.
