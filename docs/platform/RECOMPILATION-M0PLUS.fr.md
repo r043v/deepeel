@@ -336,6 +336,6 @@ les déposent dans `<sortie>/<rom>.ram.lines` et la couverture publiée les repr
 traduit ces instructions à leur adresse RAM ; chacune compare ses octets avant de s’exécuter, ce qui couvre la
 réécriture sans invalidation. La fixture de `m0plus_desync` exige une instruction traduite et une autre
 refusée (octets différents) ; une exploration réelle d’une fonction copiée donne 200 pas natifs sur 200.
-META n’est pas traité. La flash réécrite est exercée aussi (cas `rewrite` de `m0plus_desync` : écriture IAP d’une fonction entre deux appels, deux retours à l’interpréteur, état identique) ; `desync` a montré que la référence `m0plus_dsy` répondait « occupé » à l’IAP, sa flash est désormais inscriptible.
+META est traité de la même façon depuis le même jour (fixture `meta_ram_copy` de `m0plus_native_end_to_end`, couverture écrite à la main : la production des lignes `#ram` par une campagne META n’est pas vérifiée). La flash réécrite est exercée aussi (cas `rewrite` de `m0plus_desync` : écriture IAP d’une fonction entre deux appels, deux retours à l’interpréteur, état identique) ; `desync` a montré que la référence `m0plus_dsy` répondait « occupé » à l’IAP, sa flash est désormais inscriptible.
 
 `CBZ`/`CBNZ` (ARMv7-M) fautent désormais comme tout encodage réservé d’ARMv6-M, en interprété et en traduit (test `m0plus_cpu_core`).
