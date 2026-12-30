@@ -1881,3 +1881,10 @@ Aucune modification de m0boy ni conclusion matérielle. Aucun rejeu TAS, effet s
 - `tasdb emu ROM 101912 --id 5863M --dir build/tasdb` confirme BizHawk 2.9.1. Rejeu autorisé, commande du manifeste ristar5 avec DEEPEEL_DSY_FRAMES=200, domaine WRAM.
 - `deepeel desync output/m68k-m3/{ristar5/t0-source,ristar6/current}.dsy --show 1` signale cinq octets à 158, premier $FDF6 ($00 contre $64), avant l’ancien écart à 165.
 - `deepeel desync output/m68k-m3/ristar6/{no_fifo_patch,current}.dsy` donne 200 trames identiques. Filtre FIFO rétabli et recompilé. Isoler ensuite le filtre de statut.
+
+### 30 décembre 2026 — M3, comparaison du filtre de statut
+- deepeel `a78c0f80`, m0boy `86e06446`. TASVideos via `tasmeta.require_movie` confirme 5863M, BizHawk 2.9.1. Empreintes ROM et film vérifiées.
+- Deux rejeux WRAM de 200 trames avec la FIFO active, en neutralisant uniquement le bit forcé dans `dp_md_tas_status` puis en rétablissant le code.
+- `build-nolto/deepeel desync output/m68k-m3/ristar6/{no_status,status_on}.dsy --show 1` donne 200 trames identiques. Même résultat entre current et status_on.
+- Contre `ristar5/t0-source.dsy`, les deux variantes divergent à 158 sur cinq octets, premier $FDF6 ($00 contre $64).
+- Code rétabli, `ninja -C build-nolto deepeel test_md` et CTest `md` réussis. Vérifier ensuite l’effet des réglages de capture écran de ristar5.
