@@ -24,10 +24,11 @@ Sur j59, la copie de `memory_fast` dans `app.part002.c` regroupe 61,60 à 62,28 
 
 L’entrée et les vérifications du chemin SDRAM direct regroupent 60,25 à 60,75 % des échantillons de cette copie.
 
-Sur j59, le prototype SDRAM externe réduit la médiane des instructions hôte de 9,39 %
-à médias et événements identiques (+1 920 octets selon `size`, colonne text).
+La séparation SDRAM/cache intégrée dans m0boy `3005e678` réduit la médiane de
+17,455 à 15,819 milliards d’instructions hôte (−9,37 %). Parité j59 confirmée,
+j58 et les trois ZPK inchangés. Les profils de memory_fast ci-dessus précèdent cette intégration.
 
-Prochaine action — intégrer au port AOT GP32 la séparation du chemin SDRAM direct et du cache, puis vérifier le gain sur j59 et la parité des témoins j58 et ZPK.
+Prochaine action — refaire les deux profils perf de j59 1801–2200 sur le port intégré pour identifier le premier poste de coût restant.
 
 <a id="contexte-permanent"></a>
 ## Contexte permanent — audit GBA/GP32 du 28 décembre 2026

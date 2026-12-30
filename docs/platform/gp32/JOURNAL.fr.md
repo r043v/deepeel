@@ -892,3 +892,33 @@ donne 1 002 puis 33 506 événements identiques. Avec
 Médiane −9,39 %, media.tsv identique aux six passages. Cette mesure porte
 sur l’ensemble des changements du prototype. Aucun changement de code dans
 les dépôts. Témoins j58 et ZPK réservés à l’intégration.
+
+### Étape 14 — intégration SDRAM directe, 31 décembre 2026
+
+memscan `d351a554`, m0boy `6a867a64` puis `3005e678`. Dans arm920t.c,
+la lecture par page déjà traduite passe dans memory_cached. Les attributs
+always_inline sur memory et memory_fast et noinline sur memory_cached
+sont réservés au port AOT avec __GNUC__. Les autres configurations gardent
+inline sans contrainte. Contrôles SDRAM et recours à memory_full conservés.
+
+Depuis /tmp/j59 avec SDL factice, copie préalable du port dans integrated/baseline.
+`bash integrated/run` reconstruit par `cmake --build port --target replay -j2`
+puis idem dans native pour chaque témoin. `cmp ram/replay port/replay` réussi,
+colonne text de size en hausse de 1 920 octets. Vérifications avec
+GP32_VERIFY_MEDIA=1, DEEPEEL_EVLOG et `deepeel desync evdiff`.
+
+- j59 1801–1812 puis 1801–2200 contre window14/before12.ev et ref/table/irq.ev,
+  1 002 puis 33 506 événements identiques. Contre short puis longref avec
+  `--no-pc --kinds frame.audio,frame.pixels`, 24 puis 800 identiques.
+  2 512 252 puis 100 971 817 pas, zéro repli, zéro exception.
+- Contre table/irq.ev, j58 499 événements identiques, Dyhard, Dungeon and
+  Guarder et Little Wizard 1 460 chacun. Replis respectifs 0, 3 932, 206 et 0,
+  aucune exception. Médias et vblanks identiques par cmp, ainsi que SDRAM,
+  EEPROM et empreintes de carte disponibles des témoins.
+- `cmake --build build --target test_arm920t test_s3c2400_port -j2` puis
+  `build/runtime/test_arm920t` et `build/runtime/test_s3c2400_port` réussis.
+
+Même perf stat borné et même ordre que le prototype avec integrated/baseline
+et port/replay. Avant 17 454 791 984, 17 454 694 612, 17 454 670 329 instructions.
+Après 15 817 663 561, 15 821 173 964, 15 818 903 207. Médiane −9,37 %,
+media.tsv identique à longref aux six passages.
