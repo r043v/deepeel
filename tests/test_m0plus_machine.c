@@ -213,8 +213,8 @@ static void all_buttons(void) {
 /* META: the DMA copies four words at once when nothing paces it, and a byte
  * sequence on the SPI bus lands as a pixel on the panel. */
 static void meta_dma_screen(void) {
-    static uint8_t flash[0x400] = {0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88,
-                                   0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xf0, 0x0f};
+    static uint8_t flash[0x400] = {0x00, 0x80, 0x00, 0x20, 0x09, 0x40, 0x00, 0x00,   /* stack, reset */
+                                   0xfe, 0xe7, 0xbb, 0xcc, 0xdd, 0xee, 0xf0, 0x0f};  /* b . */
     static uint16_t pixels[220 * 176];
     static Samd21 meta;
     CHECK(!samd21_init(&meta, flash, sizeof flash, 0x4000u, pixels));
@@ -246,6 +246,54 @@ static void meta_dma_screen(void) {
         for (unsigned j = 0; j < n; ++j) m0_machine_write(m, 0x42001828u, script[i++], 1);
     }
     CHECK(pixels[0] == 0xf800 && pixels[1] == 0);
+
+    /* the next pixel by a channel that SERCOM4 paces, while the CPU loops */
+    m0_machine_write(m, 0x20000200u, 0xe007u, 2);            /* green, high byte first */
+    m0_machine_write(m, desc + 16, 1u | 1u << 10, 2);
+    m0_machine_write(m, desc + 18, 2, 2);
+    m0_machine_write(m, desc + 20, 0x20000202u, 4);
+    m0_machine_write(m, desc + 24, 0x42001828u, 4);
+    m0_machine_write(m, desc + 28, 0, 4);
+    m0_machine_write(m, 0x4100483Cu, 1u << 24, 4);           /* channel 1 */
+    m0_machine_write(m, 0x41004844u, 0x0au << 8, 4);         /* trigger: SERCOM4 TX */
+    m0_machine_write(m, 0x41004840u, 2u, 1);
+    CHECK(pixels[1] == 0);
+    samd21_frame(&meta, NULL);
+    CHECK(pixels[1] == 0x07e0);
+}
+
+/* META: the SD card answers on SERCOM4 when PA27 is low, and DAC writes come
+ * out as samples. */
+static int sd_read(void *context, uint32_t sector, uint8_t *out) {
+    (void)context;
+    for (unsigned i = 0; i < 512; ++i) out[i] = (uint8_t)(i + sector);
+    return 1;
+}
+static uint8_t spi(void *m, uint8_t out) {
+    m0_machine_write(m, 0x42001828u, out, 1);
+    return (uint8_t)m0_machine_read(m, 0x42001828u, 1);
+}
+static void meta_sd_sound(void) {
+    static uint8_t flash[0x400];
+    static uint16_t pixels[220 * 176];
+    static Samd21 meta;
+    CHECK(!samd21_init(&meta, flash, sizeof flash, 0x4000u, pixels));
+    samd21_sd(&meta, sd_read, NULL, NULL, 2048);
+    void *m = &meta.m;
+    m0_machine_write(m, 0x41004408u, 1u << 27, 4);           /* PA27 output */
+    m0_machine_write(m, 0x41004414u, 1u << 27, 4);           /* low: the card */
+    static const uint8_t read1[] = {0x51, 0, 0, 0, 1, 0xff};
+    for (unsigned i = 0; i < sizeof read1; ++i) spi(m, read1[i]);
+    unsigned n = 0;
+    while (n++ < 16 && spi(m, 0xff) != 0xfe) {}
+    CHECK(n <= 16);
+    for (unsigned i = 0; i < 4; ++i) CHECK(spi(m, 0xff) == i + 1);
+
+    samd21_audio_rate(&meta, 11025);
+    m0_machine_write(m, 0x42004808u, 1023, 2);
+    uint8_t sample = 0;
+    samd21_audio(&meta, &sample, 1);
+    CHECK(sample > 200);
 }
 
 int main(void) {
@@ -361,6 +409,7 @@ int main(void) {
     dma_copy();
     all_buttons();
     meta_dma_screen();
+    meta_sd_sound();
     if (!failures) puts("m0plus machine ok");
     return failures != 0;
 }
