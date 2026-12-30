@@ -862,3 +862,12 @@ domaine `screen`). Résultat : identique sur 600 trames ; contrôle négatif (rr
 écart dès la trame 1. Le test demande w-1 et h-1 à femto8 pour `rrectfill`, qui y remplit un pixel de plus que
 `rrect` avec les mêmes arguments ; non vérifié sur un PICO-8 officiel. CTest `pico8_native_end_to_end` vert.
 Restent : `load`, `cstore`, l'octet nul du source (Super Oval), et le reste de P14.
+
+<a id="p14b"></a>
+## 2026-12-30 — P14 — octet nul dans le source (Super Oval)
+
+m0boy `72b81c88`. La cartouche `Super Oval.p8` (femto8/carts) contient un octet nul brut dans une chaîne ; le lecteur rend
+une chaîne C, le source était coupé là (`unfinished string`). p8c lit désormais une copie temporaire où chaque octet
+nul d'un `.p8` devient `\000`. Super Oval se compile et tourne 600 trames (`screen_hash=af04bd13`, hôte). CTest
+`pico8_native_end_to_end` vert, avec une cartouche synthétique à octet nul. Non comparé à femto8, qui coupe le même
+source ; `.p8.png` et une cartouche cumulant octet nul et `#include` ne sont pas traités.
