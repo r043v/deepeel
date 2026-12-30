@@ -27,8 +27,8 @@ prochaine action vérifiable). Modèle général : [RECOMPILATION-PORTAGE.fr.md]
   (`sg_audio.c`).
 - Oracles : test `megadrive_ym2612_matches_ymfm`, `--ym-log` (écritures YM datées à l'échantillon), `--wav`,
   `audio_hash`.
-- Part du son : dominante d'après `../m0boy/docs/M68K.fr.md` (le 68000 ne pèse que 2 à 3,5 %). **Répartition entre
-  YM2612, PSG, mélange et Z80 non mesurée** : étape 0.
+- Part du son : dominante d'après `../m0boy/docs/M68K.fr.md` (le 68000 ne pèse que 2 à 3,5 %). Répartition entre
+  YM2612, PSG, mélange et Z80 : mesurée à l'étape 0 (section Mesures en fin de plan).
 
 ## Cible
 
@@ -50,6 +50,10 @@ cœur actuel. Le natif change la façon de calculer, pas le résultat. Aucune to
 - Comparer par `desync` le rejeu à l'ancien cœur et au nouveau ; étendre l'outil s'il ne sait pas le faire.
 - Mesurer (`perf`) sur trois jeux au moins, en portage : YM2612, PSG, mélange, Z80, reste.
 - **Fini quand** : le tableau est consigné et le rejeu d'un journal reproduit `audio_hash`.
+- **Fait (30/12)** : journal `S p VV` (PSG) et `S r` (reset YM) ; rejoueur `md_audio_replay` (`md_audio_replay.h`,
+  `md_audio_core.h`) ; test différentiel aléatoire NTSC×2 + PAL×1 identique à l'octet ; journal réel de Sonic
+  (176 550 évènements, 1 333 392 échantillons) rejoué, `audio_hash` identique ; tableau ci-dessous. La comparaison
+  `desync` n'a pas été nécessaire : l'égalité d'octets du test et du rejeu réel la couvre.
 
 ### 1. Interface de bibliothèque
 - Sortir la synthèse de `MdFull` : état des puces, file d'écritures datées, rendu par bloc (d'abord en appelant le cœur
@@ -92,12 +96,39 @@ cœur actuel. Le natif change la façon de calculer, pas le résultat. Aucune to
 - PAL et NTSC (887 échantillons par image en PAL).
 - Puce discrète contre ASIC : le comportement actuel est la référence, ne rien « corriger » ici.
 
+## Mesures (étape 0, 30 décembre 2026)
+
+Portage PC (hôte x86-64, build `MD_PERF`), 1 800 trames, toutes les passes sur le même binaire généré avec
+`--coverage`, épinglées sur un cœur (`BENCH_TASKSET`, la machine portait d'autres compilations). Pour chaque part, le
+delta `bench_ms_avg` entre la passe native et la même passée avec la part court-circuitée (`MDPERF_NOZ80/NOYM/NOPSG/
+NOMIX/NOAUDIO`) ; en ms par trame.
+
+| jeu | natif | reste (NOAUDIO) | Z80 | YM2612 | PSG | mélange | son total | interpréteur |
+|---|---|---|---|---|---|---|---|---|
+| Sonic The Hedgehog | 0,636 | 0,341 | 0,386 | 0,240 | 0,077 | 0,110 | 0,295 | 0,557 |
+| Streets of Rage | 0,424 | 0,186 | 0,273 | 0,210 | 0,130 | 0,107 | 0,238 | 0,587 |
+| Ristar | 0,383 | 0,222 | 0,152 | 0,159 | 0,027 | 0,019 | 0,161 | 0,368 |
+
+Compteurs par trame (mêmes passes) : ~5 950 à 6 930 accès son du Z80, 889 échantillons FM (fM/144), 3 734 fronts PSG
+(fM/16), 736 trames 44,1 kHz.
+
+Réserves de lecture :
+
+- Ce sont les instructions et le temps d'un hôte x86-64, pas d'un Xtensa ni de matériel console ; observations de
+  l'outil, pas des mesures de matériel.
+- Les deltas se chevauchent : la somme d'une colonne dépasse le natif, car retirer une part change ce que font les
+  autres (sans Z80, l'YM2612 rejoue ses derniers registres ; sans YM2612, le Z80 sonde toujours). Les passes sans Z80
+  divergent d'ailleurs en `run_hash`/`audio_hash` — attendu.
+- La passe NOMIX garde le calendrier du rééchantillonneur mais jette les trames (son `audio_hash` est la base FNV vide).
+- Interpréteur ≈ natif sur Ristar et plus rapide sur Sonic : l'état de l'émetteur 68000 (autre agent, chantier en
+  cours) pèse sur la colonne natif ; ne pas en tirer de conclusion sur le son.
+
 ## État
 
 | Étape | État |
 |---|---|
-| 0. instruments et mesure | à faire |
-| 1. interface | à faire |
+| 0. instruments et mesure | **fait** (journal PSG+YM, rejoueur, table ci-dessus) |
+| 1. interface | à faire — prémices : `md_audio_core.h` (PSG + tuyau partagés machine/rejoueur, en-tête seul) |
 | 2. état sans synthèse | à faire |
 | 3. YM2612 par blocs | à faire |
 | 4. PSG par blocs | à faire |
@@ -105,4 +136,6 @@ cœur actuel. Le natif change la façon de calculer, pas le résultat. Aucune to
 | 6. portage | à faire |
 | 7. vitesse | à faire |
 
-Prochaine action : étape 0, ajouter les écritures PSG à `--ym-log` puis écrire le rejoueur.
+Prochaine action : étape 1, interface `chip_write/chip_status/chip_render` — sortir l'état des puces et la file
+d'écritures datées de `MdFull`, d'abord en appelant le cœur actuel échantillon par échantillon, Mega Drive et Neo Geo
+derrière la même interface, `audio_hash` inchangés.

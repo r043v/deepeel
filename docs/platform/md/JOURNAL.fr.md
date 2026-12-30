@@ -1081,3 +1081,35 @@ Le générateur compile une variante par adresse et contrôle les octets avant c
 Le lecteur BK2 transmet A, B et C sur les bits 4, 5 et 6, avec ou sans LogKey.
 Le profil Mega Drive règle les délais du VDP et du Z80. Sur Ristar JP 5863M,
 la première différence WRAM passe de la trame 158 à 165. La synchronisation reste partielle.
+
+## 30 décembre 2026 — Son Mega Drive : journal PSG+YM, rejoueur hors machine, coût du son (étape 0 du [plan](PLAN-PORTAGE-SON.fr.md))
+
+- `--ym-log` journalise désormais toutes les sources du son, datées à l'échantillon FM
+  (`audio_time/1008`, une écriture datée k précède l'échantillon k) : `S B RR VV` (YM2612, forme
+  historique), `S p VV` (PSG SN76489), `S r` (ligne de reset du YM2612), en-tête `# md audio log pal=N`,
+  trailer `samples N` (le nombre d'échantillons FM produits — il fixe la longueur de sortie). Écriture
+  factorisée dans `md_audio_core.h` (`md_audio_journal_*`).
+- `md_audio_core.h` (en-tête seul, sans CMake de projet généré à changer) : le PSG et le « tuyau »
+  (rééchantillonnage 44,1 kHz, retrait du continu, anneau de sortie, `audio_hash`) sortis de
+  `md_full_audio.c`/`md_full.h` ; `MdFull` embarque `MdAudioPipe` à la place des champs éclatés, disposition
+  inchangée, état io préservé. La machine et le rejoueur pilotent les mêmes fonctions.
+- `md_audio_replay.h` + outil `md_audio_replay LOG [--wav F]` : le journal relu sans la machine (puces
+  remises à zéro, évènements datés k appliqués avant l'échantillon k, même hachage que la machine).
+- Test `megadrive_audio_replay` : journaux aléatoires (2 NTSC, 1 PAL, ~3 900 évènements) rendus par la
+  machine puis rejoués — `audio_hash` **et** PCM complets identiques à l'octet. Le journal réel de Sonic
+  (176 550 évènements, 1 333 392 échantillons) rejoué : `audio_hash=2a20a82e`, celui de la passe de jeu ;
+  `test_megadrive_sonic_pc.py` fait cette vérification à chaque passage (`--replay`).
+- Coût du son en portage PC (ablation `MDPERF_NO*`, deltas de `bench_ms_avg`, 1 800 trames épinglées,
+  projet généré avec `--coverage` ; observations de l'outil, deltas qui se chevauchent — détails et
+  réserves dans le plan) :
+
+  | jeu | natif | son total | Z80 | YM2612 | PSG | mélange | reste |
+  |---|---|---|---|---|---|---|---|
+  | Sonic | 0,636 | 0,295 | 0,386 | 0,240 | 0,077 | 0,110 | 0,341 |
+  | Streets of Rage | 0,424 | 0,238 | 0,273 | 0,210 | 0,130 | 0,107 | 0,186 |
+  | Ristar | 0,383 | 0,161 | 0,152 | 0,159 | 0,027 | 0,019 | 0,222 |
+
+  (ms/trame, hôte x86-64 ; la colonne Z80 couvre les accès son du Z80, ~6 000 à 6 900 par trame.)
+  `tools/megadrive/bench_host.sh` : `ABLATION=1` ajoute les cinq passes ; `BENCH_TASKSET` épingle.
+- deepeel : `mdmach.c` conserve `snd_log` au chargement d'état comme `ym_log`. Reste : étape 1
+  (interface `chip_write/chip_status/chip_render`).

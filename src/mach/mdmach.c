@@ -285,6 +285,8 @@ void dp_mdmach_load(DpMdMach *d, const void *buf) {
     z80_t cpu = m->sound_cpu;
     void (*ym_log)(void *, uint64_t, unsigned, uint8_t, uint8_t) = m->ym_log;
     void *ym_log_user = m->ym_log_user;
+    void (*snd_log)(void *, uint64_t, unsigned, uint8_t) = m->snd_log;
+    void *snd_log_user = m->snd_log_user;
     uint8_t *coverage = m->coverage;
     uint32_t *screen = m->screen;
     void (*line_hook)(void *, const struct MdFull *, unsigned) = m->line_hook;
@@ -296,6 +298,7 @@ void dp_mdmach_load(DpMdMach *d, const void *buf) {
     m->sound_cpu.in = cpu.in;
     m->sound_cpu.out = cpu.out;
     m->ym_log = ym_log; m->ym_log_user = ym_log_user;
+    m->snd_log = snd_log; m->snd_log_user = snd_log_user;
     m->coverage = coverage; m->screen = screen;
     m->line_hook = line_hook; m->hook_user = hook_user;
     // a state saved between frames (frame wrapped, line still 261) restarts at line 0: resuming at line 261 would replay that
