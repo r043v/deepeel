@@ -880,7 +880,7 @@ Dans les cartouches de femto8/carts, `cstore` n'apparaît que dans deux outils q
 une compilation de plusieurs cartouches ensemble et une copie modifiable de la cartouche en RAM (17 Kio). Reportés
 tant qu'aucun jeu ne les demande ; un appel arrête le jeu avec son nom.
 
-<a id="p04b"></a>
+<a id="p04d"></a>
 ## 2026-12-30 — P04 — les tampons cherchent leur trou dans les listes
 
 m0boy `6c8c5ec8`, hôte Linux. Depuis `730e5500`, les trous sont rangés en trois listes par taille, mais `alloc_buf_try` balayait encore toute la région des objets puis reparcourait les listes pour retirer le bloc. Il parcourt maintenant les seules listes utiles, avec le même choix (plus petit bloc suffisant, adresse la plus basse).
