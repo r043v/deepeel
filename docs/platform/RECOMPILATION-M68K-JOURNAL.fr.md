@@ -1761,3 +1761,11 @@ Suite M3 prévue sur les 1 822 lectures impaires de SUB.W/L.
 - Avec `--from 166`, WRAM identique jusqu’à 169 inclus puis différence à $FDF7 à 170.
 - `ninja -C build-nolto libdesync`, réédition des liens de deepeel et CTest desync_m68k et desync_finder réussis.
 - Suite : départager l’avance accumulée avant la boucle et le coût des écritures VDP dans $4938. Aucun délai modifié.
+
+## 30 décembre 2026 — M3, coût de la boucle VDP
+- Départ deepeel 71c51bc5, m0boy 9f34026a. TASVideos confirme 5863M, BizHawk 2.9.1.
+- `DP_MD_PCLOG=164 DP_MD_PCWATCH=46cc bash output/m68k-m3/checkmd.sh 166` reproduit D3 à $80 contre $60 à 165.
+- `build-nolto/deepeel desync cyclediff --md-loop output/m68k-m3/probe.log ../m0boy/roms/md/Ristar\ -* output/m68k-m3/gpgx.elf 1a3eb0 46cc`.
+- Appels aux cycles 126413, 126845, 127277 et 127709. Trois tours de 432 cycles, aucun écart à la table ajustée sur le chemin observé.
+- Le VBlank court-circuite l’attente FIFO dans vdp_68k_data_w_m5. Avance probablement antérieure, sans trace CPU directe de BizHawk.
+- CTest desync_m68k et desync_finder verts, y compris un cycle injecté. Suite : remonter au transfert ZRAM $0C97DE.

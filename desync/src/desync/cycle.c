@@ -139,7 +139,70 @@ static int costs(FILE *fa, FILE *fb, long top) {
     return n ? 1 : 0;
 }
 
+/* Compare a single DP_MD_PCLOG frame with a GPGX byte table in master clocks.
+ * Replay the observed path, without assuming the oracle took the same path. */
+static int md_loop(int argc, char **argv) {
+    unsigned entry;
+    unsigned long offset;
+    char tail;
+    if (argc != 6 || sscanf(argv[5], "%x%c", &entry, &tail) != 1 ||
+        sscanf(argv[4], "%lx%c", &offset, &tail) != 1 || offset > 0x7fffffffUL) {
+        fprintf(stderr, "usage: cyclediff --md-loop LOG ROM TABLE_FILE HEX_OFFSET HEX_PC\n");
+        return 2;
+    }
+    FILE *log = fopen(argv[1], "r"), *rom = fopen(argv[2], "rb"), *table = fopen(argv[3], "rb");
+    static unsigned char costs[65536];
+    int status = 2;
+    if (!log || !rom || !table || fseek(table, offset, SEEK_SET) ||
+        fread(costs, 1, sizeof costs, table) != sizeof costs) goto done;
+    char line[512];
+    unsigned pc = 0, cycle = 0, start = 0, next_pc, now, visits = 0, differences = 0;
+    long long expected = 0;
+    while (fgets(line, sizeof line, log)) {
+        if (sscanf(line, "PC %u %x", &now, &next_pc) != 2) continue;
+        if (visits) {
+            unsigned char code[4];
+            if (now < cycle || pc > 0xffffff || fseek(rom, pc, SEEK_SET) ||
+                fread(code, 1, sizeof code, rom) != sizeof code) goto done;
+            unsigned op = code[0] * 256u + code[1];
+            int clocks = costs[op];
+            if ((op & 0xfb80) == 0x4880 && (op & 0x38) >= 0x10) {
+                unsigned mask = code[2] * 256u + code[3];
+                for (; mask; mask &= mask - 1) clocks += (op & 64) ? 56 : 28;
+            } else if ((op & 0xf020) == 0xe000 && (op & 0xc0) != 0xc0) {
+                unsigned shift = (op >> 9) & 7;
+                clocks += 14 * (shift ? shift : 8);
+            } else if ((op & 0xfff8) == 0x51c8) {
+                clocks += next_pc == pc + 4 ? 14 : -14;
+            }
+            expected += clocks;
+            if (7LL * (now - cycle) != clocks && differences++ < 10)
+                printf("  pc=%06x op=%04x observed=%u table=%d master clocks\n",
+                       pc, op, 7 * (now - cycle), clocks);
+        }
+        if (next_pc == entry) {
+            if (visits) printf("  loop %u start=%u observed=%u table=%lld/7 cycles\n",
+                               visits, start, now - start, expected);
+            ++visits;
+            start = now;
+            expected = 0;
+        }
+        cycle = now;
+        pc = next_pc;
+    }
+    printf("md-loop: visits=%u last_start=%u last_pc=%06x at=%u instruction differences=%u\n",
+           visits, start, pc, cycle, differences);
+    if (visits >= 2 && !ferror(log)) status = differences ? 1 : 0;
+done:
+    if (status == 2) fprintf(stderr, "md-loop: need readable inputs and two visits in one frame\n");
+    if (log) fclose(log);
+    if (rom) fclose(rom);
+    if (table) fclose(table);
+    return status;
+}
+
 int dp_desync_cyclediff(int argc, char **argv) {
+    if (argc && !strcmp(argv[0], "--md-loop")) return md_loop(argc, argv);
     unsigned probe_a = 0, probe_b = 0;
     int reg = -1;
     long top = 0;

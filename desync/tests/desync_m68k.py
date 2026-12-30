@@ -35,3 +35,27 @@ assert "MOVEM.L" not in compare("--ignore", "wram:8-b")
 code[0x50] = 0
 rom.write_bytes(code)
 assert "MOVEM.L" not in compare()
+
+# One loop with a two-register save, an immediate shift and a taken DBF.
+log = root / "fix_md_pc.log"
+table = root / "fix_md_clocks.bin"
+costs = bytearray(65536)
+costs[0x48e7], costs[0xe14b], costs[0x51c8] = 56, 42, 84
+table.write_bytes(costs)
+code[0x50:0x5a] = bytes.fromhex("48e7 0420 e14b 51c8 fff8")
+rom.write_bytes(code)
+
+
+def loop(end, status):
+    log.write_text(f"PC 10 000050\nPC 34 000054\nPC 56 000056\nPC {end} 000050\n")
+    result = subprocess.run([sys.argv[1], "desync", "cyclediff", "--md-loop",
+                             log, rom, table, "0", "50"], capture_output=True, text=True)
+    assert result.returncode == status, result
+    return result.stdout
+
+
+assert "observed=56 table=392/7" in loop(66, 0)
+assert "pc=000056 op=51c8 observed=77 table=70" in loop(67, 1)
+assert "need readable inputs" in subprocess.run(
+    [sys.argv[1], "desync", "cyclediff", "--md-loop", log, rom, table, "0", "54"],
+    capture_output=True, text=True).stderr

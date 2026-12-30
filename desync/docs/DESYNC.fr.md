@@ -75,3 +75,18 @@ les registres empilés par un premier `MOVEM.L …,-(A7)` à l’entrée de la r
 Si un `MOVEQ` puis un `ADD.W` précèdent immédiatement l’appel, il exprime la différence
 du mot bas en pas entiers lorsque la division est exacte. Le calcul porte sur 16 bits.
 Il ne mesure ni les cycles écoulés ni le nombre total de tours de boucle.
+
+### Coût d’une boucle Mega Drive
+
+`deepeel desync cyclediff --md-loop LOG ROM FICHIER_TABLE OFFSET PC` lit une trame
+de `DP_MD_PCLOG` (numérotation à partir de zéro). OFFSET et PC sont hexadécimaux.
+Le fichier doit contenir à cet offset les 65 536 coûts de base de Genesis Plus GX,
+un octet par opcode en horloges maîtresses. La ROM est linéaire et en grand-boutiste.
+
+Chaque passage au PC choisi ouvre un tour. Le rapport compare les cycles 68000
+entre deux passages au total de la table divisé par sept. Il vérifie aussi chaque
+intervalle du dernier tour partiel. Il faut au moins deux passages.
+Le calcul ajuste MOVEM, les décalages et rotations immédiats et DBF
+(branche prise si le PC suivant diffère de PC + 4). Les autres coûts variables,
+interruptions et attentes du bus peuvent produire des écarts. La comparaison
+rejoue le chemin observé dans la table sans mesurer l’exécution de la référence.
