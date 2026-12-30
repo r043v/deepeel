@@ -552,3 +552,30 @@ et `cmp` des fichiers media.tsv, pixels, eeprom et card.hash si présent.
 `d1b9a4aa` sur `3f8d7e51`. Entre la base des mesures et cette publication,
 `git diff --name-only e22014d6 3f8d7e51 -- targets/gp32 recompiler/src/system/gp32_aot.cpp`
 ne liste aucun changement. Aucun essai de coût ni suite complète à cette étape.
+
+## Étape 14 — coût du port corrigé j59, 30 décembre 2026
+
+memscan `e8f83b66`, m0boy `d1b9a4aa` dans /tmp/gp10-main à jour avec origin/main.
+Arbre principal m0boy modifié laissé en place. Même port -O1, état 1800 et
+entrées qu’à l’étape 10, SDL factice. Depuis /tmp/j59/window14 après création
+des tubes par `mkfifo control ack`, trois exécutions séparées sans journal événementiel.
+
+```sh
+GP32_PERF=1 GP32_VERIFY_MEDIA=1 perf stat --control=fifo:control,ack -D -1 -e instructions:u ../port/replay "$J" - ../checkpoint.state ../inputs 2200
+cmp media.tsv ../longref/media.tsv
+```
+
+19 336 176 807, 19 333 967 665 et 19 334 480 658 instructions utilisateur
+entre activation et désactivation, hachage inclus. Médiane 48,34 millions par
+trame, 191,48 par pas du port (100 971 817 pas, aucun repli ni exception).
+Avec `DEEPEEL_EVLOG=irq.ev`, `deepeel desync evdiff ../longref/irq.ev irq.ev --no-pc --kinds frame.audio,frame.pixels`
+confirme 800 événements identiques. Les quatre comparaisons media.tsv passent.
+
+À part, interpréteur sur processus entier avec hachage et sans journal
+(`perf stat -e instructions:u`, même commande sans tubes ni GP32_PERF,
+construction de replay -j2) en -O1 539 229 700 558 instructions, en -O3
+470 740 144 886 (moyenne de trois). Le relevé de couverture de l’interpréteur
+et les bornes différentes empêchent d’en déduire un facteur de gain précis.
+Série port sur processus entier écartée après troncature de media.tsv et
+épuisement du quota temporaire. Sur la capture partielle, desync confirme
+658 événements appariés identiques avant le rejeu complet ci-dessus.

@@ -9,9 +9,11 @@ Voir le [plan de reprise GBA](../gba/PLAN.fr.md) pour le cœur, la recompilation
 
 ## Reprise du 30 décembre 2026
 
-Étape 10 terminée. Son et image identiques sur j59 1801–2200, médias de j58 et des trois ZPK inchangés.
-Prochaine action — mesurer le coût hôte du port corrigé sur j59 1801–2200 avec `perf stat -e instructions:u` (étape 14). Voir le [journal](JOURNAL.fr.md)
-et le [contexte permanent](../RECOMPILATION-GBA-GP32.fr.md).
+**Étape 14 GP32 en cours.** Sur j59 1801–2200, le port corrigé consomme 19,334 milliards d’instructions hôte
+(médiane de trois mesures bornées avec hachage média). Les 800 événements son et image concordent.
+Voir le journal GP32 du 30 décembre 2026.
+
+Prochaine action — profiler avec `perf record -e instructions:u` le port j59 sur 1801–2200 pour quantifier la part de l’aiguilleur avant toute optimisation.
 
 <a id="contexte-permanent"></a>
 ## Contexte permanent — audit GBA/GP32 du 28 décembre 2026

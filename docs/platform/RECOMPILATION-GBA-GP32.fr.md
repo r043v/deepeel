@@ -17,8 +17,11 @@ inchangés. Pendant la transmission IIS, les IRQ/FIQ restent traduites, une inst
 événement périphérique borne les passages du programme principal. Voir le [journal GP32](gp32/JOURNAL.fr.md)
 pour les mesures de memscan `22af1a9b` et m0boy `d1b9a4aa`.
 
-**Prochaine action (étape 14 GP32)** — mesurer le coût hôte du port corrigé sur j59 1801–2200 avec
-`perf stat -e instructions:u`, à entrées et état identiques.
+**Étape 14 GP32 en cours.** Sur j59 1801–2200, le port corrigé consomme 19,334 milliards d’instructions hôte
+(médiane de trois mesures bornées avec hachage média). Les 800 événements son et image concordent.
+Voir le journal GP32 du 30 décembre 2026.
+
+Prochaine action — profiler avec `perf record -e instructions:u` le port j59 sur 1801–2200 pour quantifier la part de l’aiguilleur avant toute optimisation.
 
 ### Historique des contrôles du 28 décembre
 
