@@ -39,7 +39,9 @@ Fait (m0boy `3ea3515b`) : entrée des IRQ autovectorisées déjà acceptées, ni
 trame de pile, SR, PC, 44 cycles et RTE selon le [manuel Motorola](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf).
 Le test ne couvre ni l’arbitrage ni la chronologie du bus.
 
-Suite M3 : isoler par instruction les écarts d’ordre des écritures longues avec `m68k_vectors_test`.
+Fait (m0boy `82953986`) : 21 352 trames d’exception et 9 498 écritures longues à mot faible en premier, aucun autre cas.
+Suite M3 : corriger l’ordre des trames dans `m68k_exception` (PC bas, SR, PC haut), vérifier `m68k_vectors_test`
+et les formes natives. Ne pas extrapoler aux IRQ sans oracle du bus.
 Reste aussi : première trame de rupture des
 films contre leur émulateur (MD et Neo Geo) ; erreur d’adresse (voir ci-dessus).
 Hors étapes, limite de M2 : le 68000 copié en WRAM reste interprété. Le traduire demande une base d'adresse à

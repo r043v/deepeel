@@ -1486,3 +1486,12 @@ Dans m0boy, `cc -std=c11 -O2 -Wall -Wextra tests/m68k_runtime_test.c -o build-no
 Résultat `m68k runtime: ok`, deux avertissements de signe existants dans ADDX et SUBX.
 Les 14 cas vérifient vecteur, SR, piles, six octets empilés, 44 cycles et retour RTE sans écart.
 IRQ déjà acceptée, sans contrôle de l’arbitrage ni de l’ordre des accès au bus. Aucun changement du cœur.
+
+## 30 décembre 2026 — M3, classement des écritures
+
+deepeel `d244de3d`, m0boy `3ea3515b` → `82953986`. SingleStepTests/m68000 `64b253116a3de04aaac4346c43680960dc9b67e5`, 127 fichiers v1 lus en mémoire.
+Depuis m0boy, `cc -O2 tests/m68k_vectors_test.c -o build-nolto/m68k_vectors_test`, puis `build-nolto/m68k_vectors_test --show 0 DIR_V1`.
+317 500 vecteurs, 231 044 identiques, 55 606 erreurs d’adresse à part, 30 850 écarts d’ordre seuls, zéro autre erreur.
+21 352 trames (PC bas, SR, PC haut). Le SSP final situe la trame même pour les 45 CHK manqués avec le SSP initial moins six.
+9 498 inversions de mots sur ADD, ADDX, AND, CLR, EOR, MOVE, MOVEM, NEG, NEGX, NOT, OR, SUB et SUBX en taille longue.
+Aucun autre motif. Le classement vérifie toutes les transactions d’écriture. Le cœur reste inchangé.
