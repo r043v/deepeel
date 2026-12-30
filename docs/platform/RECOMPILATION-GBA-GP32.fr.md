@@ -11,9 +11,11 @@ défaut de traduction, puis AOT fidèle et port, mêmes entrées et même état 
 pas ; un écart d'image ou de son reste à expliquer même sans repli.
 
 ## Reprise au 28 décembre 2026
+**30 décembre, étape 10 en cours** — Son et image identiques sur j59 1801–1812 après correction des IRQ/FIQ et limitation des passages au prochain événement. Prochaine action unique — contrôler j59 1801–2200 avec `deepeel desync`.
+
 
 - Étapes 1 à 9 faites. **Étape 10 faite en partie** : IRQ et son corrigés, parité d'image de j59 non atteinte
-  (voir les écarts). **Prochaine action : 11** (fixture vidéo GBA sur 24 trames avec `deepeel desync`).
+  (voir les écarts).
 - Étape 10 (branche `ag-gba-1228`, base memscan `755c5da4`, m0boy `03098fba`) : en port GP32, les gestionnaires IRQ
   et FIQ s'exécutent au pas fidèle. Outils : `desync evdiff --counts`, journal `DEEPEEL_EVLOG` de `replay`.
   Mesures dans le [journal GP32](gp32/JOURNAL.fr.md#etape-10-j59).

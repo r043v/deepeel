@@ -464,3 +464,39 @@ Le port est nettement plus proche du fidèle qu'avant, mais pas identique : à d
 plus d'instructions invitées, la soupape comptant environ 4 instructions par retour de boucle. Le coût hôte par
 instruction invitée est le même qu'en précis (environ 92) ; les totaux ne sont pas comparables sur ce banc, dont la
 charge dépend du temps.
+
+## Étape 10 — reprise du 30 décembre 2026, son sur douze trames
+
+memscan `7e106798`, m0boy `origin/main e22014d6` en arbre séparé
+`/tmp/gp10-main` (modifications locales sur main). Parcours du jalon 59 dans
+`/tmp/j59`, état 1800 HLE, référence jusqu’à 2200, `emit --port` (8 497 sites ARM),
+options de l’étape 10, `-j2`, pilotes SDL factices. Comparaison courte avec
+`GP32_VERIFY_MEDIA=1 DEEPEEL_EVLOG=irq.ev replay "$J" - ../checkpoint.state ../inputs 1812`
+et `deepeel desync evdiff short/irq.ev port/irq.ev --counts` puis `--no-pc --no-value`.
+
+Sur 978 événements, 46 décalés (maximum 237 cycles, première prise de la source 11
+en avance de 235), son différent dès 1810, image dès 1811. Limiter les passages
+IRQ/FIQ traduits à une instruction laisse 68 cycles d’écart maximal. Retirer aussi
+le forfait MMIO dans ces modes ramène cet écart à zéro. Colonnes 1, 3 et 4 de
+`media.tsv` identiques par `cmp`, aucun repli. Images 1811 et 1812 différentes,
+premier écart de tampon `frame.lcd` à 1812. Test ciblé `test_s3c2400_port` réussi
+avec `-DBUILD_TESTS=ON` après ajout du substitut de `m0_gp32_missed` pour la cible PC.
+Fenêtre longue et témoins à vérifier après correction de l’image.
+
+### Étape 10 — parité courte du 30 décembre 2026
+
+Même base et mêmes commandes. Avec `GP32_VERIFY_MEDIA=1`, le journal de
+`replay` fournit désormais les empreintes des pixels et du son sur 64 bits
+ainsi que le nombre d’échantillons. Sur le port initial régénéré,
+`deepeel desync evdiff short/irq.ev before.ev --no-pc --kinds frame.audio`
+situe le premier écart à 1810, puis `--kinds frame.pixels` à 1811, avant le
+changement d’adresse LCD observé à 1812.
+
+En plus du correctif IRQ/FIQ, le prochain événement périphérique borne la
+longueur d’un passage ininterrompu. Seul l’épuisement de cette limite fait
+avancer le programme principal jusqu’à cet événement. Sur 1801–1812,
+`--no-pc --kinds frame.audio,frame.pixels` donne 24 événements identiques,
+`--no-pc --no-value` donne 1 002 dates identiques. Le CPSR diffère à 1801
+sur une demande d’IRQ. `cmp` confirme les fichiers media.tsv et pixels.
+Port 2 512 252 pas, référence 16 009 920, aucun repli ni exception.
+Test ciblé test_s3c2400_port réussi. Fenêtre longue et témoins encore à vérifier.

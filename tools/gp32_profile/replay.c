@@ -77,8 +77,10 @@ static void open_events(void) {
         {"irq.merge", "source", NULL, "cpsr", "irq", DP_LV_INFO},
         {"irq.serve", "source", NULL, "cpsr", "irq", DP_LV_INFO},
         {"frame.lcd", "buffer", NULL, NULL, "video", DP_LV_INFO},
+        {"frame.pixels", "hash_hi", "hash_lo", NULL, "video", DP_LV_INFO},
+        {"frame.audio", "hash_hi", "hash_lo", "samples", "audio", DP_LV_INFO},
     };
-    events = dp_evlog_open("DEEPEEL_", "gp32", kinds, 4);
+    events = dp_evlog_open("DEEPEEL_", "gp32", kinds, sizeof kinds / sizeof kinds[0]);
     if (events) s3c2400_irq_observer = irq_event;
 }
 
@@ -183,9 +185,16 @@ int main(int argc, char **argv) {
 #endif
         if (s->frames != frame + 1 || s->skipped_steps != skipped) return 8;
         if (media) {
+            uint64_t pixels = digest(seed, s->pixels, sizeof s->pixels);
+            if (dp_evlog_wants(events, 4, frame + 1))
+                dp_evlog_emit(events, frame + 1, s->cycles, 0, 4, s->cpu.r[15],
+                              pixels >> 32, (uint32_t)pixels, 0);
+            if (dp_evlog_wants(events, 5, frame + 1))
+                dp_evlog_emit(events, frame + 1, s->cycles, 0, 5, s->cpu.r[15],
+                              audio[1] >> 32, (uint32_t)audio[1], audio[0]);
             if (fprintf(media, "%" PRIu64 "\t%016" PRIx64 "\t%" PRIu64 "\t%016" PRIx64
                         "\t%016" PRIx64 "\t%d\n", frame + 1,
-                        digest(seed, s->pixels, sizeof s->pixels), audio[0], audio[1],
+                        pixels, audio[0], audio[1],
                         digest(seed, s->eeprom, sizeof s->eeprom), s->smc.dirty) < 0) return 6;
             audio[0] = 0;
             audio[1] = seed;
