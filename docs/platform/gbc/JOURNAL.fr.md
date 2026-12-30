@@ -1586,5 +1586,5 @@ Trouvé par le différentiel `meta_random` étendu au CGB, corrigé dans l’ém
 ce correctif sont à régénérer. `desync syncpoints` compare désormais aussi la ligne d’état de chaque point commun.
 
 Autre écart du même différentiel : un `EI` en fin de code traduit ne retardait pas l’interruption quand l’instruction
-suivante n’était pas traduite. Corrigé (`gbl_ei_defer`). La boucle assembleur M0+ ne lit pas encore ce drapeau :
-comportement inchangé sur ces consoles.
+suivante n’était pas traduite. Corrigé (`gbl_ei_defer`), boucle assembleur M0+ comprise (assemblée pour Cortex-M0+,
+non exécutée : ni console ni émulateur ARM sur ce poste).
