@@ -117,7 +117,7 @@ M/trame : millions d'instructions x86 par trame. Le rendu, commun aux trois mode
 | Neo Geo Pocket (Metal Slug 2nd Mission) | 3,62 | 3,74 | 3,73 | 1,0 | jeu presque au repos, peu parlant |
 | WonderSwan (Rockman & Forte) | 3,62 | 2,04 | 1,82 | 2,0 | même hash |
 | Game Boy Advance (Super Mario World) | 28,02 | 5,22 | 5,00 | 5,6 | portage : phase décalée |
-| GP32 (Pinball Dreams) | 338,4 | 10,7 | 24,6 | 13,8 | portage 2,3 fois plus cher que précis (IRQ/FIQ en pas fidèle) |
+| GP32 (Pinball Dreams) | 338,4 | 10,7 | 10,2 | 33,2 | port : mêmes écrans que le précis, à 1 541 pixels près à la trame 1800 |
 | Vectrex (3-D Mine Storm) | 0,66 | 0,38 | — | — | pas de portage ; build rapide : 0,37 |
 
 DOS (banc, sans LTO) : 362,6 x86 par instruction invitée en interprété, 25,8 en natif. PICO-8, Saturn et

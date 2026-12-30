@@ -425,3 +425,28 @@ deepeel desync evdiff ref/irq.ev port/irq.ev --no-pc --no-value      # cycle of 
   609 144 274 280, précis 19 279 166 146 (même hachage d'état que l'interprété, 0,42 % interprété), port
   44 285 704 622 (11,08 % interprété : les gestionnaires IRQ/FIQ passent par le pas fidèle, étape 14).
 - Écart ouvert : sur cette ROM le port coûte 2,3 fois plus que le précis et progresse moins vite par trame.
+
+## Étape 14 : surcoût du port sur Pinball Dreams — 30 décembre 2026
+
+Trois causes, mesurées sur `Pinball_Dreams.fxe`, HLE, 1 800 trames (`perf stat -e instructions:u`, outil
+seulement). La carte de couverture est celle de l'entrée précédente.
+
+1. **Gestionnaires IRQ/FIQ au pas fidèle** (11,08 % des instructions interprétées, l'essentiel du temps hôte). Ils
+   passent maintenant par le code traduit, en passages d'au plus 256 instructions, chacune facturée un budget
+   d'horloge. Un gestionnaire plus long qu'une période de timer perd toujours des échéances.
+2. **Attente de drapeau** `LDR ; CMP ; Bcc sortie ; B retour` non reconnue : le port tournait dessus. Elle devient
+   une attente matérielle, comme `LDR ; CMP ; Bcc retour`.
+3. **Soupape de boucle** : tous les 4 096 retours, le port sautait à l'évènement suivant, donc une boucle de calcul
+   brûlait du temps émulé. L'écran restait noir à la trame 900, alors que le fidèle y est à l'écran titre. La
+   soupape avance maintenant l'horloge d'environ le nombre d'instructions exécutées.
+
+| Port | Instructions hôte | Interprété |
+|---|---|---|
+| avant | 45,0 G | 11,08 % |
+| causes 1 et 2 | 11,0 G | 3,76 % |
+| causes 1 à 3 | 18,4 G | 2,52 % |
+| précis (référence) | 20,1 G | 0,42 % |
+
+La cause 3 coûte des instructions hôte mais rend au jeu sa vitesse. Images du port et du fidèle identiques au pixel
+près aux trames 300, 600 et 900 ; 1 541 pixels différents à la trame 1800 (écran titre). Image seulement : son et
+état non comparés. j58, j59 et les ZPK n'ont pas été rejoués.

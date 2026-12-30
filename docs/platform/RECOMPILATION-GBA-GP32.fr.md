@@ -170,3 +170,11 @@ dont 103 481 sans région traduite (aucune n’est interprétée, ce sont des ad
 `perf` donne 0,5 % du temps à `gba_aot_run`, comptage compris, contre 36 % au tracé (`gba_draw_line`) : sur cette
 scène, traiter la forme résiduelle n’apporterait rien de mesurable, aucune optimisation n’est donc écrite. À refaire
 sur une scène jouée (film ou entrées) avant de clore l’étape ; le port GP32 n’est pas mesuré.
+
+## Étape 14 : surcoût du port GP32 — 30 décembre 2026
+
+m0boy : gestionnaires IRQ/FIQ traduits et facturés par instruction, attente de drapeau à quatre instructions
+reconnue, soupape de boucle au temps des instructions. Sur `Pinball_Dreams.fxe` (1 800 trames) le port passe de
+45,0 à 18,4 G instructions hôte, sous le précis (20,1 G), et retrouve ses écrans. Détail au
+[journal GP32](gp32/JOURNAL.fr.md). Restent : son et état du port non comparés ; j58, j59 et les ZPK à rejouer ;
+relevé des sorties GBA sur une scène jouée.
