@@ -3289,3 +3289,15 @@ Sur les processeurs 32 bits, la couverture ajoute des lignes `#ram adresse offse
 `desync cyclediff --md-loop --wrap-master N` conserve les fractions de cycle 68000 aux changements de trame et situe la première incompatibilité de phase.
 
 Le 30 décembre 2026, `desync cyclediff --md-loop` compare les deux ordres de facturation des écritures longues en VRAM H40 avec `--vram-h40` et `--vram-h40-late`.
+
+### 30 décembre 2026 — m0boy : trois correctifs des modes précis et portage
+
+- Mega Drive précis (m0boy 21c69010) : une région quittée par `RTS` ne publiait pas son SR local, le `Bcc` de
+  l'appelant prenait la mauvaise branche (Castle of Illusion, sprites absents dès la trame 421). `md_host --lockstep`
+  rejoue chaque pas natif avec l'interpréteur et rapporte le premier écart (registres, mémoire, CCR quand
+  l'instruction suivante le lit). La traque a d'abord été manuelle (bissection d'une plage d'adresses) ; le contrôle
+  vit dans le harnais de m0boy, `deepeel desync` n'a pas été modifié.
+- Game Boy portage (m0boy 51ffa27b) : une attente sur LY/STAT se réveille aussi au prochain changement de la PPU
+  (Link's Awakening restait sur le logo Nintendo).
+- Test `snes_port_end_to_end` (m0boy 4abf597b) : la fenêtre se construit depuis un projet `--target pc`.
+- Banc DOS avec `--no-lto` : 25,8 instructions hôte par instruction invitée en natif, 362,6 interprété.
