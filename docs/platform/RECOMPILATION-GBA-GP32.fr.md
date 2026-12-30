@@ -124,3 +124,16 @@ lignes et colonnes du premier écart. Le relevé antérieur « 11 pixels » comp
 comparer au BIOS exécuté par le même cœur, comme pour les autres services. Un appel à l’un d’eux reste signalé
 (`BIOS services missing=`). Le recensement GP32 reste à faire.
 
+## Étape 15, second lot : justification et recensement GP32 — 30 décembre 2026
+
+**GBA.** Le pilote sonore du BIOS (`0x1A`–`0x1E`, `0x20`–`0x24`, `0x28`–`0x2A`) n’est pas écrit. Ces services lisent
+et écrivent une structure d’état que nous n’avons ni mesurée ni décrite par une source suffisante, et les écrire à
+l’aveugle donnerait un son faux sans le signaler. Tout appel reste compté (`BIOS services missing=`) : ils seront
+écrits quand un jeu les appellera, comparés au BIOS exécuté par le même cœur.
+
+**GP32.** Appels `SWI` pris par `gp32_hle.c` : `0x00` (mode), `0x02` et `0x0C` (sans effet), `0x04` (sortie), `0x05`
+(enchaînement), `0x08` (LCD), `0x09`/`0x0A` (IRQ), `0x0B` (infos système), `0x0D` (horloge), `0x0E` (tampon de travail),
+`0x0F` (chemin), `0x10`, `0x11` (carte présente), `0x13` (timers), `0x14` (PCM), `0x15` (sans effet), `0x16`
+(palette), `0x103`–`0x105` (identifiants et EEPROM), semihosting `0x123456`, plus les appels internes (retournement,
+routines carte). Tout autre numéro arrête le programme avec `Unhandled GP32 HLE SWI` et l’adresse : aucun manque
+silencieux. Aucun nouveau jeu n’a été lancé pour ce relevé.
