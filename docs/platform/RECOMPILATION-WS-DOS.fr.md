@@ -444,3 +444,5 @@ isolées : le décodeur sans `flat` ne lit ni `0F` ni les préfixes 386, et chaq
 mémoire, ses interruptions et son horloge. Tests `dos_e2e`, `dos_random`, `ws_e2e`, `ws_random` (dont l’assertion sur la
 routine en RAM, fausse pour la graine 4, est corrigée). **Étape 2 close.** Constat pour la suite : DOS laisse `LOOP`
 (`E0`–`E3`) à l’interpréteur.
+
+`LOOP`, `LOOPE`, `LOOPNE` et `JCXZ` sont traduits en DOS (30 décembre), couverts par `dos_random`.
