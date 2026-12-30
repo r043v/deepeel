@@ -251,3 +251,7 @@ ici. Test ciblé `meta_boot_variants` passé. Restent H1 à relire, H2, H4, H5.
 (documentation publique, non mesuré ; test `meta_sgb_packets`). Les autres commandes sont comptées dans `ignored`.
 **Pas encore branché** sur `gbl_core`. Restent : branchement, réponse de `MLT_REQ` à la lecture, `ATTR_*`,
 `CHR_TRN`, `PCT_TRN`, affichage et registres de passation SGB/SGB2.
+
+## H4, second lot — 30 décembre 2026
+
+`ATTR_BLK`, `ATTR_LIN`, `ATTR_DIV`, `ATTR_CHR` remplissent la carte 20×18 ; les manettes de `MLT_REQ` tournent sur le front montant de P15. Test ciblé `meta_sgb_packets` passé. Restent le branchement sur le cœur, les registres de passation, `ATTR_SET`, les transferts (`PAL_TRN`, `ATTR_TRN`, `CHR_TRN`, `PCT_TRN`) et l’affichage.
