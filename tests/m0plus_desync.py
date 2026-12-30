@@ -7,6 +7,7 @@ usage: m0plus_desync.py DEEPEEL M0PLUS_DSY M0RECOMP M0BOY_DIR WORK
 import os
 import pathlib
 import shutil
+import struct
 import subprocess
 import sys
 
@@ -47,6 +48,37 @@ def main():
         report = run(deepeel, "desync", a, b)
         print(f"every {every}: {report.strip().splitlines()[-1]}")
         assert "identical over" in report, report
+
+    meta(deepeel, m0recomp, work)
+
+
+def meta(deepeel, m0recomp, work):
+    """The META host has no reference machine per instruction: its translated
+    run against its interpreted one, frame by frame."""
+    flash, ram = 0x4000, 0x20000000
+    ops = (0x4A02, 0x3301, 0x6013, 0xE7FC)   # ldr r2,=cell ; adds r3 ; str r3,[r2] ; b
+    data = bytearray(16)
+    struct.pack_into("<II", data, 0, ram + 0x8000, flash + 9)
+    struct.pack_into("<4H", data, 8, *ops)
+    data += struct.pack("<I", ram)
+    firmware, coverage = work / "meta.bin", work / "meta.cov"
+    firmware.write_bytes(data)
+    coverage.write_text("".join(["# deepeel m0plus coverage v1: bank offset flags hits @address ~context\n"] +
+                                [f"00 {off:04x} 21 1 @{flash + off:08x} ~0\n" for off in range(8, 16, 2)]))
+    project, build = work / "meta", work / "meta_build"
+    run(m0recomp, firmware, "--system", "meta", "--target", "pc", "--coverage", coverage, "-o", project)
+    run("cmake", "-S", project, "-B", build, "-DCMAKE_BUILD_TYPE=Release", "-DM0BOY_LTO=OFF")
+    run("cmake", "--build", build, "--parallel", "1", "--target", "m0_headless")
+    host = next(p for p in build.rglob("m0_headless*") if p.is_file())
+    captures = []
+    for name, extra in (("native", ()), ("interp", ("--interp",))):
+        stream, dsy = work / f"meta_{name}.drp", work / f"meta_{name}.dsy"
+        run(host, "--frames", 5, "--capture", stream, *extra)
+        run(deepeel, "desync", "ingest", stream, dsy, "--aligned")
+        captures.append(dsy)
+    report = run(deepeel, "desync", *captures)
+    print(f"meta: {report.strip().splitlines()[-1]}")
+    assert "identical over" in report, report
 
 
 if __name__ == "__main__":

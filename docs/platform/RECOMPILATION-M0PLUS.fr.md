@@ -314,7 +314,8 @@ Les domaines `desync` des cartes M0+ comprennent les drapeaux et masques CPU, Sy
 L’hôte natif Pokitto écrit un flux DRP1 (`--capture FICHIER [--capture-every N]`), la référence est
 `m0plus_dsy` sur la machine de deepeel, et le test `m0plus_desync` les compare avec `desync` à chaque
 instruction puis toutes les 64 (firmware synthétique à interruptions CT32B0) : identiques.
-Reste : la capture par l’hôte META.
+L’hôte META écrit une image par trame (`--capture`) ; faute de référence par instruction, le test
+compare son exécution traduite à son exécution interprétée sur 5 trames : identiques. L’étape 2 est close.
 
 ## Étape 3, premier lot — 30 décembre 2026
 
