@@ -326,5 +326,7 @@ compare son exécution traduite à son exécution interprétée sur 5 trames : i
 `m0plus_desync` compare aussi une boucle Pokitto avec un `BL` à cheval sur deux pages de 1 Kio, un `BLX`
 vers une fonction absente de la couverture et une fonction copiée en RAM puis appelée : identique à chaque
 instruction et toutes les 7 (544 des 700 pas en natif). Avec la fixture à interruptions, branches, IRQ,
-appels indirects et code en RAM sont couverts. Restent : rattacher les copies verbatim aux offsets flash
-pour les traduire, invalider les blocs modifiés et compter les replis par cause.
+appels indirects et code en RAM sont couverts. L’hôte Pokitto
+compte les replis par cause (`fallback_ram`, `fallback_rewritten`, `fallback_unknown`, `fallback_budget`) ;
+le test exige RAM et inconnu non nuls (78 chacun). Restent : rattacher les copies verbatim aux offsets flash
+pour les traduire et exercer la flash réécrite.

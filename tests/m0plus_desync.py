@@ -115,6 +115,10 @@ def shapes(deepeel, reference, m0recomp, work):
         stream, a, b = work / f"s{every}.drp", work / f"sa{every}.dsy", work / f"sb{every}.dsy"
         out = run(host, "--steps", 700, "--capture", stream, "--capture-every", every)
         assert "native=0 " not in out and "fault=0 bus_fault=0" in out, out
+        # each fallback has its cause: the copy in RAM and the uncovered function
+        causes = dict(part.split("=") for part in out.split() if part.startswith("fallback_"))
+        assert int(causes["fallback_ram"]) and int(causes["fallback_unknown"]), out
+        assert not int(causes["fallback_rewritten"]), out
         run(reference, firmware, a, "--steps", 700, "--capture-every", every)
         run(deepeel, "desync", "ingest", stream, b, "--aligned")
         report = run(deepeel, "desync", a, b)
