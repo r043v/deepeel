@@ -108,6 +108,36 @@ static void timer_wakes(int pokitto, uint32_t base, uint32_t sp, uint32_t cell) 
     }
     counts_up(pokitto, image, sizeof image);
 }
+/* The Pokitto panel, driven pin by pin: register 0x22 then one red pixel, each
+ * taken on the rising edge of WR.  The picture is the machine's render. */
+static void panel_pixel(void) {
+    static const uint16_t code[] = {
+        0x480f, 0x4910, 0x4a10, 0x4b11, 0x6003, 0x4b11, 0x6043, 0x4b11,
+        0x6083, 0x4b0f, 0x604b, 0x4b0d, 0x6013, 0x4b0e, 0x6093, 0x4b0e,
+        0x608b, 0x4b0e, 0x6053, 0x4b0d, 0x604b, 0x4b08, 0x600b, 0x4b09,
+        0x6093, 0x4b0b, 0x608b, 0x4b09, 0x6053, 0x4b08, 0x604b, 0xe7fe,
+    };
+    static const uint32_t pool[] = {
+        0xA0002000u, 0xA0002200u, 0xA0002280u, 0x00000004u, 0x00001001u, 0x0007FFF8u, 0x00000110u, 0x00001000u,
+        0x0007C000u,
+    };
+    static uint8_t image[0x400];
+    static uint32_t argb[220 * 176];
+    const uint32_t sp = 0x10008000u, reset = 0x201u;
+    memcpy(image, &sp, 4);
+    memcpy(image + 4, &reset, 4);
+    memcpy(image + 0x200, code, sizeof code);
+    memcpy(image + 0x240, pool, sizeof pool);
+    DpMachine *m = dp_machine_m0plus(1, image, sizeof image);
+    CHECK(m != NULL);
+    if (!m) return;
+    for (int i = 0; i < 100; ++i) m->run(m);
+    int w = 0, h = 0;
+    CHECK(m->render(m, argb, sizeof argb / sizeof *argb, &w, &h) == 1);
+    CHECK(w == 220 && h == 176 && argb[0] == 0xfff80000u && argb[1] == 0xff000000u);
+    m->close(m);
+}
+
 int main(void) {
     /* 0x200: pull-down on P1_9, then reads PIN1 and counts in the banks, for ever */
     static const uint16_t code[] = {
@@ -217,6 +247,7 @@ int main(void) {
     systick_wakes(0, 0x4000u, 0x20008000u, 0x20000000u);
     timer_wakes(1, 0, 0x10008000u, 0x10000000u);
     timer_wakes(0, 0x4000u, 0x20008000u, 0x20000000u);
+    panel_pixel();
     if (!failures) puts("m0plus machine ok");
     return failures != 0;
 }
