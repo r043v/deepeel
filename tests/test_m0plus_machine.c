@@ -138,6 +138,41 @@ static void panel_pixel(void) {
     m->close(m);
 }
 
+/* A software-triggered DMA channel copies four words from flash to RAM and
+ * raises its interrupt (28) once. */
+static void dma_copy(void) {
+    static const uint16_t code[] = {
+        0x480e, 0x4b0f, 0x6043, 0x4b0f, 0x6083, 0x490f, 0x4b0f, 0x600b,
+        0x4b0a, 0x608b, 0x4b0d, 0x620b, 0x4b0c, 0x648b, 0x4a0c, 0x4b0d,
+        0x6013, 0x4a0d, 0x4b0d, 0x6093, 0xbf30, 0xe7fd, 0x4b07, 0x658b,
+        0x4a08, 0x6813, 0x3301, 0x6013, 0x4770,
+    };
+    static const uint32_t pool[] = {
+        0x10000200u, 0x0000042Cu, 0x1000010Cu, 0x50004000u, 0x00000001u, 0xE000E100u, 0x10000000u, 0x50004400u,
+        0x00035215u,
+    };
+    static const uint32_t words[4] = {0x11223344u, 0x55667788u, 0x99aabbccu, 0xddeeff00u};
+    static uint8_t image[0x430];
+    const uint32_t sp = 0x10008000u, reset = 0x201u, handler = 0x22du;
+    memcpy(image, &sp, 4);
+    memcpy(image + 4, &reset, 4);
+    memcpy(image + 4 * (16 + 28), &handler, 4);
+    memcpy(image + 0x200, code, sizeof code);
+    memcpy(image + 0x23c, pool, sizeof pool);
+    memcpy(image + 0x420, words, sizeof words);
+    DpMachine *m = dp_machine_m0plus(1, image, sizeof image);
+    CHECK(m != NULL);
+    if (!m) return;
+    for (int i = 0; i < 3000; ++i) m->run(m);
+    DpDomain d[8];
+    m->domains(m, d, 8);
+    uint32_t taken;
+    memcpy(&taken, d[0].data, 4);
+    CHECK(taken == 1);
+    CHECK(!memcmp(d[0].data + 0x100, words, sizeof words));
+    m->close(m);
+}
+
 int main(void) {
     /* 0x200: pull-down on P1_9, then reads PIN1 and counts in the banks, for ever */
     static const uint16_t code[] = {
@@ -248,6 +283,7 @@ int main(void) {
     timer_wakes(1, 0, 0x10008000u, 0x10000000u);
     timer_wakes(0, 0x4000u, 0x20008000u, 0x20000000u);
     panel_pixel();
+    dma_copy();
     if (!failures) puts("m0plus machine ok");
     return failures != 0;
 }
