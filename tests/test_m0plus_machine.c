@@ -3,6 +3,9 @@
 #include "core/dpmachine.h"
 #include "core/dsy_capture.h"
 #include "desync/cli.h"
+#include "lpc11u68.h"
+#include "m0_machine.h"
+#include "samd21.h"
 #include <unistd.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -173,6 +176,40 @@ static void dma_copy(void) {
     m->close(m);
 }
 
+/* Every button of both boards, read where the firmware reads it. */
+static void all_buttons(void) {
+    static uint8_t flash[0x400];
+    static uint16_t pixels[220 * 176];
+    static const struct { uint8_t button, port, pin; } wiring[] = {
+        {LPC_BTN_A, 1, 9}, {LPC_BTN_B, 1, 4}, {LPC_BTN_C, 1, 10}, {LPC_BTN_UP, 1, 13},
+        {LPC_BTN_DOWN, 1, 3}, {LPC_BTN_LEFT, 1, 25}, {LPC_BTN_RIGHT, 1, 7}, {LPC_BTN_D, 0, 1}
+    };
+    static Lpc11u68 pokitto;
+    CHECK(!lpc11u68_init(&pokitto, flash, sizeof flash));
+    for (unsigned i = 0; i < 8; ++i)    /* IOCON: pull-down */
+        m0_machine_write(&pokitto.m, 0x40044000u + (wiring[i].port ? 0x60u : 0u) + 4u * wiring[i].pin, 0x88u, 4);
+    for (unsigned i = 0; i < 8; ++i) {
+        lpc11u68_buttons(&pokitto, wiring[i].button);
+        for (unsigned j = 0; j < 8; ++j) {
+            const uint32_t port = m0_machine_read(&pokitto.m, 0xA0002100u + 4u * wiring[j].port, 4);
+            CHECK(((port >> wiring[j].pin) & 1u) == (i == j));
+        }
+    }
+
+    static Samd21 meta;
+    CHECK(!samd21_init(&meta, flash, sizeof flash, 0x4000u, pixels));
+    m0_machine_write(&meta.m, 0x41004418u, 1u << 27, 4);   /* SD card deselected */
+    m0_machine_write(&meta.m, 0x41004488u, 1u << 3, 4);    /* PB03: the pad's select, driven */
+    m0_machine_write(&meta.m, 0x41004494u, 1u << 3, 4);    /* low */
+    m0_machine_write(&meta.m, 0x4200180Cu, 3u, 1);         /* slow clock: the pad's bit order */
+    for (unsigned i = 0; i < 8; ++i) {
+        samd21_buttons(&meta, (uint8_t)(1u << i));
+        m0_machine_write(&meta.m, 0x42001828u, 0xffu, 1);
+        meta.m.cpu.cycles += 100000u;
+        CHECK(m0_machine_read(&meta.m, 0x42001828u, 1) == (uint8_t)~(1u << i));
+    }
+}
+
 int main(void) {
     /* 0x200: pull-down on P1_9, then reads PIN1 and counts in the banks, for ever */
     static const uint16_t code[] = {
@@ -284,6 +321,7 @@ int main(void) {
     timer_wakes(0, 0x4000u, 0x20008000u, 0x20000000u);
     panel_pixel();
     dma_copy();
+    all_buttons();
     if (!failures) puts("m0plus machine ok");
     return failures != 0;
 }

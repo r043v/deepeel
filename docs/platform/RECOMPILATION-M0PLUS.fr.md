@@ -319,7 +319,7 @@ compare son exécution traduite à son exécution interprétée sur 5 trames : i
 
 ## Étape 3, premier lot — 30 décembre 2026
 
-`m0plus_machine` réveille sur les deux cartes une boucle `WFI` par `SysTick` : le gestionnaire compte, rend la main et revient. Fixture synthétique, sans comparaison à une trace matérielle. `WFI` s’exécute comme un `NOP` (le temps passe instruction par instruction). Les timers des cartes réveillent la même boucle à travers le NVIC (CT32B0 sur Pokitto, TC4 sur META), et le bouton A de Pokitto se lit sur P1_9. L’écran Pokitto, piloté broche par broche, rend le pixel écrit. Le DMA Pokitto, déclenché par logiciel, copie quatre mots et lève son interruption une fois. Restent : le DMA META, l’écran META, les autres boutons, le son et la SD.
+`m0plus_machine` réveille sur les deux cartes une boucle `WFI` par `SysTick` : le gestionnaire compte, rend la main et revient. Fixture synthétique, sans comparaison à une trace matérielle. `WFI` s’exécute comme un `NOP` (le temps passe instruction par instruction). Les timers des cartes réveillent la même boucle à travers le NVIC (CT32B0 sur Pokitto, TC4 sur META), et le bouton A de Pokitto se lit sur P1_9. L’écran Pokitto, piloté broche par broche, rend le pixel écrit. Le DMA Pokitto, déclenché par logiciel, copie quatre mots et lève son interruption une fois. Les huit boutons se lisent ensuite un par un sur les deux cartes (GPIO Pokitto ; manette SPI META), sur les runtimes directement. Restent : le DMA META, l’écran META, le son et la SD.
 
 ## Étape 4, premier lot — 30 décembre 2026
 
