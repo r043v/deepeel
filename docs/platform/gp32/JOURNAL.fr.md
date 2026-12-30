@@ -718,3 +718,37 @@ et le saut indirect (e50ad) réunissent 470 puis 995 échantillons, soit
 46,58 % et 45,31 %. L’addition seule en reçoit 33,40 % et 34,43 %.
 Le décalage possible entre événement et interruption interdit d’attribuer
 ce coût à l’addition seule ou d’en déduire un gain attendu.
+
+### Étape 14 — prototype de table ARM/Thumb, 31 décembre 2026
+
+memscan `e7722d86`, m0boy `8571c8ea` à jour. Prototype dans /tmp/j59/dense
+uniquement. Dans une copie de ref/app.c, gen.py remplace les 97 premiers
+cas de find (jusqu’au premier écart supérieur à 16 pages) par une table
+constante de paires de pointeurs indexée par page moins la première page,
+puis par is_thumb. Les trous valent zéro, les quatre autres pages conservent
+le switch. build.sh compile cette unité avec les options -O1 du port et
+lie son objet avant la bibliothèque ARM. Aucun changement de générateur.
+
+```sh
+source /tmp/j59/env
+bash dense/build.sh
+cd window14
+GP32_VERIFY_MEDIA=1 DEEPEEL_EVLOG=dense.ev ../dense/replay "$J" - ../checkpoint.state ../inputs 2200
+"$DP" desync evdiff after.ev dense.ev
+"$DP" desync evdiff ../longref/irq.ev dense.ev --no-pc --kinds frame.audio,frame.pixels
+cmp vblanks ../longport/vblanks
+for p in port dense dense port port dense; do
+  GP32_PERF=1 GP32_VERIFY_MEDIA=1 perf stat --control=fifo:control,ack -D -1 -e instructions:u ../$p/replay "$J" - ../checkpoint.state ../inputs 2200
+  cmp media.tsv ../longref/media.tsv
+done
+```
+
+| Instructions hôte sur 1801–2200 | Passage 1 | Passage 2 | Passage 3 | Médiane |
+|---|---:|---:|---:|---:|
+| Port | 17 603 172 331 | 17 601 800 404 | 17 601 978 729 | 17 601 978 729 |
+| Table | 17 455 971 319 | 17 458 583 873 | 17 454 652 287 | 17 455 971 319 |
+
+Baisse médiane de 0,83 %. À chaque passage, 100 971 817 pas, zéro repli
+et zéro exception. Les 33 506 événements du port et les 800 événements
+média de référence concordent sans décalage. Comparaisons binaires réussies.
+j58 et les ZPK non rejoués pour ce prototype externe limité à j59.
