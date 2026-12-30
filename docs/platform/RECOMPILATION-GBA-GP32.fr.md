@@ -137,3 +137,15 @@ l’aveugle donnerait un son faux sans le signaler. Tout appel reste compté (`B
 (palette), `0x103`–`0x105` (identifiants et EEPROM), semihosting `0x123456`, plus les appels internes (retournement,
 routines carte). Tout autre numéro arrête le programme avec `Unhandled GP32 HLE SWI` et l’adresse : aucun manque
 silencieux. Aucun nouveau jeu n’a été lancé pour ce relevé.
+
+## Étape 16, premier lot : le shader GP32 — 30 décembre 2026
+
+m0boy : `targets/gp32/video/` (`gp32_lcd.comp`, `gp32_capture.c`) décode un `Gp32LcdFrame` sur le Vulkan commun
+(`m0_vk_compositor`), courbe de réponse de la dalle comprise, table entière identique à celle des captures.
+`ctest -R gp32_vulkan` : 20 images identiques au décodage logiciel de la même machine (cinq formats, quatre ordres
+d’octets, palettes aléatoires), sur une RADV.
+
+**Restent** : `gp32_sdl.c` garde sa fenêtre OpenGL (contraire à la règle de la fenêtre unique) ; la passer sur
+`pc_frontend` demande que la présentation commune sache tourner l’image d’un quart de tour (la dalle est balayée en
+colonnes), ainsi que le menu. Puis le film de référence.
+
