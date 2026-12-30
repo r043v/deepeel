@@ -1478,3 +1478,11 @@ Prochaine comparaison neutre à 6000.
 - Attract 3000 trames, puis entrées de 5121M (`deepeel tasdb emu s1.md 60053 --id 5121M` : BizHawk 2.8) converties au
   script `trame masque` de `md_pc --input` (bits Up, Down, Left, Right, A, B, C, Start), 6000 trames.
 - `tests/drp_desync.py` : « identical » dans les quatre cas. Entrées natives 4 345 017 et 3 182 708, repli 0.
+
+## 30 décembre 2026 — M3, entrée des interruptions
+
+deepeel `ce038c21`, m0boy `52e2e5b8` → `3ea3515b`. Référence indépendante [Motorola MC68000UM](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf), sections 6 et 8.
+Dans m0boy, `cc -std=c11 -O2 -Wall -Wextra tests/m68k_runtime_test.c -o build-nolto/m68k_runtime_test && build-nolto/m68k_runtime_test`.
+Résultat `m68k runtime: ok`, deux avertissements de signe existants dans ADDX et SUBX.
+Les 14 cas vérifient vecteur, SR, piles, six octets empilés, 44 cycles et retour RTE sans écart.
+IRQ déjà acceptée, sans contrôle de l’arbitrage ni de l’ordre des accès au bus. Aucun changement du cœur.

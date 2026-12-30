@@ -14,7 +14,7 @@ Ce fichier suffit pour reprendre après une remise à zéro. Ne lire que lui et 
 - **Une étape, puis pause.** Un bloc par étape. Mettre à jour ce fichier (moins de 80 lignes), 5 à 10 lignes au
   journal, commiter, pousser, le dire et s’arrêter.
 
-## État au 29 décembre 2026
+## État au 30 décembre 2026
 
 M0 à M2bis, M4 et M5 sont faits (rejeu des films TAS de M5 à faire après M3). **M6 est terminé.
 M3 en cours.** Coûts à ne pas faire reculer (instructions hôte par instruction invitée) : `bench_md` 29,74
@@ -35,8 +35,13 @@ Fait : Sonic 1 (REV00), natif contre `--interp` par `deepeel desync`, fidèle et
 entrées du film 5121M (résolu par `tasdb emu`, BizHawk 2.8) sur 6000 trames, aucun écart, aucun repli. La
 synchronisation du film avec BizHawk n'est pas vérifiée.
 
-Reste : entrée d'IRQ contre une référence indépendante (les vecteurs n'en ont pas) ; première trame de rupture des
-films contre leur émulateur (MD et Neo Geo) ; erreur d'adresse et ordre des écritures longues (voir ci-dessus).
+Fait (m0boy `3ea3515b`) : entrée des IRQ autovectorisées déjà acceptées, niveaux 1 à 7 dans les deux modes,
+trame de pile, SR, PC, 44 cycles et RTE selon le [manuel Motorola](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf).
+Le test ne couvre ni l’arbitrage ni la chronologie du bus.
+
+Suite M3 : isoler par instruction les écarts d’ordre des écritures longues avec `m68k_vectors_test`.
+Reste aussi : première trame de rupture des
+films contre leur émulateur (MD et Neo Geo) ; erreur d’adresse (voir ci-dessus).
 Hors étapes, limite de M2 : le 68000 copié en WRAM reste interprété. Le traduire demande une base d'adresse à
 `emit_m68k_ram` (sa table d'entrées part de 0) et des lignes de couverture portant les octets, côté `md_pc` et deepeel.
 
