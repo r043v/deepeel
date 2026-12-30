@@ -257,7 +257,7 @@ Lecture de code sur m0boy `a801a6f2`, sans essai.
 | Licence et dépôt | `gm0/LICENSE` : composants de r043v, relicenciés MIT pour m0boy. | Reprendre son code dans la machine commune serait permis, mais la décision du plan l'exclut : écrire depuis la documentation. |
 | Écarts de l'audit périphériques | [L'audit du 27/12](../audits/m0plus.fr.md) donne des écarts à impact élevé, non contre-vérifiés, que le plan ne liste pas : polarité des boutons Pokitto, PLL jamais verrouillée (base de temps fausse), CT32B limité à MR0 avec de mauvais numéros d'IRQ (l'audio ne se déclenche jamais). | Étape 1 : revérifier chacun en unifiant la machine, avec un test par écart confirmé. Ne pas reproduire ces écarts dans le module commun. |
 | Instructions hors ARMv6-M | `m0_cpu.c` exécute `CBZ`/`CBNZ`, absents d'ARMv6-M d'après le manuel cité par l'audit. | Étape 4 : faute comme le matériel, en interprété et en AOT, avec test ; vérifier les autres encodages indéfinis. |
-| **Aucun natif en campagne** | Le profil Cortex-M0+ de deepeel ne pose pas `.scout`. | Après l'étape 2 : étape **2bis**, `.scout` pour les deux cartes, replis réinjectés, empreintes égales à l'instrumenté. |
+| **Aucun natif en campagne** | Le profil Cortex-M0+ de deepeel ne pose pas `.scout`. | Étape **2bis** faite le 30 décembre (voir plus bas). |
 | Parties enregistrées | Les films TAS n'existent pas pour ces consoles ; les sessions d'entrées en tiennent lieu et aucune étape ne les rejoue. | Étape 2 : une session de référence par carte, rejouée sans adaptation en interprété, AOT puis port. |
 | Coût | L'étape 5 publie des temps hôte sans objectif. | Références : 12,33 (META) et 18,67 (Pokitto) instructions hôte par instruction invitée ; les relever à chaque étape, un recul se consigne. |
 | Rendu | Les deux cartes dessinent au CPU : un tampon à afficher. | Étape 3 : l'envoyer au shader commun (RGB565, et palettes Pokitto), image identique au logiciel à l'échelle 1. |
@@ -339,3 +339,15 @@ refusée (octets différents) ; une exploration réelle d’une fonction copiée
 META est traité de la même façon depuis le même jour (fixture `meta_ram_copy` de `m0plus_native_end_to_end`, et `deepeel meta explore` sur la même fixture produit les lignes `#ram`). La flash réécrite est exercée aussi (cas `rewrite` de `m0plus_desync` : écriture IAP d’une fonction entre deux appels, deux retours à l’interpréteur, état identique) ; `desync` a montré que la référence `m0plus_dsy` répondait « occupé » à l’IAP, sa flash est désormais inscriptible.
 
 `CBZ`/`CBNZ` (ARMv7-M) fautent désormais comme tout encodage réservé d’ARMv6-M, en interprété et en traduit (test `m0plus_cpu_core`).
+
+## Étape 2bis — 30 décembre 2026
+
+Les deux profils deepeel posent `.scout = DP_SCOUT_EARLY`. Les hôtes M0+ générés (`m0_pc.c`, `m0_native_host.c`,
+`host/m0_scout.h`) reprennent les instantanés de la campagne, les jouent en natif avec des boutons au hasard
+(jamais HOME) et renvoient les lignes de couverture du code interprété et les états qui en ont trouvé. Au passage :
+`scout-build` reçoit la console (un firmware `.bin` n'est pas reconnaissable seul), `m0_load` ne garde plus le
+pointeur de code d'un autre processus, et le relevé ignore les adresses hors flash (du code en RAM non traduit
+n'est donc pas signalé par le scout).
+
+Essai à la main sur une fixture par carte : construction, relevé, instantané renvoyé puis repris. Pas encore
+mesuré sur une vraie campagne ; aucun test automatique du scout.

@@ -6,7 +6,7 @@ const DpPlatInfo dp_info_meta = {
     .id = "meta",
     .cli = { "meta", "explore" },
     .exts = " .bin ",
-    .native_system = "meta",
+    .native_system = "meta", .scout = DP_SCOUT_EARLY,
     .explore = { .visits = 200000, .path_steps = 200000, .total = 40000000ull },
 };
 
@@ -14,7 +14,7 @@ const DpPlatInfo dp_info_pokitto = {
     .id = "pokitto",
     .cli = { "pokitto", "explore" },
     .exts = " .bin ",
-    .native_system = "pokitto",
+    .native_system = "pokitto", .scout = DP_SCOUT_EARLY,
     .explore = { .visits = 200000, .path_steps = 200000, .total = 40000000ull },
 };
 

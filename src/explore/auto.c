@@ -1350,7 +1350,7 @@ static void scout_build(Scout *sc, const char *exe, const char *rom, const char 
     char out[1200], log[1200];
     snprintf(out, sizeof out, "%s/scout", outdir);
     snprintf(log, sizeof log, "%s/scout.log", outdir);
-    char *av[] = { (char *)exe, (char *)"scout-build", (char *)rom, (char *)profile, out, NULL };
+    char *av[] = { (char *)exe, (char *)"scout-build", (char *)rom, (char *)profile, out, (char *)plat->native_system, NULL };
     sc->build = spawn(exe, av, log);
     sc->state = sc->build > 0 ? 1 : -1;
     sc->failed = sc->state < 0;

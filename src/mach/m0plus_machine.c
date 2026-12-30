@@ -256,6 +256,9 @@ static void m0_load(DpMachine *m, const uint8_t *buf) {
         s->m.cpu.read = meta_cpu_read;
         s->m.cpu.write = meta_cpu_write;
         s->m.cpu.event = m0_machine_tick;
+        s->m.cpu.code = keep.m.cpu.code;    // the state may come from another process (scout, resume)
+        s->m.cpu.code_base = keep.m.cpu.code_base;
+        s->m.cpu.code_size = keep.m.cpu.code_size;
         s->pix = w->pixels;
         s->step_hook = keep.step_hook;
         s->hook_ctx = keep.hook_ctx;

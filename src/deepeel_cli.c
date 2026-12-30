@@ -251,7 +251,7 @@ static int cmd_scout_build(char **a) {
     setenv("SATURN_PORT_AGAIN", "1", 1);   // a scout only explores: leave no reported instruction to the interpreter
     // two compilers at most (M0BOY_JOBS to say otherwise): it runs beside the campaign, which fills the machine already
     const char *jobs = getenv("M0BOY_JOBS");
-    const M0BuildRequest request = { .coverage_only = 1, .scout = 1, .rom = a[0], .coverage_dir = a[1], .out = a[2],
+    const M0BuildRequest request = { .coverage_only = 1, .scout = 1, .rom = a[0], .system = a[3], .coverage_dir = a[1], .out = a[2],
                                      .jobs = jobs && atoi(jobs) > 0 ? (unsigned)atoi(jobs) : 2 };
     static M0BuildResult result;
     if (m0recomp_build(&request, &result) || !result.program[0]) return 1;
@@ -433,7 +433,7 @@ int main(int argc, char **argv) {
     }
 #endif
     if ((argc == 9 || argc == 12 || argc == 14) && !strcmp(argv[1], "scout-run")) return cmd_scout_run(argv + 2, argc - 9);
-    if (argc == 5 && !strcmp(argv[1], "scout-build")) return cmd_scout_build(argv + 2);
+    if ((argc == 5 || argc == 6) && !strcmp(argv[1], "scout-build")) return cmd_scout_build(argv + 2);
     if (argc >= 2 && !strcmp(argv[1], "native-replay")) return cmd_native_replay(argc - 2, argv + 2);
     deepeel_after_campaign(build_recompiled);
     dp_auto_set_scout(1);
