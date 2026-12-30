@@ -909,3 +909,12 @@ Il a aussi conduit à la durée des notes : PICO-8 compte `speed × 183` échant
 Limites du scénario, toutes du côté de la comparaison : femto8 n’applique une commande qu’au rendu audio suivant (les trames de commande sont masquées) ; son `stat(50..53)` rend des échantillons et non un numéro de note ; les sfx sont à la vitesse 16 ; la musique est coupée à la trame 340, car femto8 reboucle vers la trame 380 au lieu de 392 (**non expliqué**). `stat(26)` et `stat(56)` (ticks de musique) restent à 0 en natif.
 
 Commande : `python3 -B tests/pico8_desync.py --generator …/m0recomp --deepeel … --lib …/libdsy4.a --femto ../femto8` : tous les scénarios réussis. CTest `pico8_native_end_to_end` réussi.
+
+<a id="p06m"></a>
+## 2026-12-30 — P06 — mesure avant les appels directs
+
+Celeste natif (`Celeste.p8.png`, hôte x86-64, `-O2`, 600 trames, `perf record -e instructions:u`) : environ 396 000
+instructions par image hors son. En part de l'échantillon total (harnais de capture compris) : `p8_gfx_sprite` 19 %,
+`p8_gets_p` 9 %, `p8_gfx_map` 3 %, rendu audio 3 % ; `p8_call` reste sous 2 %. **P06 n'est pas rentable sur ce jeu** :
+reporté jusqu'à une cartouche où les appels pèsent. `p8_gets_p` est déjà un accès direct au hachage, clé comparée par
+pointeur. Aucune mesure ARM.

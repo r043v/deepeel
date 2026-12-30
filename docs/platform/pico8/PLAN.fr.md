@@ -141,6 +141,8 @@ Isoler la lecture des Proto et le choix d’émetteur dans p8c et generator.cpp.
 
 ### P06 — Appels directs et pile
 
+Reporté : [mesure du 30 décembre 2026](JOURNAL.fr.md#p06m), appels sous 2 % sur Celeste.
+
 Calculer les écritures de globales et les cibles possibles des appels. Résoudre les primitives et fonctions stables en conservant l’environnement de fermeture. Si la destination varie, garder p8_call ou vérifier la cible au point d’appel. Traiter d’abord les arités fixes et résultats ignorés, puis les retours uniques. Vérifier remplacement de fonction, nil, arguments manquants ou excédentaires, retours multiples et erreurs. Pour les appels terminaux compatibles, fermer les captures puis réutiliser le cadre. Mesurer les deux piles et les appels restants sur une récursion profonde.
 
 ### P07 — Itérateurs et fonctions de bibliothèque
