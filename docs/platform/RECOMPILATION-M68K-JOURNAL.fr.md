@@ -1576,3 +1576,12 @@ Sur 317 500 vecteurs, 261 894 identiques, 0 inversion, 0 faux et 55 606 erreurs 
 - 670/670 erreurs Bcc conformes, ordre compris, 261 894 autres cas hors vecteur 3 inchangés. Restent 54 936 erreurs.
 - Le décodeur rejetait les cibles impaires avant émission. Après correction, 1 308 appels à `m68k_branch_error` par fichier C MD et NG.
 - `ctest --test-dir build -j3 -R '^m68k_(runtime|forms_md|forms_ng)$' --output-on-failure` dans m0boy, 3/3 en 55,04 s.
+
+### 30 décembre 2026 — M3, BSR vers une cible impaire
+- Départ deepeel `2ebb1396`, m0boy `de3221fa`. Changement m0boy `d190fe2f`.
+- BSR empile le retour avant le vecteur 3. La trame contient la cible comme PC, 68 cycles hors attentes.
+- `ninja -C build -j6 m68k_runtime_test m68k_vectors_test m68k_forms_md_test m68k_forms_ng_test` dans m0boy.
+- `../m0boy/build/bin/m68k_vectors_test --show 2 output/m3-stream`, SingleStepTests `64b25311`, bilan `output/m3-bsr.log`.
+- 1 271/1 271 erreurs BSR conformes, ordre compris. Total vecteur 3 de 1 941/55 606, hors vecteur 3 de 261 894/261 894.
+- 87 appels BSR impairs dans chaque fichier C généré. Test des piles utilisateur et superviseur pour les deux déplacements.
+- `ctest --test-dir build -j3 -R '^m68k_(runtime|forms_md|forms_ng)$' --output-on-failure` dans m0boy, 3/3 en 54,98 s.
