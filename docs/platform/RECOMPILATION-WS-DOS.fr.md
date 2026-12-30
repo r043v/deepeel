@@ -452,5 +452,7 @@ routine en RAM, fausse pour la graine 4, est corrigée). **Étape 2 close.** Con
 La machine DOS déclare les domaines `cpu` et `ram`, en mode réel comme en mode LE (qui ne capturait rien).
 `dos_native_host --capture FICHIER.dsy [--capture-from PAS]` écrit un enregistrement par instruction, avant son
 exécution. `dos_native_chain` compare deux captures avec `deepeel desync` ; `core_dos` vérifie les deux domaines.
-**Reste** : la capture côté code généré par `m0recomp` (le candidat) ; sans elle, `desync` ne compare pas encore
-le traduit à la référence.
+Côté traduit, l’hôte généré écrit un flux DRP1 (`--capture FICHIER [--capture-every N]`), importé par
+`desync ingest --aligned`. Le test `dos_desync` compare les deux à chaque instruction puis toutes les 16
+(programme LE synthétique, graine 3) : identiques. Mode LE seulement, puisque `m0recomp` ne traduit pas
+encore le mode réel.

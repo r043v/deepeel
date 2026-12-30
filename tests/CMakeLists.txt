@@ -424,6 +424,9 @@ if(NOT WIN32)   # the native chain runs m0boy's host toolchain
 endif()
 add_test(NAME audit_matrix COMMAND $<TARGET_FILE:deepeel> compat audit ${CMAKE_SOURCE_DIR}/docs/COUVERTURE.fr.md ${CMAKE_CURRENT_BINARY_DIR}/audit.md)
 if(TARGET m0recomp)
+  add_test(NAME dos_desync COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/dos_desync.py
+    $<TARGET_FILE:deepeel> $<TARGET_FILE:dos_native_host> $<TARGET_FILE:m0recomp> ${M0BOY_DIR} ${CMAKE_CURRENT_BINARY_DIR}/dos_desync)
+  set_tests_properties(dos_desync PROPERTIES TIMEOUT 600)
   add_test(NAME nes_views COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/nes_views.py
     --deepeel $<TARGET_FILE:deepeel> --recompiler $<TARGET_FILE:m0recomp> --work ${CMAKE_CURRENT_BINARY_DIR}/nes_views)
   add_test(NAME gb_cgb_ports COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/gb_cgb_ports.py
