@@ -1585,3 +1585,12 @@ Sur 317 500 vecteurs, 261 894 identiques, 0 inversion, 0 faux et 55 606 erreurs 
 - 1 271/1 271 erreurs BSR conformes, ordre compris. Total vecteur 3 de 1 941/55 606, hors vecteur 3 de 261 894/261 894.
 - 87 appels BSR impairs dans chaque fichier C généré. Test des piles utilisateur et superviseur pour les deux déplacements.
 - `ctest --test-dir build -j3 -R '^m68k_(runtime|forms_md|forms_ng)$' --output-on-failure` dans m0boy, 3/3 en 54,98 s.
+
+### 30 décembre 2026 — M3, DBcc vers une cible impaire
+- Départ deepeel `5f2f11d8`, m0boy `d190fe2f`. Changement m0boy `81126441`.
+- Condition fausse et cible impaire, compteur inchangé, PC empilé après le déplacement, 60 cycles hors attentes.
+- `ninja -C build -j6 m68k_runtime_test m68k_vectors_test m68k_forms_md_test m68k_forms_ng_test` dans m0boy.
+- `../m0boy/build/bin/m68k_vectors_test --show 2 output/m3-stream`, SingleStepTests `64b25311`, bilan `output/m3-dbcc.log`.
+- 632/632 erreurs DBcc conformes, ordre compris. Total vecteur 3 de 2 573/55 606, hors vecteur 3 de 261 894/261 894.
+- Ajout des 16 conditions à cible impaire dans les programmes de test. Chaque fichier C généré contient les 16 appels.
+- `ctest --test-dir build -j3 -R '^m68k_(runtime|forms_md|forms_ng)$' --output-on-failure` dans m0boy, 3/3 en 55,32 s.
