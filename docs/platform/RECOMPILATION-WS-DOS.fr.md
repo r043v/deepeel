@@ -456,3 +456,13 @@ Côté traduit, l’hôte généré écrit un flux DRP1 (`--capture FICHIER [--c
 `desync ingest --aligned`. Le test `dos_desync` compare les deux à chaque instruction puis toutes les 16
 (programme LE synthétique, graine 3) : identiques. Mode LE seulement, puisque `m0recomp` ne traduit pas
 encore le mode réel.
+
+## Fenêtre commune pour l’hôte DOS de m0boy — 30 décembre 2026
+
+`dos_host --video` passe par `pc_frontend` : échelle, filtres, plein écran, capture F12, pause, cadence, titre de
+vitesse et audio communs. Le clavier et la souris vont au programme par le nouveau crochet `event_sink` ; la fenêtre
+garde F8, F11, F12, Pause et la fermeture. `M0BOY_RECORD` et `M0BOY_REPLAY` enregistrent et rejouent clavier et souris,
+un enregistrement par trame. Vérifié sans écran sur la fixture LE rendue bouclante : trames enregistrées puis rejouées.
+Non essayé avec un vrai clavier ni un vrai jeu. Restent : pas d’états sauvegardés en DOS, et l’hôte des projets générés
+(`dos_gen_host.c`) n’a pas de fenêtre.
+
