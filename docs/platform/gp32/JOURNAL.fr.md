@@ -818,3 +818,37 @@ Toutes copies réunies, 2 068 sur 17 454 (11,85 %) puis 4 078 sur 34 906
 7,38 % puis 7,20 % du total. Ces proportions ne mesurent pas le coût par appel.
 Deux fois 100 971 817 pas, zéro repli et zéro exception, médias et vblanks
 identiques aux témoins. Aucun changement de code ni rejeu de j58 ou des ZPK.
+
+### Étape 14 — chemins de memory_fast, 31 décembre 2026
+
+memscan `4f6e9d6f`, m0boy `6a867a64` à jour. Réutilisation des captures
+table-1000003 et table-500009 de j59, sans modification du port ni rejeu.
+
+```sh
+cd /tmp/j59/window14
+objdump -d --no-show-raw-insn --start-address=0x4014df --stop-address=0x4019e1 ../port/replay > mf.asm
+python3 mf.py > mf
+sort -k2nr mf | head -20
+sed -n '323,373p' /tmp/gp10-main/targets/gp32/runtime/arm920t.c
+```
+
+Le script temporaire compte les lignes de perf script où IP moins déplacement
+vaut 0x55f24e8724df puis 0x55650eb834df. Il associe chaque déplacement à
+l’instruction ELF 0x4014df + déplacement. Plages de début inclus, fin exclue.
+
+| Plage ELF | Rôle | 1 000 003 | 500 009 |
+|---|---|---:|---:|
+| 4014df–401541 | Entrée, alignement, contrôle CPU et banque | 418 | 779 |
+| 401572–401601 | Taille RAM, écritures en attente, observateurs, pointeur et alignement | 358 | 747 |
+| 401601–401611 | Adresse physique et choix lecture/écriture | 64 | 141 |
+| 401611–401632 et 40168e–4016a7 | Lecture directe | 133 | 261 |
+| 40163f–40168e | Écriture directe | 196 | 311 |
+| Autres | Retours, refus et chemin de cache | 119 | 273 |
+| Total | app.part002.c | 1 288 | 2 512 |
+
+Les deux premières plages réunissent 60,25 % et 60,75 % des échantillons.
+Le branchement après comparaison à ram_size (40158b) en reçoit 124 et 284.
+Le décalage d’échantillonnage et l’absence de trace des branches empêchent
+d’en déduire le nombre de refus ou le coût de cette comparaison. L’essai
+proposé vise à permettre au compilateur de spécialiser les contrôles selon
+le type et la largeur d’accès connus à l’appel, sans en supprimer.

@@ -22,7 +22,9 @@ La table dense du port (m0boy `6a867a64`) confirme le gain du prototype sur j59
 
 Sur j59, la copie de `memory_fast` dans `app.part002.c` regroupe 61,60 à 62,28 % des échantillons de cette fonction.
 
-Prochaine action — localiser dans le désassemblage de cette copie les chemins les plus échantillonnés sur les deux captures j59 après intégration de la table.
+L’entrée et les vérifications du chemin SDRAM direct regroupent 60,25 à 60,75 % des échantillons de cette copie.
+
+Prochaine action — mesurer sur j59 1801–2200 un prototype qui intègre le chemin SDRAM direct aux sites d’appel du port et garde le chemin de cache séparé, à contrôles mémoire, événements et médias identiques.
 
 <a id="contexte-permanent"></a>
 ## Contexte permanent — audit GBA/GP32 du 28 décembre 2026
