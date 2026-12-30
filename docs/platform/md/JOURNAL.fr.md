@@ -1183,3 +1183,12 @@ la première différence WRAM passe de la trame 158 à 165. La synchronisation r
   0 région — tout à l'interpréteur, empreintes sans rapport. La mesure complète du coût (trois jeux) est reprise en
   fin de plan ; les passes de cette session portaient une charge parallèle.
 - Reste : étape 4 (PSG par blocs, mutualisé SG/SMS/GG).
+
+## 2026-12-30 — Z80 son natif dans l'hôte sans fenêtre
+
+m0boy `d0ec8363`. `md_host_full.c` n'installait pas `z80_ram_run` : sans fenêtre, le Z80 restait interprété même
+traduit, et les relevés de performance précédents en tiennent compte à tort. Castle of Illusion, 1 800 trames,
+couverture deepeel complétée par `M0_COVERAGE` pour le Z80 (2 064 instructions, 72 régions) : 6,49 → 5,25 G
+instructions hôte (−19 %), précis comme portage, même `run_hash` que `--interp`. CTest Mega Drive : 11 sur 11.
+Reste dominé par le son : `md_ym_block`, `audio_run` et `phase_base` font environ 74 %
+([plan son](PLAN-PORTAGE-SON.fr.md)).

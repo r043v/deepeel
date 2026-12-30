@@ -2345,3 +2345,18 @@ Film TASVideos 6214M, 36 000 premières trames, couverture du même passage, `--
 | Pas interprétés | 0 | 0,02 % |
 
 Observations de l'outil (`perf stat -e instructions:u`, une série), sans LTO ni PGO.
+
+<a id="film-entier-port-30-decembre"></a>
+## Film Minish Cap entier en portage (30 décembre 2026)
+
+Même montage, 286 444 trames. Le port atteint le générique de fin puis suit la même partie que le fidèle après le
+générique (contrôle visuel d'une image toutes les 4 800 trames ; aucune parité d'image, le port avance plus vite).
+
+| Avec rendu | Fidèle | Portage |
+|---|---:|---:|
+| Pas invités | 13 891 746 710 | 14 380 623 067 |
+| Temps hôte | 287,9 s (995 images/s) | 212,8 s (1 346 images/s) |
+
+Une série, machine non isolée. La couverture ne porte que sur les 36 000 premières trames : au-delà, les sites
+inconnus sont interprétés. Le critère « film rejoué en fidèle et en port sans le réadapter » de l'étape 16 est tenu
+pour la GBA avec `--polls`.

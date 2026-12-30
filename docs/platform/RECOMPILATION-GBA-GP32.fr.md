@@ -184,5 +184,5 @@ relevé des sorties GBA sur une scène jouée.
 Film Minish Cap (36 000 trames) rejoué en fidèle sans réadaptation, et en port sur l'horloge des lectures de touches,
 après correction d'un DMA perdu en port. Sorties vers l'aiguilleur sur scène jouée : une pour 48 pas en fidèle, une
 pour 91 en port, concentrées sur `0x08000ef4` et `0x080af6a8`–`0x080af914`. Mesures au
-[journal GBA](gba/JOURNAL.fr.md#film-port-30-decembre). Restent : traiter ces sorties, rejouer le film entier en
-port, porter `--polls` au rejeu commun des commandes.
+[journal GBA](gba/JOURNAL.fr.md#film-port-30-decembre). Le film entier (286 444 trames) est [rejoué en port](gba/JOURNAL.fr.md#film-entier-port-30-decembre). Restent : traiter ces
+sorties, porter `--polls` au rejeu commun des commandes.
