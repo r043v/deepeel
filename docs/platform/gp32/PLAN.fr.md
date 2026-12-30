@@ -13,7 +13,9 @@ Voir le [plan de reprise GBA](../gba/PLAN.fr.md) pour le cœur, la recompilation
 de 19,334 à 17,602 milliards d’instructions hôte (−8,96 %). Les 33 506 événements du port restent identiques,
 les médias concordent avec l’interpréteur. Témoins j58 et trois ZPK inchangés.
 
-Prochaine action — mesurer avec `perf record -e instructions:u` la part résiduelle de `s3c2400_run` sur j59 1801–2200 après la boucle IRQ.
+Après optimisation, `s3c2400_run` représente 5,13 à 5,41 % des échantillons et `arm920t_aot_run` 5,73 à 6,24 %.
+
+Prochaine action — localiser avec `perf annotate` les instructions les plus coûteuses de `arm920t_aot_run` sur les deux profils j59 après optimisation.
 
 <a id="contexte-permanent"></a>
 ## Contexte permanent — audit GBA/GP32 du 28 décembre 2026

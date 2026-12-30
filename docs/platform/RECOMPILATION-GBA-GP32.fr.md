@@ -21,7 +21,9 @@ pour les mesures de memscan `22af1a9b` et m0boy `d1b9a4aa`.
 de 19,334 à 17,602 milliards d’instructions hôte (−8,96 %). Les 33 506 événements du port restent identiques,
 les médias concordent avec l’interpréteur. Témoins j58 et trois ZPK inchangés.
 
-Prochaine action — mesurer avec `perf record -e instructions:u` la part résiduelle de `s3c2400_run` sur j59 1801–2200 après la boucle IRQ.
+Après optimisation, `s3c2400_run` représente 5,13 à 5,41 % des échantillons et `arm920t_aot_run` 5,73 à 6,24 %.
+
+Prochaine action — localiser avec `perf annotate` les instructions les plus coûteuses de `arm920t_aot_run` sur les deux profils j59 après optimisation.
 
 ### Historique des contrôles du 28 décembre
 
@@ -45,7 +47,7 @@ Prochaine action — mesurer avec `perf record -e instructions:u` la part résid
 
 - **GP32 j59**, trames 1801 à 2200 : son et image identiques. Cinq événements sur 33 506 restent décalés
   de 26 cycles au plus, le premier à 1862. La parité audiovisuelle ne garantit pas celle des registres.
-- **GP32, coût du port** : le surcoût ×1,87 mesuré avec les gestionnaires interprétés est historique. Le coût des passages traduits avec IIS actif reste à mesurer.
+- **GP32, coût du port** : le surcoût ×1,87 mesuré avec les gestionnaires interprétés est historique. Avec IIS actif sur j59, la boucle IRQ économise 8,96 % des instructions hôte du port.
 - **GBA port** : même modèle de temps ; la durée des gestionnaires n'y a pas été examinée.
 - **GBA**, fixture vidéo : 33 pixels différents à la première trame (ligne 0, colonnes 200–232), images 2 à 24 et
   son identiques ; voir l’étape 11.

@@ -670,3 +670,29 @@ temporairement indisponible, appel direct à la même fonction dp_desync_evdiff
 liée aux bibliothèques de build/desync. 499 événements inchangés sur j58,
 1 460 chacun pour Dyhard, Dungeon and Guarder et Little Wizard. Médias, SDRAM,
 vblanks, EEPROM et empreintes de carte présentes identiques par cmp.
+
+### Étape 14 — profil après la boucle IRQ, 31 décembre 2026
+
+memscan `90389bed`, m0boy `8571c8ea` à jour en arbre séparé. Même port -O1,
+GP32_PROFILE_RETURNS désactivé, SDL factice. Depuis /tmp/j59/window14,
+pour n valant 1000003 puis 500009, avec les tubes de la mesure précédente.
+
+```sh
+GP32_PERF=1 GP32_VERIFY_MEDIA=1 perf record --no-buildid-cache --control=fifo:control,ack -D -1 -e instructions:u -c "$n" -o "irq-$n.data" ../port/replay "$J" - ../checkpoint.state ../inputs 2200
+cmp media.tsv ../longref/media.tsv
+cmp vblanks ../longport/vblanks
+perf script -i "irq-$n.data" -F ip,sym | awk '{print $2}' | sort | uniq -c | sort -rn
+perf report --stdio -i "irq-$n.data" --percent-limit 99
+```
+
+| Coût propre | Période 1 000 003, avant → après | Période 500 009, avant → après |
+|---|---:|---:|
+| `s3c2400_run` | 16,22 → 5,13 % | 14,23 → 5,41 % |
+| `arm920t_aot_run` | 3,07 → 5,73 % | 4,19 → 6,24 % |
+| `memory_fast`, toutes copies | 10,21 → 11,07 % | 10,30 → 11,18 % |
+
+17 595 et 35 199 échantillons, aucune perte. Dans les deux cas, 100 971 817
+pas sans repli ni exception, médias identiques à la référence et vblanks
+identiques au port antérieur sur 1801–2200. La part de l’aiguilleur augmente
+dans les deux profils. L’échantillonnage seul ne permet pas de déterminer
+quelle opération explique ce changement. Aucun changement de code.
