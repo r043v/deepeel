@@ -1200,3 +1200,10 @@ Castle of Illusion, 1 800 trames sans rendu. Le Z80 son émis comme celui de la 
 instructions hôte (+11 %), même `run_hash=6c53965f`. Le profil montre `z80_step_fast` à 5,4 % contre 1,8 % : davantage
 d’instructions repartent à l’interpréteur ; la cause exacte n’a pas été cherchée. Le portage garde donc l’émission par
 instruction. Le Z80 (natif, interprété et lancement) ne pèse qu’environ 10 % du portage de ce jeu.
+
+## Le défaut RTS retrouvé par desync (30 décembre 2026)
+
+Le défaut des drapeaux perdus au RTS (m0boy `21c69010`) avait été trouvé à la main. `md_host` écrit maintenant les
+journaux de `desync syncpoints` (`M0_SYNCPOINTS`). Sur la ROM de test `rts_flags`, correctif retiré à la main dans le
+projet généré : `DIVERGENCE at sync point 4: candidate at clock 52 pc 0020a` (le `ADDQ` que le `BEQ` doit sauter) ;
+correctif en place : 14 612 points identiques.
