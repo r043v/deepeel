@@ -3281,3 +3281,6 @@ Deux instructions à des adresses distinctes ayant les mêmes 16 bits bas resten
 ## Couverture : instructions copiées en RAM (30 décembre 2026)
 
 Sur les processeurs 32 bits, la couverture ajoute des lignes `#ram adresse offset` (commentaires pour les autres lecteurs) pour les instructions exécutées en RAM depuis une copie de la ROM ; une campagne les conserve jusqu’à la couverture publiée. Voir `platform/RECOMPILATION-M0PLUS.fr.md`.
+
+### 30 décembre 2026 — Comptage des écarts DSY4
+`desync hashdiff` indique le nombre d’enregistrements différents de chaque plage, y compris la dernière. Les trames non échantillonnées sont exclues.

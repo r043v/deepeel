@@ -1957,3 +1957,11 @@ Aucune modification de m0boy ni conclusion matérielle. Aucun rejeu TAS, effet s
 - `build-nolto/deepeel desync output/m68k-m3/ristar18/{t0-source,164}.dsy --from N` pour N de 163 à 165.
 - À 163, octets bas PC $FA/$EE et D0 $C1/$A8. À 164, seul D0 diffère ($42/$08). WRAM identique sur les deux trames.
 - À 165, PC sur 16 bits $4990/$46C4 et D3 $60/$C0 en octet bas comme la WRAM $FDF3. Remonter le décalage de D0 avant 163.
+
+### 30 décembre 2026 — Ristar 5863M, reprise de l’écart de D0
+- Capture ristar19, trames 1 à 165, TASVideos 5863M, BizHawk 2.9.1 et deepeel 5c7d1d48, profil TAS en --dsy-free.
+- `deepeel desync timeline output/m68k-m3/ristar19/{t0-source,164}.dsy --align wram --max-shift 0 --domain m68k_d --range m68k_d:0:4` donne 164/165 trames WRAM égales.
+- D0 concorde de 151 à 160. D1 diffère de 1 à 158–160. D0 (référence moins candidat) donne 24, 24, 25, 58 à 161–164.
+- `desync hashdiff --domain m68k_d` indiquait zéro enregistrement de 1 à 155. Comptage corrigé, 155 puis 8 de 158 à 165.
+- Test synthétique des trames espacées dans desync_align.py. Prochaine vérification sur les boucles des trames 161 et 164.
+- Validation finale réussie avec ninja -C build-nolto desync/desync et desync_align.py. Compilation globale bloquée dans snes.h:768, hors périmètre.

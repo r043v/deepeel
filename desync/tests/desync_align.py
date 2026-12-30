@@ -32,6 +32,16 @@ def main(exe):
     with tempfile.TemporaryDirectory() as d:
         d = Path(d)
         ref, cand = d / "ref.dsy", d / "cand.dsy"
+        # Count sampled records, including a final open span, independently of frame gaps.
+        for path, values in ((ref, b"000000"), (cand, b"110101")):
+            path.write_bytes(dsy4.wrap(b"DSY2" + b"".join(
+                rec(i * 3, ("wram", bytes([v]))) for i, v in enumerate(values))))
+        diff = run(exe, "hashdiff", ref, cand)
+        assert diff.returncode == 1, diff
+        assert "frames 0..3 (2 records)" in diff.stdout, diff
+        assert "frames 9..9 (1 record)" in diff.stdout, diff
+        assert "last seen 15, 1 record" in diff.stdout, diff
+
         # Terminal SH-2 snapshot after a call through a null register.
         ram = bytearray(1 << 20)
         ram[2:16] = bytes.fromhex("e04403eee05407eee05006eee048")

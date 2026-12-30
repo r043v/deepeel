@@ -51,7 +51,7 @@ int dp_desync_info(int argc, char **argv) {
     return rc == 0 ? 0 : 1;
 }
 
-typedef struct { char name[DSY_NAME_MAX]; int differing; uint32_t since, last; unsigned events; } Span;
+typedef struct { char name[DSY_NAME_MAX]; int differing; uint32_t since, last; unsigned records; } Span;
 int dp_desync_hashdiff(int argc, char **argv) {
     const char *pa = NULL, *pb = NULL; const char *only[16]; int nonly = 0; unsigned maxlines = 60;
     for (int i = 0; i < argc; i++) {
@@ -78,14 +78,14 @@ int dp_desync_hashdiff(int argc, char **argv) {
             if (k == ns) { if (ns == 128) continue; memset(&sp[ns], 0, sizeof sp[ns]); snprintf(sp[ns].name, DSY_NAME_MAX, "%s", a.b[i].name); ns++; }
             const int d = a.b[i].hash != b.b[j].hash;
             any |= d;
-            if (d && !sp[k].differing) { sp[k].differing = 1; sp[k].since = a.frame; sp[k].events++; }
-            if (d) sp[k].last = a.frame;
-            if (!d && sp[k].differing) { sp[k].differing = 0; SAY("  %-10s differs frames %u..%u (%u records)\n", sp[k].name, sp[k].since, sp[k].last, 0u); }
+            if (d && !sp[k].differing) { sp[k].differing = 1; sp[k].since = a.frame; sp[k].records = 0; }
+            if (d) { sp[k].last = a.frame; sp[k].records++; }
+            if (!d && sp[k].differing) { sp[k].differing = 0; SAY("  %-10s differs frames %u..%u (%u record%s)\n", sp[k].name, sp[k].since, sp[k].last, sp[k].records, sp[k].records == 1 ? "" : "s"); }
         }
         if (any) { ndiff++; if (!have_first) { have_first = 1; first = a.frame; } } else last_eq = a.frame;
         ea = dsy_next_hdr(&ra, &a); eb = dsy_next_hdr(&rb, &b);
     }
-    for (unsigned k = 0; k < ns; k++) if (sp[k].differing) SAY("  %-10s differs from frame %u to the end of the common range (last seen %u)\n", sp[k].name, sp[k].since, sp[k].last);
+    for (unsigned k = 0; k < ns; k++) if (sp[k].differing) SAY("  %-10s differs from frame %u to the end of the common range (last seen %u, %u record%s)\n", sp[k].name, sp[k].since, sp[k].last, sp[k].records, sp[k].records == 1 ? "" : "s");
     if (lines > maxlines) printf("  ... %u more lines (--lines N)\n", lines - maxlines);
     printf("hashdiff: %u common frames, %u with a differing block%s", common, ndiff, have_first ? "" : " -- identical by hash\n");
     if (have_first) printf("; first at frame %u (last fully equal frame %u)\n", first, last_eq);
