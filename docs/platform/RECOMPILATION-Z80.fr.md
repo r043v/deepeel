@@ -6,6 +6,15 @@ Audit initial du 28 décembre 2026 ; révisions vérifiées pour Z3bis : deepeel
 manquées et les opérations génériques les plus exécutées). Z0 à Z3 sont faits, journaux ci-dessous. Garder la priorité
 générale Saturn, puis GBA et GP32.
 
+## Un seul Z80 (règle du 30 décembre 2026)
+
+Vérifié : interpréteur, décodeur et traducteur sont uniques, deepeel compris (`src/cpu/z80/` utilise ceux de m0boy).
+Version portage : seulement le code ROM des Sega 8 bits. **Restent hors portage** : le code ROM Z80 de la Neo Geo
+(`z80_emitter.cpp`, mode précis) et tout le code en RAM (`emit_ram_code` : Mega Drive, NGP, Neo Geo, SG), qui
+synchronise à chaque instruction. Le portage ne compte pas de cycles ; un pilote sonore cadence pourtant son DAC avec
+eux, et sa boucle `z80_run` avance jusqu'à une date. Il faut donc d'abord un temps compté par bloc droit (option du
+traducteur commun), puis le mesurer sur la Mega Drive avec `desync audible` contre le mode précis.
+
 ## Ce qui existe
 
 L’[audit transversal](../RECOMPILATION-AUDIT.fr.md) et le [bilan Sega 8 bits](sega8/RECOMPILATION.fr.md) décrivent un état antérieur. Le chantier Z2 de mutualisation de l’émetteur a déjà abouti pour les sept cibles ci-dessous. Neo Geo utilise le traducteur commun et Mega Drive et NGP savent traduire le code sonore en RAM. La présence d’un interpréteur ne suffit donc plus à classer une cible. Les anciennes mesures de coût restent à refaire.
