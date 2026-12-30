@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Protocol 1 WRAM reference for Mega Drive movies on BizHawk 2.9.1."""
+"""Protocol 1 WRAM and 68000 register reference for Mega Drive movies on BizHawk 2.9.1."""
 
 import argparse
 import json
@@ -20,10 +20,13 @@ EMULATOR = "BizHawk 2.9.1"
 def capture(directory, exe, mono, manifest, stream):
     session = json.loads(manifest.read_text())
     track = next(t for t in session["tracks"] if t["source"] == stream)
+    sizes = {"wram": 65536, "main_pc": 4, "m68k_d": 32}
+    domains = track["domains"]
     if (session["platform"] != "md" or track["emulator"] != EMULATOR
-            or track["domains"] != ["wram"] or track["anchor"] != "movie-frame-end"
+            or not domains or not set(domains) <= sizes.keys() or track["anchor"] != "movie-frame-end"
             or session["sample_every"] < 1):
-        raise ValueError("Expected MD BizHawk 2.9.1 movie with --capture wram --domain wram")
+        raise ValueError("Expected MD BizHawk 2.9.1 movie with wram, main_pc or m68k_d")
+    size = sum(sizes[name] for name in domains)
     first, last = session["first_frame"], session["last_frame"]
     stride = session["sample_every"]
     frames = range(first, last, stride)
@@ -39,9 +42,23 @@ local function capture(frame)
     assert(emu.framecount() == frame)
     assert(movie.mode() == "PLAY" or (frame == {session["metadata"]["frames"]} and movie.mode() == "FINISHED"))
     if frame < {first} or (frame ~= {last} and (frame - {first}) % {stride} ~= 0) then return end
-    local bytes = mainmemory.readbyterange(0, 65536)
-    for i = 0, 65535, 128 do
-        f:write(string.char((unpack or table.unpack)(bytes, i, i + 127)))
+    local regs
+    local function write_reg(name)
+        regs = regs or emu.getregisters()
+        local v = assert(regs["M68K " .. name], name)
+        for i = 0, 3 do f:write(string.char(math.floor(v / 256^i) % 256)) end
+    end
+    for _, domain in ipairs({{{", ".join(map(json.dumps, domains))}}}) do
+        if domain == "wram" then
+            local bytes = mainmemory.readbyterange(0, 65536)
+            for i = 0, 65535, 128 do
+                f:write(string.char((unpack or table.unpack)(bytes, i, i + 127)))
+            end
+        elseif domain == "main_pc" then
+            write_reg("PC")
+        else
+            for i = 0, 7 do write_reg("D" .. i) end
+        end
     end
 end
 for frame = 0, {last} do
@@ -64,12 +81,12 @@ client.exit()
             f"--lua={lua}", "--movie=" + track["movie"]["path"], session["inputs"]["rom"]["path"]
         ], cwd=directory, env=env)
         # EmuHawk can kill its own Mono process on normal shutdown.
-        if result.returncode not in (0, 137) or raw.stat().st_size != (len(frames) + 1) * 65536:
-            raise RuntimeError("Incomplete BizHawk WRAM capture")
+        if result.returncode not in (0, 137) or raw.stat().st_size != (len(frames) + 1) * size:
+            raise RuntimeError("Incomplete BizHawk MD capture")
         with raw.open("rb") as source, (manifest.parent / stream).open("wb") as out:
             out.write(dsy4.header())
             for frame in (*frames, last):
-                out.write(dsy4.record(frame, [("wram", source.read(65536))]))
+                out.write(dsy4.record(frame, [(name, source.read(sizes[name])) for name in domains]))
 
 
 if __name__ == "__main__":

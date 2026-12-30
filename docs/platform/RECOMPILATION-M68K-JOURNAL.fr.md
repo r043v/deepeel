@@ -1949,3 +1949,11 @@ Aucune modification de m0boy ni conclusion matérielle. Aucun rejeu TAS, effet s
 - ristar15 avec phase commune ajoute un écart $FDF7 à 170. ristar16 avec phase séparée retrouve les 175 trames initiales de ristar12.
 - `ctest -R '^megadrive_full_bus$'` et `ctest -R '^md$'` passent, sept phases ZRAM couvertes. Compilation deepeel réussie.
 - ristar17, 5863M BizHawk 2.9.1, `--dsy-free`, `DP_MD_GPGX_BUS=1`. WRAM identique à ristar12 sur 1 600 trames. Face à ristar5, premier écart inchangé à 165, $FDF3 ($60 contre $C0).
+
+### 30 décembre 2026 — Ristar 5863M, registres aux frontières de trame
+- Ajout des domaines DSY4 `main_pc` et `m68k_d` (D0 à D7, 32 bits petit-boutistes) au pilote BizHawk et à la machine MD. Horloge maître interne non relevée.
+- `ninja -C build-nolto -j6 deepeel test_md` puis `ctest --test-dir build-nolto -R '^md$'` réussis.
+- TASVideos 5863M, BizHawk 2.9.1 sous Xvfb et `--dsy-free` avec `DP_MD_GPGX_BUS=1`, domaines wram,main_pc,m68k_d.
+- `build-nolto/deepeel desync output/m68k-m3/ristar18/{t0-source,164}.dsy --from N` pour N de 163 à 165.
+- À 163, octets bas PC $FA/$EE et D0 $C1/$A8. À 164, seul D0 diffère ($42/$08). WRAM identique sur les deux trames.
+- À 165, PC sur 16 bits $4990/$46C4 et D3 $60/$C0 en octet bas comme la WRAM $FDF3. Remonter le décalage de D0 avant 163.

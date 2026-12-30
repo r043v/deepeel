@@ -11,6 +11,7 @@
 
 typedef struct {
     DpMdMach *m;
+    uint8_t main_pc[4], m68k_d[32];
     const DpObservers *obs;
     void *user;
     const uint8_t *rom; size_t rom_size;   // for clone()
@@ -33,9 +34,21 @@ static uint32_t md_ram_addr(DpMachine *m, uint32_t i) { (void)m; return i < 0x10
 
 static unsigned md_audio_read(DpMachine *m, int16_t *st, unsigned max) { return dp_mdmach_audio_read(((MdMachWrap *)m->impl)->m, st, max); }
 static const uint8_t *md_ram_view(DpMachine *m) { return dp_mdmach_ram(((MdMachWrap *)m->impl)->m); }
+static void md_store_le32(uint8_t *dst, uint32_t v) {
+    for (unsigned i = 0; i < 4; ++i) dst[i] = (uint8_t)(v >> (8 * i));
+}
 static unsigned md_domains(DpMachine *m, DpDomain *out, unsigned max) {
     unsigned n = 0; const char *name; uint32_t len; const uint8_t *p;
     while (n < max && (p = dp_mdmach_domain(((MdMachWrap *)m->impl)->m, n, &name, &len))) { out[n] = (DpDomain){ name, p, len }; n++; }
+    MdMachWrap *w = m->impl;
+    if (n < max) {
+        md_store_le32(w->main_pc, dp_mdmach_pc(w->m));
+        out[n++] = (DpDomain){ "main_pc", w->main_pc, sizeof w->main_pc };
+    }
+    if (n < max) {
+        for (unsigned i = 0; i < 8; ++i) md_store_le32(w->m68k_d + 4 * i, dp_mdmach_dn(w->m, i));
+        out[n++] = (DpDomain){ "m68k_d", w->m68k_d, sizeof w->m68k_d };
+    }
     return n;
 }
 static uint32_t md_state_bytes(DpMachine *m) { (void)m; return (uint32_t)dp_mdmach_state_size() + 8; }
