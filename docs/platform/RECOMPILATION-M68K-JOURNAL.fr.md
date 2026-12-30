@@ -1753,3 +1753,11 @@ Suite M3 prévue sur les 1 822 lectures impaires de SUB.W/L.
 - À 1 600, 21 octets différents entre $FD11 et $FD31. Comparaison intégrale sous Xvfb refusée par la revue automatique (quota).
 - Quatre tests CTest ciblés verts après réédition des liens avec les bibliothèques existantes. Ninja bloqué par m0boy-tas-compat.patch côté GB.
 - Suite : mesurer l’avance de la boucle d’écriture à 165 avant de reprendre le film entier.
+
+## 30 décembre 2026 — M3, registre sauvegardé à la trame 165
+- Départ deepeel 2c30ee83 et m0boy 9f34026a. Captures WRAM existantes de Ristar JP 5863M.
+- `deepeel desync output/m68k-m3/ristar5/t0-{m0boy,source}.dsy --m68k-rom ../m0boy/roms/md/Ristar\ -*` retrouve le BSR $46CC vers $4938.
+- Le MOVEM.L sauvegarde D3 et A5. D3 à $FDF0 vaut $80 contre $60, un pas de 32 d’avance à 165.
+- Avec `--from 166`, WRAM identique jusqu’à 169 inclus puis différence à $FDF7 à 170.
+- `ninja -C build-nolto libdesync`, réédition des liens de deepeel et CTest desync_m68k et desync_finder réussis.
+- Suite : départager l’avance accumulée avant la boucle et le coût des écritures VDP dans $4938. Aucun délai modifié.

@@ -260,11 +260,48 @@ static const char *field_label(const DpDmNames *nm, const char *block, uint32_t 
 static uint32_t be_long(const uint8_t *p) {
     return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | p[2] << 8 | p[3];
 }
+/* A shared return address can explain different saved registers. For
+ * MOVEM.L predecrement the high mask bit names the lowest stack slot. */
+static void saved_registers(FILE *out, FILE *rom, const DpDsyOptions *o,
+                            const Blk *a, const Blk *b, uint32_t k, uint32_t call,
+                            uint32_t target, unsigned *limit) {
+    uint8_t bytes[4];
+    if (target > 0xffffff || (target & 1) || fseek(rom, target, SEEK_SET) ||
+        fread(bytes, 1, 4, rom) != 4 || bytes[0] != 0x48 || bytes[1] != 0xe7) return;
+    unsigned mask = bytes[2] * 256u + bytes[3], count = 0;
+    for (unsigned bits = mask; bits; bits >>= 1) count += bits & 1;
+    if (k < count * 4) return;
+    uint32_t slot = k - count * 4;
+    for (unsigned r = 0; r < 16 && *limit; ++r) {
+        if (!(mask & (0x8000u >> r))) continue;
+        uint32_t x = be_long(a->d + slot), y = be_long(b->d + slot);
+        slot += 4;
+        if (x == y) continue;
+        unsigned i = slot - 4;
+        while (i < slot && !ignored(o, a->name, i)) ++i;
+        if (i != slot) continue;
+        fprintf(out, "    possible M68K MOVEM.L %c%u +%04x: A=%08x B=%08x, call %06x -> %06x",
+                r < 8 ? 'D' : 'A', r & 7, slot - 4, x, y, call, target);
+        /* MOVEQ #step,Dn followed by ADD.W Dn,Dr immediately before the call. */
+        if (r < 8 && call >= 4 && !fseek(rom, call - 4, SEEK_SET) &&
+            fread(bytes, 1, 4, rom) == 4 && (bytes[0] & 0xf1) == 0x70 && bytes[1] &&
+            bytes[2] == 0xd0 + 2 * r && bytes[3] == 0x40 + ((bytes[0] >> 1) & 7)) {
+            int step = (int8_t)bytes[1], delta = (int16_t)(x - y);
+            if (delta && !(delta % step))
+                fprintf(out, ", ADD.W step=%d (A-B=%+d step%s modulo 65536)", step, delta / step, abs(delta / step) == 1 ? "" : "s");
+        }
+        fputc('\n', out);
+        --*limit;
+    }
+}
 static void return_sites(FILE *out, const DpDsyOptions *o, const Blk *a, const Blk *b, unsigned limit) {
     FILE *rom = fopen(o->m68k_rom, "rb");
     if (!rom) { fprintf(out, "  cannot open M68K ROM: %s\n", o->m68k_rom); return; }
-    for (uint32_t k = 0; limit && k + 4u <= a->len && k + 4u <= b->len; k += 2) {
-        if (!memcmp(a->d + k, b->d + k, 4)) continue;
+    uint32_t len = a->len < b->len ? a->len : b->len;
+    for (uint32_t k = 0; limit && len >= 4 && k <= len - 4; k += 2) {
+        int shared = !memcmp(a->d + k, b->d + k, 4);
+        uint32_t start = k > 64 ? k - 64 : 0;
+        if (shared && !memcmp(a->d + start, b->d + start, k - start)) continue;
         unsigned j = 0;
         while (j < 4 && !ignored(o, a->name, k + j)) ++j;
         if (j != 4) continue;
@@ -278,6 +315,10 @@ static void return_sites(FILE *out, const DpDsyOptions *o, const Blk *a, const B
             else if (op[2] == 0x61 && !op[3]) { target = pc - 2 + (int16_t)(op[4] * 256 + op[5]); size = 4; }
             else if (op[4] == 0x61 && op[5]) { target = pc + (int8_t)op[5]; size = 2; }
             else continue;
+            if (shared) {
+                saved_registers(out, rom, o, a, b, k, pc - size, target, &limit);
+                break;
+            }
             fprintf(out, "    possible M68K return %c +%04x: %06x -> %06x, return %06x\n",
                     side ? 'B' : 'A', k, pc - size, target & 0xffffff, pc);
             --limit;

@@ -42,8 +42,8 @@ Fait : unaires, ADD, SUB, AND, OR, EOR, EORI, ADDX et SUBX longs en mémoire. Av
 d’ordre sont éliminés et toute régression hors vecteur 3 fait échouer `m68k_vectors_test`.
 Fait : BRA/Bcc, BSR, DBcc, JMP, JSR, RTS, RTR et RTE (`43180179`). Les 8 026 lectures d’instruction fautives concordent.
 Vecteur 3 terminé sur SingleStepTests (m0boy `16d81b3a`), 317 500/317 500 conformes, ordre compris. Formes MD et Neo Geo validées sur 362 040 exécutions chacune.
-M3 BizHawk 2.9.1, Ristar JP 5863M, m0boy 9f34026a, boutons BK2 corrigés. Suite : expliquer $FDF3 à 165
-avec `deepeel desync output/m68k-m3/ristar5/t0-{m0boy,source}.dsy --ranges` (1 600 trames). 9785S dès 1, 5121M autre version.
+M3 BizHawk 2.9.1, Ristar JP 5863M, m0boy 9f34026a. À 165 D3 empilé a un pas de 32 d’avance ($46CC → $4938).
+Suite : mesurer les cycles avant $46CC et dans $4938 (ristar5, `desync --m68k-rom ROM`). 9785S dès 1, 5121M autre version.
 M2 WRAM MD : profils `# m68k-ram` de deepeel et `md_pc`, variante majoritaire gardée instruction par instruction.
 `md_wram_chain` vérifie le repli sur modification puis le retour au natif, en fidèle et portage.
 

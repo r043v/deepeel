@@ -692,6 +692,7 @@ set_tests_properties(core_map_z80 PROPERTIES FIXTURES_REQUIRED fixtures)
 add_test(NAME bizhawk_reader COMMAND sh -c "d=${CMAKE_CURRENT_BINARY_DIR}; x=$<TARGET_FILE:deepeel>; $x tas info $d/fix_bz_axis.bk2 | grep -q 'frames 3, columns 4 (2 buttons, 2 axes)' && $x tas info $d/fix_bz_a.bk2 | grep -q 'core NesHawk' && $x tas diff $d/fix_bz_a.bk2 $d/fix_bz_a.bk2 | grep -q identical && ! $x tas diff $d/fix_bz_a.bk2 $d/fix_bz_b.bk2 | grep -q identical && $x tas diff $d/fix_bz_a.bk2 $d/fix_bz_b.bk2 | grep -q 'first differing frame: 2'")
 set_tests_properties(bizhawk_reader PROPERTIES FIXTURES_REQUIRED fixtures)
 
+add_test(NAME desync_m68k COMMAND ${Python3_EXECUTABLE} ${DESYNC_DIR}/tests/desync_m68k.py $<TARGET_FILE:deepeel> ${CMAKE_CURRENT_BINARY_DIR})
 add_test(NAME desync_finder COMMAND sh -c "d=${CMAKE_CURRENT_BINARY_DIR}; x=$<TARGET_FILE:deepeel>; python3 -I ${DESYNC_DIR}/tests/desync_fixture.py $d && $x desync $d/dsy_a.dsy $d/dsy_a.dsy | grep -q 'identical over 6' && ! $x desync $d/dsy_a.dsy $d/dsy_b.dsy > $d/dsy.out; grep -q 'compared frame 4' $d/dsy.out && grep -q '+0010  A=aa  B=ab' $d/dsy.out && grep -q 'window (5 frames' $d/dsy.out && $x desync $d/dsy_a.dsy $d/dsy_b.dsy --ignore wram:10 | grep -q 'identical over 6'")
 
 # Features the kernel does not have yet (play sessions, the legacy spool/lot frontier) stay pinned to the old GB explorer, which is kept but no longer the default.

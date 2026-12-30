@@ -69,3 +69,9 @@ de WRAM des adresses de retour possibles après BSR court ou long de 16 bits ou 
 La ROM doit être linéaire et commencer à l’adresse zéro. Chaque ligne indique le côté,
 le décalage en RAM, le site d’appel, sa cible et le retour. Une donnée peut aussi
 ressembler à une adresse de retour. Ces indices ne changent pas le verdict.
+
+Quand les deux captures contiennent la même adresse de retour, l’outil examine aussi
+les registres empilés par un premier `MOVEM.L …,-(A7)` à l’entrée de la routine.
+Si un `MOVEQ` puis un `ADD.W` précèdent immédiatement l’appel, il exprime la différence
+du mot bas en pas entiers lorsque la division est exacte. Le calcul porte sur 16 bits.
+Il ne mesure ni les cycles écoulés ni le nombre total de tours de boucle.
