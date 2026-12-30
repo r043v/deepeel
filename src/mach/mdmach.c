@@ -40,6 +40,15 @@ int dp_md_tas_zram_write(MdFull *m, uint32_t addr, uint8_t data) {
     return 1;
 }
 
+/* BizHawk 2.9.1 GPGX m68k_run charges MOVE.L Dn,(An) after both
+ * writes. The interpreter has already charged its twelve cycles. */
+unsigned dp_md_tas_fifo_lead(const MdFull *m) {
+    if (!md_gpgx_clock(m) || (m->last_opcode & 0xf1f8u) != 0x2080u) return 0;
+    /* Experimental until full replay also improves against the recorder. */
+    const char *enabled = getenv("DP_MD_GPGX_FIFO_LEAD");
+    return enabled && !strcmp(enabled, "1") ? 12u : 0u;
+}
+
 /* GPGX mode 5 writes still reach memory without disturbing queued words. */
 int dp_md_tas_fifo_bypass(const MdFull *m) {
     return md_gpgx_clock(m) && !(m->vdp_reg[1] & 0x40u);

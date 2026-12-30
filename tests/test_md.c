@@ -40,6 +40,25 @@ static void check_zram_writes(MdFull *md, int tas) {
     }
 }
 
+static void check_vram_longs(MdFull *md, int lead) {
+    /* First two longs fit. Each subsequent long needs four H40 slots. */
+    static const unsigned slots[] = {1076, 1844, 2484, 3124, 4240};
+    set_master_time(md, 0);
+    md_full_write16(md, 0xc00004, 0x8144);
+    md_full_write16(md, 0xc00004, 0x8c01);
+    md_full_write16(md, 0xc00004, 0x4000);
+    md_full_write16(md, 0xc00004, 0);
+    md->a[2] = 0xc00000;
+    uint64_t before = md->cycles;
+    for (unsigned i = 0; i < 7; ++i) {
+        md_full_execute(md, 0x2481); /* MOVE.L D1,(A2) */
+        unsigned expected = (i + 1) * 84;
+        if (md_gpgx_clock(md) && i >= 2) expected = slots[i - 2] + lead * 7u;
+        CHECK(md->frame_cycles * 7u + md->clock_off == expected);
+        CHECK(md->cycles - before == md->frame_cycles);
+    }
+}
+
 static void check_display_status(MdFull *md, unsigned blank) {
     set_master_time(md, 100u * 3420u + 700u);
     md_full_write16(md, 0xc00004, 0x8144);
@@ -143,11 +162,20 @@ int main(int argc, char **argv) {
         check_bizhawk_vblank(m, actual);
         dp_mdmach_save(m, actual);
         check_zram_writes(actual, 1);
+        dp_mdmach_save(m, actual);
+        unsetenv("DP_MD_GPGX_FIFO_LEAD");
+        check_vram_longs(actual, 0);
+        dp_mdmach_save(m, actual);
+        setenv("DP_MD_GPGX_FIFO_LEAD", "1", 1);
+        check_vram_longs(actual, 12);
         dp_mdmach_reset_tas(m, "BizHawk 2.8");
         dp_mdmach_save(m, actual);
         CHECK(!memcmp(first, actual, sz));
         check_display_status(actual, 0);
         check_zram_writes(actual, 0);
+        dp_mdmach_save(m, actual);
+        check_vram_longs(actual, 0);
+        unsetenv("DP_MD_GPGX_FIFO_LEAD");
         unsetenv("DP_MD_GPGX_BUS");
         dp_mdmach_reset(m);
         dp_mdmach_save(m, actual);

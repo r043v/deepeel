@@ -1981,3 +1981,12 @@ Aucune modification de m0boy ni conclusion matérielle. Aucun rejeu TAS, effet s
 - desync cyclediff --md-loop avec table 1a3eb0, entrée 497c, --until 64ee --vram-h40 4970:497e. Troisième écriture longue, après $4970, 153 cycles observés contre 165 calculés.
 - --vram-h40-late 4970:497e explique les 370 écritures longues et 47 passages pour les sept phases. FIFO supposée vide à l’entrée.
 - ninja -C build-nolto -j6 deepeel et ctest -R '^desync_m68k$' réussis. Effet sur la divergence WRAM à mesurer.
+
+### 30 décembre — M3, rejeu A/B des écritures longues
+- Depuis deepeel 99ac4b6d, m0boy 7bf4d92e expose une avance facultative de l’accès FIFO. La règle des 12 cycles reste dans deepeel pour MOVE.L Dn,(An) en rejeu GPGX.
+- Ristar JP 5863M, BizHawk 2.9.1 résolu par tasmeta, --dsy-free DP_MD_GPGX_BUS=1. ristar21 avec interception à l’édition de liens, ristar22 intégré, ristar23 option désactivée et activée.
+- desync cyclediff --md-loop, entrée 4974 --until 64ee --vram-h40 4970:497e, 374 écritures conformes à 161 avec DP_MD_GPGX_FIFO_LEAD=1.
+- desync timeline contre ristar19, D0 à 161 en retard de 16 au lieu de 24. Premier écart WRAM à 165, $FDF3 vaut $A0 au lieu de $C0, référence $60.
+- Contre ristar5, 1 076 trames WRAM différentes sur 1 600 contre 1 074 auparavant. Option expérimentale désactivée par défaut.
+- desync confirme ristar23/off identique à ristar17 en WRAM et ristar23/on identique à ristar22 sur les trois domaines pendant 1 600 trames.
+- Tests ciblés megadrive_full_bus et md réussis, avec contrôle du rejeu et de la remise à zéro ordinaire.
