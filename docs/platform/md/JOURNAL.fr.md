@@ -1147,6 +1147,43 @@ la première différence WRAM passe de la trame 158 à 165. La synchronisation r
 - deepeel : `mdmach.c` (`m->chip.ym.addr`), `neogeo_dsy.c` (`s->audio.regs`) ; build propre. Reste : étape 2 (état
   sans synthèse : minuteries, drapeaux, busy calculés aux dates, CSM en évènement daté).
 
+## 31 décembre 2026 — Son Mega Drive : PSG mutualisé, tuyau par blocs, portage par trame (étapes 4 à 6 du [plan](PLAN-PORTAGE-SON.fr.md))
+
+m0boy `0a83e825` (PSG), `fea31e33` (tuyau), `f8eda70e` (puce). Les trois étapes sont allées dans une même session
+sur le même cœur, un commit par étape ; la correction du PSG a repassé tous les tests de la chaîne.
+
+- Étape 4 — `psg76489.h` : la bibliothèque commune. Un état (`Psg76489`), une écriture de registre, une portée à
+  fronts calculés (`psg76489_span`, les périodes des canaux remplacent le comptage à fM/16), les variantes en
+  paramètre : Mega Drive (bruit 0x10 << taux, emprunt ×1), Game Gear/SMS (0x20 << taux, emprunt ×2, plancher 2),
+  SG-1000 AN (17 bits, ton 0 = 0x400, plancher 2048). La Mega Drive l'utilise dans `md_audio_core.h`, les consoles
+  8 bits dans `sg_psg.h` (le MSX y porte le LFSR de bruit de son AY), les générateurs copient l'en-tête dans les
+  projets natifs. Test `psg76489_spans` : portées calculées contre le pas à pas, trois variantes.
+  **Une divergence trouvée et corrigée** : le chemin silencieux de `noise_block` stockait ensuite le compteur
+  d'entrée du bloc par-dessus celui que `psg76489_skip` avait écrit — le compteur de bruit restait à 0 et le LFSR
+  avançait trop, d'où un WAV GG différent de l'ancien cœur à partir du 467e échantillon (comparaison WAV ancien
+  hôte HEAD contre nouveau, puis dump par image des champs PSG : seul `counter[3]`/`lfsr` divergeait). Après
+  correction : WAV, image et état PSG identiques à l'octet sur 60 trames, `run_hash=d82633fb` comme HEAD
+  (**invariant** avec et sans `--wav` — les hash d'exécution gardent le choix HEAD : seuls les registres du PSG,
+  pas les compteurs ni le LFSR qui suivent la cadence audio).
+- Étape 5 — le tuyau (`md_audio_core.h`) : mélange, rééchantillonnage 44,1 kHz et retrait du continu rendus par
+  blocs, phases en locales, aucune division dans les boucles. Test `megadrive_pipe_block` : identique à l'octet à
+  l'émetteur pas à pas, NTSC×2 + PAL×1.
+- Étape 6 — portage par trame : `md_chip_post` accumule les écritures datées dans la file, la trame rend un bloc à
+  la fin (`MD_PORT`), plus de rattrapage à chaque accès ; `md_chip_status` calcule son octet sans toucher l'avenir
+  de la file. Journal réel de Sonic (1 800 trames) : `run_hash=59b1cae5`, `audio_hash=d2ad7cb2` identiques en
+  accumulation et en immédiat — l'accumulation ne change pas un échantillon.
+- La puce : la scan des bornes de `md_chip_timers_to` ne consomme plus les écritures déjà vues (`seen`) et vise
+  `d == k` (une lecture à la date de l'écriture voit ses effets, comme la machine) ; une écriture sortie par le
+  flush sans borne passée y applique d'abord ses effets de flux (`md_chip_tim_effects`) à sa propre position de
+  flux, les `seen` ne reçoivent que leurs registres (`md_ym_write_regs`, les recharges 0x27 et les acquittements
+  de drapeaux déjà faits à leur date). `md_ym_write` est scindé (`md_ym_write_regs`) ; `md_chip_ym_reset` porte
+  la ligne de reset du Z80 dans le rejoueur.
+- Tests après correction : `megadrive_md_chip_state`, `psg76489_spans`, `megadrive_audio_replay`,
+  `megadrive_pipe_block`, `sg1000_runtime_devices`, `gg_sms_runtime_reference` ; e2e natives et portage MD, GG,
+  SMS, SG-1000, MSX, GB, NES, PCE, NGP, NG, GP32 — tous verts (24 sur 24 puis 6 sur 6 dans le filtre ciblé).
+  `megadrive_sonic_pc_native` : échec natif pré-existant, pas de ce chantier (68000, autre agent).
+- Reste : étape 7 (vitesse : SIMD x86 si gagnant, second cœur AKA, mesures), puis la suite complète des deux dépôts.
+
 ## 30 décembre 2026 — Son Mega Drive : état sans synthèse, YM2612 par blocs (étapes 2 et 3 du [plan](PLAN-PORTAGE-SON.fr.md))
 
 - Étape 2 — `md_ym2612.c` scindé : `ym_body` (la synthèse d'un échantillon, après les touches) et `md_ym_timers_jump`

@@ -104,16 +104,32 @@ cœur actuel. Le natif change la façon de calculer, pas le résultat. Aucune to
 - Calculer les fronts au lieu de compter à 223,7 kHz ; bruit à registre 16 bits (variante Sega) conservé.
 - Mutualiser avec le PSG des SG, SMS et Game Gear, variantes en paramètre.
 - **Fini quand** : identique à l'octet sur Mega Drive et Sega 8 bits.
+- **Fait (31/12)** : `psg76489.h` (bibliothèque commune) — un état, une écriture de registre et une portée à fronts
+  calculés (`psg76489_span`), les différences des machines en trois variantes (Mega Drive, Game Gear, SG-1000 AN :
+  LFSR du bruit, diviseur de ton 0/1, plancher du diviseur de bruit). La Mega Drive (`md_audio_core.h`) et les
+  consoles Sega 8 bits (`sg_psg.h`, MSX compris : le bruit de l'AY porte le LFSR de la bibliothèque) l'utilisent ;
+  les générateurs copient l'en-tête dans les projets natifs. Test `psg76489_spans` : les portées calculées contre le
+  pas à pas, trois variantes. Identité : WAV du fixture GG identique à l'octet à l'ancien cœur (comparaison qui a
+  révélé puis fait corriger un store périmé sur le compteur de bruit du chemin silencieux), tests
+  `sg1000_runtime_devices`, `gg_sms_runtime_reference` et e2e GG/SMS/SG-1000 verts.
 
 ### 5. Mélange et sortie par blocs
 - Mélange, rééchantillonnage 44,1 kHz et retrait du continu sur le bloc entier.
 - Cibles sans division matérielle (AKA, META) : aucune division dans les boucles.
 - **Fini quand** : `audio_hash` inchangés, coût mesuré.
+- **Fait (31/12)** : le tuyau de `md_audio_core.h` (mélange, rééchantillonnage 44,1 kHz, retrait du continu) rend par
+  blocs, les phases des émetteurs tenues en locales ; aucune division dans les boucles (m0_divide). Test
+  `megadrive_pipe_block` : identique à l'octet à l'émetteur pas à pas, NTSC×2 + PAL×1. Le coût mesuré est repris en
+  fin de plan (étape 7 / mesure finale).
 
 ### 6. Portage
 - En `--md-port`, les écritures s'accumulent et un bloc est rendu par trame ; plus de rattrapage à chaque accès.
 - Les échantillons DAC gardent leur date : leur cadence vient de celle des écritures.
 - **Fini quand** : mêmes `audio_hash` qu'avant l'étape, gain mesuré, films rejoués sans adaptation.
+- **Fait (31/12)** : `md_chip_post` — l'écriture rejoint la file datée à son échantillon, rien ne rend avant le bloc
+  de fin de trame ; une lecture d'état calcule son octet sans toucher l'avenir de la file. Journal réel de Sonic
+  (1 800 trames) : `run_hash=59b1cae5`, `audio_hash=d2ad7cb2` **identiques en accumulation et en immédiat**.
+  Films rejoués sans adaptation ; e2e portage MD, GG, SMS, SG-1000 et MSX verts. Gain mesuré en fin de plan.
 
 ### 7. Vitesse
 - SIMD sur x86 si la mesure est gagnante (la version scalaire reste pour l'AKA) ; rendu sur le second cœur de l'AKA.
@@ -162,11 +178,11 @@ Réserves de lecture :
 | 1. interface | **fait** (`md_chip.h`, Mega Drive et Neo Geo derrière, empreintes inchangées) |
 | 2. état sans synthèse | **fait** (`md_ym_timers_jump`, lectures sans rendu, CSM en séquences datées) |
 | 3. YM2612 par blocs | **fait** (`md_ym_block`, la puce découpe aux écritures, empreintes inchangées) |
-| 4. PSG par blocs | à faire |
-| 5. mélange | à faire |
-| 6. portage | à faire |
+| 4. PSG par blocs | **fait** (`psg76489.h`, frontés calculés, 3 variantes, Mega Drive + Sega 8 bits identiques) |
+| 5. mélange | **fait** (tuyau par blocs de `md_audio_core.h`, aucune division, NTSC+PAL identiques) |
+| 6. portage | **fait** (`md_chip_post`, accumulation par trame, journal Sonic identique au cœur immédiat) |
 | 7. vitesse | à faire |
 
-Prochaine action : étape 4, PSG par blocs — calculer les fronts au lieu de compter à 223,7 kHz (bruit à registre
-16 bits variante Sega conservé), mutualiser avec le PSG des SG, SMS et Game Gear (variantes en paramètre) ;
-identique à l'octet sur Mega Drive **et** Sega 8 bits.
+Prochaine action : étape 7, vitesse — SIMD x86 si la mesure est gagnante (la version scalaire reste pour l'AKA),
+rendu sur le second cœur de l'AKA ; chaque variante mesurée **et** identique à l'octet, les perdantes retirées ;
+reprendre la mesure des trois jeux du tableau (banc `MD_PERF`, 1 800 trames) sur le cœur final.
