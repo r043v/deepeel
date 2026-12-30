@@ -28,7 +28,9 @@ La table de sauts de `find` concentre 45 à 47 % des échantillons de `arm920t_a
 La table dense du port (m0boy `6a867a64`) confirme le gain du prototype sur j59
 (−0,83 %, médiane de 17,455 milliards). Les événements restent identiques sur les cinq fenêtres.
 
-Prochaine action — mesurer avec perf la répartition des instructions hôte entre les copies de `memory_fast` sur j59 1801–2200 après intégration de la table.
+Sur j59, la copie de `memory_fast` dans `app.part002.c` regroupe 61,60 à 62,28 % des échantillons de cette fonction.
+
+Prochaine action — localiser dans le désassemblage de cette copie les chemins les plus échantillonnés sur les deux captures j59 après intégration de la table.
 
 ### Historique des contrôles du 28 décembre
 

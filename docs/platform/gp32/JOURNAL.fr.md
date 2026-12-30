@@ -783,3 +783,38 @@ Même commande perf stat et ordre que le prototype avec dense/baseline et
 port/replay. Avant 17 601 639 946, 17 602 430 187, 17 601 664 729 instructions.
 Après 17 455 334 060, 17 457 082 366, 17 454 803 000. Médiane −0,83 %,
 100 971 817 pas et media.tsv identique à chaque passage.
+
+### Étape 14 — copies de memory_fast, 31 décembre 2026
+
+memscan `2d7f46fe`, m0boy `6a867a64` à jour. Port -O1 inchangé, SDL factice.
+Depuis /tmp/j59/window14 avec les tubes de contrôle existants, pour n égal
+à 1000003 puis 500009 sur les trames 1801–2200 de j59.
+
+```sh
+GP32_PERF=1 GP32_VERIFY_MEDIA=1 perf record --no-buildid-cache --control=fifo:control,ack -D -1 -e instructions:u -c "$n" -o "table-$n.data" ../port/replay "$J" - ../checkpoint.state ../inputs 2200
+cmp media.tsv ../longref/media.tsv
+cmp vblanks ../longport/vblanks
+perf script -i table-$n.data -F ip,sym,symoff > table-$n.txt
+perf script --show-mmap-events -i table-$n.data | grep MMAP.*replay
+perf report --stdio -i table-$n.data --percent-limit 99
+readelf -Ws ../port/replay | grep -E 'FILE .* app.*\.c$| memory_fast$'
+```
+
+Regroupement par adresse de début (IP moins déplacement dans le symbole).
+Pour retrouver l’adresse ELF, soustraire la base de la projection exécutable
+MMAP2 et ajouter son décalage fichier 0x3000. Les pourcentages par copie
+ont pour dénominateur les seuls échantillons de memory_fast.
+
+| Unité | Adresse ELF | Période 1 000 003 | Période 500 009 |
+|---|---:|---:|---:|
+| app.c | 0x11948 | 3 (0,15 %) | 2 (0,05 %) |
+| app.part000.c | 0xe9869 | 465 (22,49 %) | 1 009 (24,74 %) |
+| app.part001.c | 0x272920 | 306 (14,80 %) | 545 (13,36 %) |
+| app.part002.c | 0x4014df | 1 288 (62,28 %) | 2 512 (61,60 %) |
+| app.part003.c | 0x55ac66 | 6 (0,29 %) | 10 (0,25 %) |
+
+Toutes copies réunies, 2 068 sur 17 454 (11,85 %) puis 4 078 sur 34 906
+(11,68 %), aucune perte. La copie de part002 représente à elle seule
+7,38 % puis 7,20 % du total. Ces proportions ne mesurent pas le coût par appel.
+Deux fois 100 971 817 pas, zéro repli et zéro exception, médias et vblanks
+identiques aux témoins. Aucun changement de code ni rejeu de j58 ou des ZPK.
