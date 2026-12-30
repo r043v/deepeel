@@ -90,6 +90,29 @@ int main(void) {
 
     free(state);
     m->close(m);
+
+    /* META: flash at 0x4000; counts into RAM for ever */
+    static const uint16_t loop[] = {0x4a02, 0x3301, 0x6013, 0xe7fc}; /* ldr r2 ; adds r3 ; str r3,[r2] ; b */
+    static uint8_t meta[0x400];
+    const uint32_t meta_sp = 0x20008000u, meta_reset = 0x4201u, cell = 0x20000000u;
+    memcpy(meta, &meta_sp, 4);
+    memcpy(meta + 4, &meta_reset, 4);
+    memcpy(meta + 0x200, loop, sizeof loop);
+    memcpy(meta + 0x20c, &cell, 4);
+    DpMachine *a = dp_machine_m0plus(0, meta, sizeof meta), *b = dp_machine_m0plus(0, meta, sizeof meta);
+    CHECK(a && b);
+    for (int i = 0; i < 100; ++i) { a->run(a); b->run(b); }
+    DpDomain da[8], db[8];
+    const unsigned count = a->domains(a, da, 8);
+    CHECK(count == 6 && b->domains(b, db, 8) == count);
+    for (unsigned i = 0; i < count; ++i)
+        CHECK(da[i].len == db[i].len && !memcmp(da[i].data, db[i].data, da[i].len));
+    CHECK(da[0].data[0] != 0);           /* the loop ran */
+    b->poke(b, 0x20000100u, 0x5a);
+    for (unsigned i = 0; i < count; ++i)
+        CHECK((memcmp(da[i].data, db[i].data, da[i].len) != 0) == (strcmp(da[i].name, "wram") == 0));
+    a->close(a);
+    b->close(b);
     if (!failures) puts("m0plus machine ok");
     return failures != 0;
 }
