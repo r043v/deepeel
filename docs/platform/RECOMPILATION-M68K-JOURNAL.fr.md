@@ -1594,3 +1594,12 @@ Sur 317 500 vecteurs, 261 894 identiques, 0 inversion, 0 faux et 55 606 erreurs 
 - 632/632 erreurs DBcc conformes, ordre compris. Total vecteur 3 de 2 573/55 606, hors vecteur 3 de 261 894/261 894.
 - Ajout des 16 conditions à cible impaire dans les programmes de test. Chaque fichier C généré contient les 16 appels.
 - `ctest --test-dir build -j3 -R '^m68k_(runtime|forms_md|forms_ng)$' --output-on-failure` dans m0boy, 3/3 en 55,32 s.
+
+### 30 décembre 2026 — M3, JMP vers une cible impaire
+- Départ deepeel `d9220899`, m0boy `81126441`. Changement m0boy `df56dbfe`.
+- PC initial + 2 et cible sur 32 bits dans la trame. Coût de 58 à 64 cycles hors attentes selon le mode.
+- `ninja -C build -j6 m68k_runtime_test m68k_vectors_test m68k_forms_md_test m68k_forms_ng_test` dans m0boy.
+- `../m0boy/build/bin/m68k_vectors_test --show 2 output/m3-stream`, SingleStepTests `64b25311`, bilan `output/m3-jmp.log`.
+- 1 228/1 228 erreurs JMP conformes, ordre compris. Total vecteur 3 de 3 801/55 606, hors vecteur 3 de 261 894/261 894.
+- Quatre cas ajoutés aux programmes générés, absolus court et long, relatif au PC et déplacement sur A0.
+- `ctest --test-dir build -j3 -R '^m68k_(runtime|forms_md|forms_ng)$' --output-on-failure` dans m0boy, 3/3 en 56,03 s.
