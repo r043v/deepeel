@@ -3287,3 +3287,5 @@ Sur les processeurs 32 bits, la couverture ajoute des lignes `#ram adresse offse
 
 ### 30 décembre 2026 — Horloge de trame Mega Drive
 `desync cyclediff --md-loop --wrap-master N` conserve les fractions de cycle 68000 aux changements de trame et situe la première incompatibilité de phase.
+
+Le 30 décembre 2026, `desync cyclediff --md-loop` compare les deux ordres de facturation des écritures longues en VRAM H40 avec `--vram-h40` et `--vram-h40-late`.

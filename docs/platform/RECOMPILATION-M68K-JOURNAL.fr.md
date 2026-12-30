@@ -1974,3 +1974,10 @@ Aucune modification de m0boy ni conclusion matérielle. Aucun rejeu TAS, effet s
 - Ensemble, 4 179 216 horloges observées pour 4 179 218 attendues. Les écarts de phase ne suffisent pas à attribuer l’avance de D0 à la ZRAM.
 - En amont, 368 intervalles divergent de la table entre $497C et $64EE. Examiner les attentes vidéo $4970–$497E.
 - `ninja -C build-nolto -j6 deepeel` et `ctest --test-dir build-nolto -R '^desync_m68k$'` réussis, deux frontières synthétiques.
+
+### 30 décembre — M3, ordre des écritures VRAM H40
+- deepeel 564c5109, capture ristar20/combined.log, trame 161 de 5863M.
+- Dans gpgx.elf 2.9.1, m68k_run appelle le gestionnaire avant d’ajouter le coût de table. vdp_68k_data_w_m5 attend le créneau de libération.
+- desync cyclediff --md-loop avec table 1a3eb0, entrée 497c, --until 64ee --vram-h40 4970:497e. Troisième écriture longue, après $4970, 153 cycles observés contre 165 calculés.
+- --vram-h40-late 4970:497e explique les 370 écritures longues et 47 passages pour les sept phases. FIFO supposée vide à l’entrée.
+- ninja -C build-nolto -j6 deepeel et ctest -R '^desync_m68k$' réussis. Effet sur la divergence WRAM à mesurer.

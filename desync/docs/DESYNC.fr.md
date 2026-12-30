@@ -92,6 +92,14 @@ Le calcul ajuste MOVEM, les décalages et rotations immédiats et DBF
 interruptions et attentes du bus peuvent produire des écarts. La comparaison
 rejoue le chemin observé dans la table sans mesurer l’exécution de la référence.
 
+Pour une rafale VRAM en affichage actif H40, ajouter `--vram-h40 DEBUT:FIN`
+(plage inclusive de PC hexadécimaux exécutant des `MOVE.L Dn,(An)` vers le port).
+Le modèle suppose une FIFO vide à l’entrée, deux créneaux par mot et aucun autre
+accès au port. Il teste les sept phases initiales sur une seule trame, sans
+`--wait` ni `--wrap`. GPGX facture l’instruction après les écritures.
+`--vram-h40-late` place les écritures après ce coût pour tester l’ordre inverse.
+Le premier horodatage incompatible avec toutes les phases arrête le contrôle.
+
 Pour vérifier une attente fixe à chaque exécution du PC choisi, ajouter
 `--wait N` (horloges maîtresses décimales) et `--until PC` (premier PC de sortie
 en hexadécimal, exclu). Pour plusieurs traces consécutives concaténées, préciser

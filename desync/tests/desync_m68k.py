@@ -119,3 +119,21 @@ assert missing.returncode == 1 and "phase mismatch after pc=000078" in missing.s
 result = subprocess.run(segment + ["--wait-at", "78"], capture_output=True, text=True)
 assert result.returncode == 0 and "cycles=46 untaken_bcc=2" in result.stdout, result
 assert "accesses=2" in result.stdout and "inconsistent timestamps=0" in result.stdout
+
+# H40: two longs fit, then a long completes every four slots across lines.
+costs[0x2081] = 84
+table.write_bytes(costs)
+code[0x40:0x4e] = bytes.fromhex("2081") * 7
+rom.write_bytes(code)
+fifo = [sys.argv[1], "desync", "cyclediff", "--md-loop", log, rom, table,
+        "0", "40", "--until", "4e"]
+for late in (False, True):
+    ticks = [0, 12, 24] + [slot // 7 + (0 if late else 12)
+                          for slot in (1076, 1844, 2484, 3124, 4240)]
+    log.write_text("".join(f"PC {t} {64+2*i:x}\n" for i, t in enumerate(ticks)))
+    for mode in ("--vram-h40", "--vram-h40-late"):
+        result = subprocess.run(fifo + [mode, "40:4c"], capture_output=True, text=True)
+        if late == mode.endswith("-late"):
+            assert result.returncode == 0 and "longs=7" in result.stdout, result
+        else:
+            assert result.returncode == 1 and "FIFO mismatch after pc=000044" in result.stdout, result

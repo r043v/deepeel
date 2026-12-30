@@ -139,17 +139,41 @@ static int costs(FILE *fa, FILE *fb, long top) {
     return n ? 1 : 0;
 }
 
+/* Active H40 VRAM, initially empty. Each word reserves two consecutive
+ * GPGX external slots. Reusing the oldest of four entries can stall the CPU. */
+typedef struct { long long time, ready[4]; unsigned head; } MdQueue;
+static void md_vram_long(MdQueue *q) {
+    static const unsigned slots[] = {352,820,948,1076,1332,1460,1588,1844,1972,
+                                     2100,2356,2484,2612,2868,2996,3124,3364,3380};
+    for (unsigned word = 0; word < 2; ++word) {
+        if (q->time < q->ready[q->head]) q->time = q->ready[q->head];
+        long long last = q->ready[(q->head + 3) % 4];
+        if (last < q->time) last = q->time;
+        unsigned i = 0;
+        while (i < 18 && slots[i] <= last % 3420) ++i;
+        ++i;
+        q->ready[q->head] = (last / 3420 + i / 18) * 3420 + slots[i % 18];
+        q->head = (q->head + 1) % 4;
+    }
+}
+
 /* Compare DP_MD_PCLOG frames with a GPGX byte table in master clocks.
  * Replay the observed path, without assuming the oracle took the same path. */
 static int md_loop(int argc, char **argv) {
     unsigned entry;
     unsigned long offset;
     char tail;
+    unsigned vram = 0, lo = 0, hi = 0, longs = 0, phases = 127;
+    MdQueue queues[7] = {0};
     unsigned sites[64], nsites = 0, branches = 0;
     unsigned wait = 0, wrap = 0, scale = 1, until = UINT32_MAX;
     for (int i = 6; i < argc; i += 2) {
         if (i + 1 >= argc) return 2;
-        if (!strcmp(argv[i], "--wait")) {
+        if (!strcmp(argv[i], "--vram-h40") || !strcmp(argv[i], "--vram-h40-late")) {
+            if (vram || sscanf(argv[i+1], "%x:%x%c", &lo, &hi, &tail) != 2 ||
+                lo > hi || hi > 0xffffff) return 2;
+            vram = !strcmp(argv[i], "--vram-h40") ? 1 : 2;
+        } else if (!strcmp(argv[i], "--wait")) {
             if (sscanf(argv[i+1], "%u%c", &wait, &tail) != 1 || wait > 65535) return 2;
         } else if (!strcmp(argv[i], "--wait-at")) {
             if (nsites >= sizeof sites / sizeof sites[0] ||
@@ -163,9 +187,9 @@ static int md_loop(int argc, char **argv) {
             if (sscanf(argv[i+1], "%x%c", &until, &tail) != 1 || until > 0xffffff) return 2;
         } else return 2;
     }
-    if (argc < 6 || (nsites && !wait) || sscanf(argv[5], "%x%c", &entry, &tail) != 1 ||
+    if (argc < 6 || (vram && (wait || wrap)) || (nsites && !wait) || sscanf(argv[5], "%x%c", &entry, &tail) != 1 ||
         sscanf(argv[4], "%lx%c", &offset, &tail) != 1 || offset > 0x7fffffffUL) {
-        fprintf(stderr, "usage: cyclediff --md-loop LOG ROM TABLE_FILE HEX_OFFSET HEX_PC [--wait CLOCKS [--wait-at HEX_PC]...] [--wrap CYCLES | --wrap-master CLOCKS] [--until HEX_PC]\n");
+        fprintf(stderr, "usage: cyclediff --md-loop LOG ROM TABLE_FILE HEX_OFFSET HEX_PC [--vram-h40[-late] LO:HI] [--wait CLOCKS [--wait-at HEX_PC]...] [--wrap CYCLES | --wrap-master CLOCKS] [--until HEX_PC]\n");
         return 2;
     }
     if (wait && !nsites) sites[nsites++] = entry;
@@ -228,7 +252,24 @@ static int md_loop(int argc, char **argv) {
             /* An integer CPU timestamp truncates a common unknown initial
              * phase. Intersect the possible phases at every instruction. */
             residual = clocks_per_unit * (now - first) - total;
-            if (check_phase && residual <= high && residual + 6 >= low) {
+            if (vram) {
+                int write = pc >= lo && pc <= hi;
+                if (write && (op & 0xf1f8) != 0x2080) goto done; /* MOVE.L Dn,(An) */
+                longs += write;
+                for (unsigned i = 0; i < 7; ++i) {
+                    MdQueue *q = &queues[i];
+                    if (write && vram == 1) md_vram_long(q);
+                    q->time += clocks;
+                    if (write && vram == 2) md_vram_long(q);
+                    if (q->time / 7 != now) phases &= ~(1u << i);
+                }
+                if (!phases) {
+                    printf("  first FIFO mismatch after pc=%06x observed=%lld predicted=%lld..%lld cycles\n",
+                           pc, now, queues[0].time / 7, queues[6].time / 7);
+                    differences = 1;
+                    break;
+                }
+            } else if (check_phase && residual <= high && residual + 6 >= low) {
                 if (residual > low) low = (int)residual;
                 if (residual + 6 < high) high = (int)residual + 6;
             } else if (check_phase) {
@@ -240,8 +281,11 @@ static int md_loop(int argc, char **argv) {
                        pc, op, clocks_per_unit * (now - cycle), clocks);
         }
         if (next_pc == entry) {
-            if (!visits) first = now;
-            if (visits && (!wait || visits <= 3)) printf("  loop %u start=%lld observed=%lld table=%lld/%d %s\n",
+            if (!visits) {
+                first = now;
+                if (vram) for (unsigned i = 0; i < 7; ++i) queues[i].time = first * 7 + i;
+            }
+            if (visits && (!vram && (!wait || visits <= 3))) printf("  loop %u start=%lld observed=%lld table=%lld/%d %s\n",
                                visits, start, now - start, expected, clocks_per_unit, unit);
             ++visits;
             start = now;
@@ -250,6 +294,11 @@ static int md_loop(int argc, char **argv) {
         cycle = now;
         pc = next_pc;
         if (visits && pc == until) break;
+    }
+    if (vram) {
+        printf("md-loop: H40 VRAM longs=%u initial_phase_mask=0x%02x\n", longs, phases);
+        if (differences) { status = 1; goto done; }
+        if (!longs) goto done;
     }
     if (until != UINT32_MAX && pc != until) goto done;
     if (visits && until != UINT32_MAX)
