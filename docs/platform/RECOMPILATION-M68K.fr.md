@@ -29,7 +29,7 @@ Fait (m0boy, `tests/m68k_vectors_test.c`) : interpréteur contre les vecteurs in
 (clone hors dépôt, `-DM68K_VECTORS_DIR=…/v1`), 0 faux sur 261 894 hors erreur d'adresse. Exception de privilège
 (vecteur 8) dans l'interpréteur et le C produit ; formes en RAM Saturn en modes superviseur et utilisateur, tranches
 longues. Non modélisés, écrits dans `../m0boy/docs/M68K.fr.md` : erreur d'adresse (vecteur 3, 55 606 vecteurs) et
-ordre des mots d'une écriture longue (9 351).
+ordre des mots d'une écriture longue (9 194).
 
 Fait : Sonic 1 (REV00), natif contre `--interp` par `deepeel desync`, fidèle et portage : attract sur 3000 trames et
 entrées du film 5121M (résolu par `tasdb emu`, BizHawk 2.8) sur 6000 trames, aucun écart, aucun repli. La
@@ -40,8 +40,8 @@ trame de pile, SR, PC, 44 cycles et RTE selon le [manuel Motorola](https://www.n
 Le test ne couvre ni l’arbitrage ni la chronologie du bus.
 
 Fait (m0boy `3260f30e`) : ordre des trames synchrones corrigé (PC bas, SR, PC haut), 21 352 écarts éliminés.
-Fait (m0boy `fa9d2d63`) : MOVE.L vers -(An), 147 écarts éliminés dans les vecteurs, formes MD et Neo Geo validées.
-Suite M3 : isoler les 157 écarts MOVEM.L, corriger les deux chemins et vérifier vecteurs et formes. IRQ hors périmètre.
+Fait (m0boy `fa9d2d63`, `31febf10`) : MOVE.L et MOVEM.L vers -(An), 147 et 157 écarts éliminés, formes MD et Neo Geo validées.
+Suite M3 : traiter les 1 130 écarts CLR.L en mémoire dans les deux chemins, vérifier vecteurs et formes. IRQ hors périmètre.
 Reste aussi : première trame de rupture des
 films contre leur émulateur (MD et Neo Geo) ; erreur d’adresse (voir ci-dessus).
 Hors étapes, limite de M2 : le 68000 copié en WRAM reste interprété. Le traduire demande une base d'adresse à

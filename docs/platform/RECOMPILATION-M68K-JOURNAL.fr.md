@@ -1511,3 +1511,11 @@ Dans m0boy, `ninja -C build -j6 m68k_runtime_test m68k_vectors_test m68k_forms_m
 `build/bin/m68k_vectors_test --show 0 DIR_V1` (SingleStepTests `64b2531`) donne 1 013 MOVE.L identiques hors 1 487 erreurs d’adresse. Les 126 autres fichiers restent inchangés.
 Total 252 543 identiques, 9 351 inversions, 0 faux et 55 606 erreurs d’adresse à part.
 `ctest --test-dir build -j2 -R '^m68k_(runtime|forms_md|forms_ng)$' --output-on-failure` passe 3/3 en 59,51 s.
+
+## 30 décembre 2026 — M3, MOVEM.L vers -(An)
+
+deepeel `b5fdcc1f`, m0boy `c04e8d77` → `31febf10`. Ordre des mots partagé avec MOVE.L. Test de D0/A0 vers -(A0) puis (A1), base initiale incluse.
+Dans m0boy, `ninja -C build -j6 m68k_runtime_test m68k_vectors_test m68k_forms_md_test m68k_forms_ng_test`.
+`build/bin/m68k_vectors_test --show 0 DIR_V1` (SingleStepTests `64b2531`) donne 1 304 MOVEM.L identiques hors 1 196 erreurs d’adresse. Les 126 autres fichiers restent inchangés.
+Total 252 700 identiques, 9 194 inversions, 0 faux et 55 606 erreurs d’adresse à part.
+`ctest --test-dir build -j3 -R '^m68k_(runtime|forms_md|forms_ng)$' --output-on-failure` passe 3/3 en 55,87 s.
