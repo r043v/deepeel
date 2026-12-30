@@ -160,3 +160,13 @@ Dreams (campagne de 20 s, release publiée par deepeel, Xvfb, `M0BOY_VIDEO=vulka
 correcte. La construction de référence par CMake reste logicielle.
 
 **Reste** : le film de référence.
+
+## Étape 14 : relevé des sorties GBA — 30 décembre 2026
+
+m0boy : un projet généré compilé avec `-DGBA_EXIT_STATS` rapporte les retours à l’aiguilleur (total, motif, 32
+destinations les plus fréquentes). Mesure : Zelda, couverture deepeel existante, 3600 trames sans entrée (donc
+démarrage et écran titre seulement). 156 016 850 pas, aucun interprété ; 1 899 013 sorties, soit une pour 82 pas,
+dont 103 481 sans région traduite (aucune n’est interprétée, ce sont des adresses traitées par le HLE du BIOS).
+`perf` donne 0,5 % du temps à `gba_aot_run`, comptage compris, contre 36 % au tracé (`gba_draw_line`) : sur cette
+scène, traiter la forme résiduelle n’apporterait rien de mesurable, aucune optimisation n’est donc écrite. À refaire
+sur une scène jouée (film ou entrées) avant de clore l’étape ; le port GP32 n’est pas mesuré.
