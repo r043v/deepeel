@@ -923,3 +923,7 @@ pointeur. Aucune mesure ARM.
 
 Sonde : une cartouche qui lit chaque nom de l’API, convertie avec `m0recomp` ; les avertissements « read but never defined » donnaient `ipairs`, `pack`, `stop`, `holdframe`, `extcmd` en plus de `load`, `cstore`, `serial`, `trace`, `cd`, `pcall`. Les cinq premiers sont ajoutés (m0boy 4537a2e5). Contrôles : `python3 -B tests/pico8_lib.py --generator …/m0recomp` réussi, `pack` relu sous `P8_GC_STRESS`, CTest `pico8_native_end_to_end` réussi. Non comparé à femto8 ni vérifié sur console.
 
+## 2026-12-30 — P12 — découpe des lignes de sprite une seule fois
+
+m0boy 758b4a72. Celeste, hôte desktop, 600 images, entrées du banc, `perf record -e instructions:u` (hors audio et écriture de la capture) : 394 512 → 376 178 instructions par image (−4,6 %). Une seule mesure de chaque. Contrôles : capture des écrans identique octet à octet ; cartouche synthétique à découpe, caméra, retournements et palette modifiée, empreintes identiques à 1, 37, 300 et 601 images ; CTest `pico8_native_end_to_end` réussi. Non mesuré sur console.
+
