@@ -1720,3 +1720,12 @@ Suite M3 prévue sur les 1 822 lectures impaires de SUB.W/L.
 - `ctest --test-dir build -j3 -R '^m68k_(runtime|forms_md|forms_ng)$' --output-on-failure` réussit (3/3, 64,64 s), 362 040 exécutions par machine.
 - `ninja -C build -j6 m68k_runtime_test && build/bin/m68k_runtime_test` réussit aussi avec les contrôles ajoutés pour MOVE.W et ADDX.L.
 - Toute faute divergente fait désormais échouer le test. Les doubles fautes ne sont pas garanties par ce corpus.
+
+## 30 décembre 2026 — M3, première rupture des films
+
+- Départ deepeel `7aa4ce6a`, m0boy `16d81b3a`. Aucun rejeu TAS.
+- `build-nolto/deepeel tasdb emu ROM TRAMES --id ID --dir build/tasdb` confirme 5121M (60053, BizHawk 2.8) et 9785S (43666, BizHawk 2.9.1).
+- `build-lto/deepeel desync output/neogeo/reference-smoke-xvfb/t0-{m0boy,source}.dsy --domain wram --show 1` sur archives DSY3/2 du 5 décembre, trame 1, quatre octets dès +0x3c0e (55/00 en hexadécimal). Ce constat ne qualifie pas le cœur actuel.
+- MD 5121M, la matrice historique donne 55 (10 octets, persistant). Aucun couple de captures retrouvé pour le vérifier.
+- `desync inspect DOSSIER` et `desync run` distinguent maintenant une première rupture vérifiée d’un premier écart observé après une lacune.
+- `ninja -C build-nolto deepeel` puis `ctest --test-dir build-nolto -R "^desync_inspect$" --output-on-failure` réussi (1/1, cinq scénarios supplémentaires sur flux synthétiques).

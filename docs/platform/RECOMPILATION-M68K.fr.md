@@ -15,7 +15,6 @@ Ce fichier suffit pour reprendre après une remise à zéro. Ne lire que lui et 
   journal, commiter, pousser, le dire et s’arrêter.
 
 ## État au 30 décembre 2026
-
 M0 à M2bis, M4 et M5 sont faits (rejeu des films TAS de M5 à faire après M3). **M6 est terminé.
 M3 en cours.** Coûts à ne pas faire reculer (instructions hôte par instruction invitée) : `bench_md` 29,74
 (29,52 avant le test de privilège), `bench_neogeo68k` 21,50.
@@ -43,7 +42,8 @@ Fait : unaires, ADD, SUB, AND, OR, EOR, EORI, ADDX et SUBX longs en mémoire. Av
 d’ordre sont éliminés et toute régression hors vecteur 3 fait échouer `m68k_vectors_test`.
 Fait : BRA/Bcc, BSR, DBcc, JMP, JSR, RTS, RTR et RTE (`43180179`). Les 8 026 lectures d’instruction fautives concordent.
 Vecteur 3 terminé sur SingleStepTests (m0boy `16d81b3a`), 317 500/317 500 conformes, ordre compris. Formes MD et Neo Geo validées sur 362 040 exécutions chacune.
-Suite M3 : identifier la première trame de rupture des films contre leur émulateur (MD et Neo Geo).
+M3 films : 9785S, archive WRAM en écart dès 1. 5121M, 55 historique à confirmer. Suite : vérifier une session DSY4
+MD depuis 1 avec `desync inspect DOSSIER` (`first_movie_divergence`). Capture absente, rejeu interdit par le plan.
 Hors étapes, limite de M2 : le 68000 copié en WRAM reste interprété. Le traduire demande une base d'adresse à
 `emit_m68k_ram` (sa table d'entrées part de 0) et des lignes de couverture portant les octets, côté `md_pc` et deepeel.
 

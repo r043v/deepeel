@@ -81,9 +81,37 @@ def saturn_video(executable, root):
     assert "P6" in run(11, 11, False)
 
 
+def movie_prefix(executable, root):
+    streams = ["local.dsy", "source.dsy"]
+    track = {"m0boy": streams[0], "source": streams[1], "domains": ["wram"],
+             "movie": {"path": "fixture.bk2"}, "anchor": "movie-frame-end"}
+    manifest = {"version": 2, "initial_state": "movie", "metadata": {"frames": 100},
+                "tracks": [track], "drivers": [{"stream": name} for name in streams]}
+    for platform, frames, stride, expected in (
+        ("neogeo", [1, 2, 3], 1, 1),
+        ("md", list(range(1, 57)), 1, 55),
+        ("md", [54, 55, 56], 1, None),
+        ("neogeo", [1, 3, 5], 2, None),
+        ("md", [1, 2], 4, 2),
+    ):
+        manifest.update(platform=platform, first_frame=frames[0], last_frame=frames[-1],
+                        sample_every=stride)
+        (root / "manifest.json").write_text(json.dumps(manifest))
+        bad = expected or frames[1]
+        for side, name in enumerate(streams):
+            data = b"".join(record(f, ("wram", bytes([side if f == bad else 0]))) for f in frames)
+            (root / name).write_bytes(dsy4.wrap(b"DSY2" + data))
+        result = subprocess.run([executable, "desync", "inspect", root], capture_output=True)
+        assert result.returncode == 1, result
+        pair, = json.loads((root / "report.json").read_text())
+        assert pair["frame_a"] == bad and pair["first_movie_divergence"] == expected, pair
+        assert ("First movie divergence" in (root / "report.txt").read_text()) == (expected is not None)
+
+
 def main(executable, fixtures_directory):
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
+        movie_prefix(executable, root)
         saturn_video(executable, root)
         first = record(1, ("wram", b"abc"))
         second = record(2, ("wram", b"def"))

@@ -683,6 +683,7 @@ static int inspect_session(const char *deepeel, const char *out, int *status) {
     if (!(1 <= first && first <= last && last <= mframes)) FAIL("invalid capture window in session manifest");
     const JVal *drivers = dpj_get(man, "drivers");
     long stride = (long)dpj_num(dpj_get(man, "sample_every"), 1);
+    if (stride < 1) FAIL("invalid sampling stride in session manifest");
     if (version == 1) { stride = 1; if (!drivers || drivers->n < 2) FAIL("session requires at least two streams"); }
     for (size_t i = 0; drivers && i < drivers->n; i++) {
         const char *s = dpj_str(dpj_get(&drivers->kids[i], "stream"), "");
@@ -726,6 +727,17 @@ static int inspect_session(const char *deepeel, const char *out, int *status) {
         for (size_t i = 0; i < pairs->n; i++) {
             JVal pr = pairs->kids[i]; memset(&pairs->kids[i], 0, sizeof pairs->kids[i]);
             describe_pair(s1, s2, &pr, &lines);
+            if (mpath && streq(dpj_str(dpj_get(man, "initial_state"), ""), "movie") &&
+                streq(dpj_str(dpj_get(&pr, "status"), ""), "diverged")) {
+                // Both streams passed validate_stream. Count actual samples because the
+                // final frame can be present even when it falls between stride boundaries.
+                long frame = (long)dpj_num(dpj_get(&pr, "frame_a"), 0);
+                long matched = (long)dpj_num(dpj_get(&pr, "matched"), -1);
+                int exact = first == 1 && matched == frame - 1;
+                dpj_set(&pr, "first_movie_divergence", exact ? dpj_n(frame) : dpj_new(J_NULL));
+                if (exact) jb_printf(&lines, "First movie divergence in compared domains at frame %ld.\n", frame);
+                else jb_printf(&lines, "First observed difference at frame %ld. Earlier movie frames were omitted.\n", frame);
+            }
             attach_screen(out, s1, s2, &pr, &lines);
             all_match &= streq(dpj_str(dpj_get(&pr, "status"), ""), "match");
             dpj_set(&pr, "track", dpj_n(dpj_num(dpj_get(tr, "index"), 0)));

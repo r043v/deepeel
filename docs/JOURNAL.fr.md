@@ -3264,3 +3264,11 @@ masque de commande avant l’exécution.
 ## 29 décembre 2026 — desync
 
 La comparaison affiche les deux valeurs et leur différence pour les champs de quatre octets dont le nom contient `instructions`, interprétés en petit-boutiste (LE32).
+
+## 30 décembre 2026 — Première divergence d’un film
+
+Dans les rapports de session de `deepeel desync inspect DOSSIER` et de `desync run`,
+une paire de film divergente indique `first_movie_divergence` si les deux flux ont
+été comparés sans trou depuis la trame 1 jusqu’à l’écart inclus. Sinon ce champ vaut
+`null` et `frame_a` reste la première différence observée. Le résultat porte sur les
+domaines comparés et tient compte des exclusions, même si l’écart est transitoire.
