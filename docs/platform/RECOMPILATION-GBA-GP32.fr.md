@@ -149,5 +149,10 @@ d’octets, palettes aléatoires), sur une RADV.
 et tournée sur le processeur (`gp32_frame.h`, couvert par `gp32_vulkan`). `gp32_native_end_to_end` passe. Pas essayé
 à l’écran avec un vrai clavier ni sur un jeu.
 
-**Restent** : brancher le shader sur la fenêtre quand elle est en Vulkan (la présentation commune ne sait pas tourner),
-et le film de référence.
+**Shader dans la fenêtre (30 décembre 2026)** : `gp32_lcd.comp` écrit l’image redressée (320 × 240) et `gp32_sdl.c`
+la présente par `pc_frontend_present_gpu` avec `M0BOY_VIDEO=vulkan` (module commun :
+`m0_vk_compositor_picture` pour une image de forme différente du calcul). `gp32_vulkan` passe ; sous Xvfb (llvmpipe),
+Pinball Dreams donne la même fenêtre au pixel près qu’en SDL, sur un écran capturé. Branché dans l’arbre m0boy
+seulement : les projets générés n’embarquent pas encore le backend Vulkan pour la GP32. Menu en Vulkan non essayé.
+
+**Restent** : le backend Vulkan dans les projets générés, et le film de référence.
