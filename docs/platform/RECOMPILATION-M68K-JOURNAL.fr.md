@@ -1836,3 +1836,10 @@ m0boy `88199fae` déduit ces bits des échéances de la FIFO dans `vdp_status`.
 `ninja -C build-nolto test_megadrive_full_bus` puis `ctest --test-dir build-nolto -R '^megadrive_full_bus$' --output-on-failure` réussis.
 Sept phases H32 en VSRAM, remplissage, attente et vidage vérifiés aux limites des créneaux.
 Aucun rejeu TAS. Effet sur D3 à la trame 165 de Ristar inconnu.
+
+### 30 décembre 2026 — M3, transition FIFO VRAM ↔ CRAM
+BizHawk 2.9.1, GPGX ELF, `objdump` sur `vdp_68k_ctrl_w`, `vdp_68k_data_w_m5` et `vdp_68k_ctrl_r`.
+La commande courante fixe le nombre de créneaux par mot pour toute la file restante.
+m0boy `de9040c5` conserve le créneau partiel VRAM et le compte dès le passage en CRAM.
+`ninja -C build-nolto test_megadrive_full_bus` puis `ctest --test-dir build-nolto -R '^megadrive_full_bus$' --output-on-failure` réussis.
+Sept phases H32, statut et attentes à la commutation puis retour en VRAM. Aucun rejeu TAS, effet sur D3 inconnu.
