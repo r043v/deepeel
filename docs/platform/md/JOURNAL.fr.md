@@ -1192,3 +1192,11 @@ couverture deepeel complétée par `M0_COVERAGE` pour le Z80 (2 064 instructions
 instructions hôte (−19 %), précis comme portage, même `run_hash` que `--interp`. CTest Mega Drive : 11 sur 11.
 Reste dominé par le son : `md_ym_block`, `audio_run` et `phase_base` font environ 74 %
 ([plan son](PLAN-PORTAGE-SON.fr.md)).
+
+## Z80 en RAM synchronisé par bloc en portage : essayé, rejeté (30 décembre 2026)
+
+Castle of Illusion, 1 800 trames sans rendu. Le Z80 son émis comme celui de la NGP (cycles sommés par bloc,
+évènements aux têtes de boucle et après les écritures) au lieu d’un `SYNC` par instruction : 5,25 → **5,85 G**
+instructions hôte (+11 %), même `run_hash=6c53965f`. Le profil montre `z80_step_fast` à 5,4 % contre 1,8 % : davantage
+d’instructions repartent à l’interpréteur ; la cause exacte n’a pas été cherchée. Le portage garde donc l’émission par
+instruction. Le Z80 (natif, interprété et lancement) ne pèse qu’environ 10 % du portage de ce jeu.
