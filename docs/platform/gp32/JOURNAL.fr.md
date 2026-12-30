@@ -450,3 +450,17 @@ seulement). La carte de couverture est celle de l'entrée précédente.
 La cause 3 coûte des instructions hôte mais rend au jeu sa vitesse. Images du port et du fidèle identiques au pixel
 près aux trames 300, 600 et 900 ; 1 541 pixels différents à la trame 1800 (écran titre). Image seulement : son et
 état non comparés. j58, j59 et les ZPK n'ont pas été rejoués.
+
+Seconde ROM, `gdlTest.fxe` (banc d'affichage qui règle sa charge sur le temps mesuré ; carte `deepeel gp32
+explore`, HLE) :
+
+| Trame 1800 | État affiché | Instructions invitées | Instructions hôte |
+|---|---|---|---|
+| précis | 100 images/s, `maxBlt 240` | 304,6 M | 28,7 G |
+| port avant | 12 images/s, `maxBlt 3111`, encore « please wait » à la trame 900 | 115,0 M | 12,1 G |
+| port après | 83 images/s, `maxBlt 2048` | 455,2 M | 41,8 G |
+
+Le port est nettement plus proche du fidèle qu'avant, mais pas identique : à durée émulée égale il exécute 1,5 fois
+plus d'instructions invitées, la soupape comptant environ 4 instructions par retour de boucle. Le coût hôte par
+instruction invitée est le même qu'en précis (environ 92) ; les totaux ne sont pas comparables sur ce banc, dont la
+charge dépend du temps.
