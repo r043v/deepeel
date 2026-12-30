@@ -1843,3 +1843,10 @@ La commande courante fixe le nombre de créneaux par mot pour toute la file rest
 m0boy `de9040c5` conserve le créneau partiel VRAM et le compte dès le passage en CRAM.
 `ninja -C build-nolto test_megadrive_full_bus` puis `ctest --test-dir build-nolto -R '^megadrive_full_bus$' --output-on-failure` réussis.
 Sept phases H32, statut et attentes à la commutation puis retour en VRAM. Aucun rejeu TAS, effet sur D3 inconnu.
+
+### 30 décembre 2026 — M3, FIFO pleine en fin de ligne H40
+BizHawk 2.9.1, `objdump -s --start-address=0x36f0019d8e0 --stop-address=0x36f0019d940 output/m68k-m3/gpgx.elf`.
+La table H40 se termine à 3380 et se prolonge à 3420 + 352, 820, 948 et 1076.
+m0boy `23ecd9c9` teste le statut plein et les attentes des écritures 5 et 6 sur sept phases en CRAM et VRAM.
+`ninja -C build-nolto test_megadrive_full_bus` puis `ctest --test-dir build-nolto -R '^megadrive_full_bus$' --output-on-failure` réussis.
+Les 14 cas passent sans modification du moteur. Aucun rejeu TAS, effet sur D3 inconnu.
