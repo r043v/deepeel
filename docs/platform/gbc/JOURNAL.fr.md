@@ -1584,3 +1584,7 @@ Détail et vérifications dans [HLE.fr.md](HLE.fr.md). Observations de l'outil.
 Le code traduit par m0boy ignorait `SVBK` pour les adresses constantes `$D000–$DFFF` et leur écho (toujours la banque 1).
 Trouvé par le différentiel `meta_random` étendu au CGB, corrigé dans l’émetteur (`GBL_WRAMX`). Les projets générés avant
 ce correctif sont à régénérer. `desync syncpoints` compare désormais aussi la ligne d’état de chaque point commun.
+
+Autre écart du même différentiel : un `EI` en fin de code traduit ne retardait pas l’interruption quand l’instruction
+suivante n’était pas traduite. Corrigé (`gbl_ei_defer`). La boucle assembleur M0+ ne lit pas encore ce drapeau :
+comportement inchangé sur ces consoles.
