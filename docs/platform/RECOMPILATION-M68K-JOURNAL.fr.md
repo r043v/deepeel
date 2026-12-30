@@ -1769,3 +1769,11 @@ Suite M3 prévue sur les 1 822 lectures impaires de SUB.W/L.
 - Appels aux cycles 126413, 126845, 127277 et 127709. Trois tours de 432 cycles, aucun écart à la table ajustée sur le chemin observé.
 - Le VBlank court-circuite l’attente FIFO dans vdp_68k_data_w_m5. Avance probablement antérieure, sans trace CPU directe de BizHawk.
 - CTest desync_m68k et desync_finder verts, y compris un cycle injecté. Suite : remonter au transfert ZRAM $0C97DE.
+
+## 30 décembre 2026 — M3, attentes ZRAM
+- Dépôts deepeel d56f4150 et m0boy a901f0fc. Binaire de rejeu existant, bibliothèque desync reconstruite et liée. TASVideos confirme 5863M.
+- Traces DP_MD_PCLOG 163 et 164 concaténées dans output/m68k-m3/phase-both.log. BizHawk 2.9.1 ajoute huit horloges par écriture ZRAM.
+- `desync cyclediff --md-loop phase-both.log ROM gpgx.elf 1a3eb0 c97c8 --wait 8 --wrap 128005 --until c97ce` donne 732 écritures, reste de 5 à 2.
+- Avec c97de et c97e4, 4 991 écritures en 808 570 horloges, reste de 2 à 2. Aucun horodatage incompatible avec la table ajustée.
+- Contrôle négatif à 128006 cycles, résidu +7. CTest desync_m68k et desync_finder verts. Aucun changement de temporisation.
+- La trace CPU de BizHawk manque toujours. Suite : vérifier les coûts entre $0C97E4 et $46CC, puis la phase de trame.

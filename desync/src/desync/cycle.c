@@ -139,15 +139,26 @@ static int costs(FILE *fa, FILE *fb, long top) {
     return n ? 1 : 0;
 }
 
-/* Compare a single DP_MD_PCLOG frame with a GPGX byte table in master clocks.
+/* Compare DP_MD_PCLOG frames with a GPGX byte table in master clocks.
  * Replay the observed path, without assuming the oracle took the same path. */
 static int md_loop(int argc, char **argv) {
     unsigned entry;
     unsigned long offset;
     char tail;
-    if (argc != 6 || sscanf(argv[5], "%x%c", &entry, &tail) != 1 ||
+    unsigned wait = 0, wrap = 0, until = UINT32_MAX;
+    for (int i = 6; i < argc; i += 2) {
+        if (i + 1 >= argc) return 2;
+        if (!strcmp(argv[i], "--wait")) {
+            if (sscanf(argv[i+1], "%u%c", &wait, &tail) != 1 || wait > 65535) return 2;
+        } else if (!strcmp(argv[i], "--wrap")) {
+            if (sscanf(argv[i+1], "%u%c", &wrap, &tail) != 1 || !wrap) return 2;
+        } else if (!strcmp(argv[i], "--until")) {
+            if (sscanf(argv[i+1], "%x%c", &until, &tail) != 1 || until > 0xffffff) return 2;
+        } else return 2;
+    }
+    if (argc < 6 || sscanf(argv[5], "%x%c", &entry, &tail) != 1 ||
         sscanf(argv[4], "%lx%c", &offset, &tail) != 1 || offset > 0x7fffffffUL) {
-        fprintf(stderr, "usage: cyclediff --md-loop LOG ROM TABLE_FILE HEX_OFFSET HEX_PC\n");
+        fprintf(stderr, "usage: cyclediff --md-loop LOG ROM TABLE_FILE HEX_OFFSET HEX_PC [--wait CLOCKS] [--wrap CYCLES] [--until HEX_PC]\n");
         return 2;
     }
     FILE *log = fopen(argv[1], "r"), *rom = fopen(argv[2], "rb"), *table = fopen(argv[3], "rb");
@@ -157,9 +168,17 @@ static int md_loop(int argc, char **argv) {
         fread(costs, 1, sizeof costs, table) != sizeof costs) goto done;
     char line[512];
     unsigned pc = 0, cycle = 0, start = 0, next_pc, now, visits = 0, differences = 0;
-    long long expected = 0;
+    long long expected = 0, total = 0, residual = 0;
+    unsigned base = 0, first = 0, accesses = 0;
+    int low = 0, high = 6;
     while (fgets(line, sizeof line, log)) {
         if (sscanf(line, "PC %u %x", &now, &next_pc) != 2) continue;
+        if (now < cycle - base) {
+            if (!wrap || cycle - base >= wrap || base > UINT32_MAX - wrap) goto done;
+            base += wrap;
+        }
+        if (now > UINT32_MAX - base) goto done;
+        now += base;
         if (visits) {
             unsigned char code[4];
             if (now < cycle || pc > 0xffffff || fseek(rom, pc, SEEK_SET) ||
@@ -175,13 +194,26 @@ static int md_loop(int argc, char **argv) {
             } else if ((op & 0xfff8) == 0x51c8) {
                 clocks += next_pc == pc + 4 ? 14 : -14;
             }
+            if (pc == entry) { clocks += (int)wait; ++accesses; }
             expected += clocks;
-            if (7LL * (now - cycle) != clocks && differences++ < 10)
-                printf("  pc=%06x op=%04x observed=%u table=%d master clocks\n",
-                       pc, op, 7 * (now - cycle), clocks);
+            total += clocks;
+            /* An integer CPU timestamp truncates a common unknown initial
+             * phase. Intersect the possible phases at every instruction. */
+            residual = 7LL * (now - first) - total;
+            if (wait && residual <= high && residual + 6 >= low) {
+                if (residual > low) low = (int)residual;
+                if (residual + 6 < high) high = (int)residual + 6;
+            } else if (wait) {
+                if (!differences++)
+                    printf("  first phase mismatch after pc=%06x op=%04x residual=%+lld master clocks\n",
+                           pc, op, residual);
+            } else if (7LL * (now - cycle) != clocks && differences++ < 10)
+                printf("  pc=%06x op=%04x observed=%lld table=%d master clocks\n",
+                       pc, op, 7LL * (now - cycle), clocks);
         }
         if (next_pc == entry) {
-            if (visits) printf("  loop %u start=%u observed=%u table=%lld/7 cycles\n",
+            if (!visits) first = now;
+            if (visits && (!wait || visits <= 3)) printf("  loop %u start=%u observed=%u table=%lld/7 cycles\n",
                                visits, start, now - start, expected);
             ++visits;
             start = now;
@@ -189,12 +221,20 @@ static int md_loop(int argc, char **argv) {
         }
         cycle = now;
         pc = next_pc;
+        if (visits && pc == until) break;
     }
-    printf("md-loop: visits=%u last_start=%u last_pc=%06x at=%u instruction differences=%u\n",
-           visits, start, pc, cycle, differences);
+    if (until != UINT32_MAX && pc != until) goto done;
+    if (wait && visits) {
+        printf("  accesses=%u observed=%lld expected=%lld residual=%+lld master clocks",
+               accesses, 7LL * (cycle - first), total, residual);
+        if (!differences) printf(" initial_phase=%d..%d final_phase=%lld..%lld", low, high, low-residual, high-residual);
+        putchar('\n');
+    }
+    printf("md-loop: visits=%u last_start=%u last_pc=%06x at=%u %s=%u\n",
+           visits, start, pc, cycle, wait ? "inconsistent timestamps" : "instruction differences", differences);
     if (visits >= 2 && !ferror(log)) status = differences ? 1 : 0;
 done:
-    if (status == 2) fprintf(stderr, "md-loop: need readable inputs and two visits in one frame\n");
+    if (status == 2) fprintf(stderr, "md-loop: need readable inputs and two visits and requested end PC\n");
     if (log) fclose(log);
     if (rom) fclose(rom);
     if (table) fclose(table);

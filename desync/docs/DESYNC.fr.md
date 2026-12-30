@@ -90,3 +90,14 @@ Le calcul ajuste MOVEM, les décalages et rotations immédiats et DBF
 (branche prise si le PC suivant diffère de PC + 4). Les autres coûts variables,
 interruptions et attentes du bus peuvent produire des écarts. La comparaison
 rejoue le chemin observé dans la table sans mesurer l’exécution de la référence.
+
+Pour vérifier une attente fixe à chaque exécution du PC choisi, ajouter
+`--wait N` (horloges maîtresses décimales) et `--until PC` (premier PC de sortie
+en hexadécimal, exclu). Pour plusieurs traces consécutives concaténées, préciser
+`--wrap C`, durée entière en cycles 68000 ajoutée à chaque recul du compteur.
+Ce mode suppose une durée constante et un recul visible entre les trames.
+
+L’outil cherche un reste initial de 0 à 6 horloges qui explique tous les
+horodatages tronqués en cycles 68000. Un résidu cumulé de +3 est compatible
+avec un reste qui passe de 5 à 2. Une seule erreur peut invalider tous les
+horodatages suivants. Le rapport indique le premier point incompatible.

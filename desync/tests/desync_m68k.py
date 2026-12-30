@@ -59,3 +59,31 @@ assert "pc=000056 op=51c8 observed=77 table=70" in loop(67, 1)
 assert "need readable inputs" in subprocess.run(
     [sys.argv[1], "desync", "cyclediff", "--md-loop", log, rom, table, "0", "54"],
     capture_output=True, text=True).stderr
+
+# Seven writes with an initial phase of 2/7 and one frame boundary.
+costs[0x12d8] = 84
+table.write_bytes(costs)
+code[0x60:0x66] = bytes.fromhex("12d8 51c8 fffc")
+rom.write_bytes(code)
+rows = []
+ticks = 80 * 7 + 2
+for i in range(7):
+    rows.append(f"PC {ticks // 7 % 200} 000060\n")
+    ticks += 84 + 8
+    rows.append(f"PC {ticks // 7 % 200} 000062\n")
+    ticks += 70 if i < 6 else 98
+rows.append(f"PC {ticks // 7 % 200} 000066\n")
+log.write_text("".join(rows))
+
+
+def transfer(wrap, end, status):
+    result = subprocess.run([sys.argv[1], "desync", "cyclediff", "--md-loop",
+                             log, rom, table, "0", "60", "--wait", "8",
+                             "--wrap", str(wrap), "--until", end], capture_output=True, text=True)
+    assert result.returncode == status, result
+    return result.stdout
+
+
+assert "initial_phase=2..2 final_phase=2..2" in transfer(200, "66", 0)
+assert "initial_phase" not in transfer(201, "66", 1)
+transfer(200, "68", 2)
