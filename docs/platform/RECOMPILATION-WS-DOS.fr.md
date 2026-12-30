@@ -480,3 +480,12 @@ publier un natif recompilé plutôt que l’hôte interprété, et les fonctions
 La fenêtre DOS de m0boy est un module (`targets/dos/host/dos_window.c`) partagé par `dos_host` et l’hôte des projets
 générés, qui accepte désormais `--video` quand SDL2 est présent : mêmes échelle, filtres, plein écran, pause, capture,
 son, enregistrement et rejeu que partout.
+
+## Étape 5, publication du natif LE — 30 décembre 2026
+
+`deepeel programme.exe` publie maintenant pour un programme LE l’hôte **traduit** (`<nom>_host`, programme embarqué,
+`run.sh` qui ouvre la fenêtre commune), construit par `m0recomp_build` avec la couverture de la campagne. Le mode réel,
+et un LE dont la construction échoue (annoncé), gardent l’hôte interprété `dos_native_host`. Côté m0boy : la cible `pc`
+devient `desktop` pour le générateur DOS, le projet CMake est pris dans `project/host`, et `CMake` est requis pour ce
+système. `dos_native_chain` exige la recompilation et compare deux captures avec `desync` ; `dos_native_chain` et
+`core_dos` passent. Restent pour l’étape 5 : les fonctions DOS chaudes en portage (et la traduction du mode réel).
