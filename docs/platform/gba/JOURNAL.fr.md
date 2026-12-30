@@ -2375,3 +2375,10 @@ deepeel desync evdiff precise.ev port.ev --counts --persist 8
 
 Premier écart durable : lecture 3876, palette `0x05000000`, sans relevé manuel. Sans `--persist`, le premier écart
 (lecture 552) n’est qu’une écriture passée d’une lecture à la suivante.
+
+## Rejeu sans lag dans la fenêtre (30 décembre 2026)
+
+`--polls` s'applique aussi à `--play`. Film Minish Cap, 6 000 trames : fenêtre et sans fenêtre donnent le même état
+(`fdf3cc28bd83c6cb`) et la même image en 5 bits par composante. Défaut trouvé au passage : un rejeu en fenêtre sans
+`--save` chargeait puis réécrivait le `.sav` du joueur ; il part maintenant d'une sauvegarde vierge et écrit dans
+`.replay.sav`.
