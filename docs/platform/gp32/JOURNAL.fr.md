@@ -413,3 +413,15 @@ deepeel desync evdiff ref/irq.ev port/irq.ev --no-pc --no-value      # cycle of 
 - **Contrôles** : test `s3c2400_port` (m0boy `317ecda8`), qui échoue sur la boucle d'origine ; suite m0boy et tests
   deepeel détaillés dans le [contexte permanent](../RECOMPILATION-GBA-GP32.fr.md).
 - **Non fait** : `Little Wizard` non rejoué ; aucune mesure sur console.
+
+
+<a id="mesures-communes-30-decembre"></a>
+## Mesures communes avec les autres plateformes (30 décembre 2026)
+
+- m0boy `921ce1c5` : `m0_gp32_bench` accepte `--frames`, `--interp 1` et `--coverage` (alias de `--found`) ; avec
+  `--frames`, aucune touche aléatoire. `dba761ec` corrige la taille de `LDRSB` à adresse constante en port.
+- Carte : `deepeel gp32 explore ... --code carte`, puis génération précise et `--port`.
+- Observation (`perf stat -e instructions:u`, `Pinball_Dreams.fxe`, 1 800 trames, outil seulement) : interprété
+  609 144 274 280, précis 19 279 166 146 (même hachage d'état que l'interprété, 0,42 % interprété), port
+  44 285 704 622 (11,08 % interprété : les gestionnaires IRQ/FIQ passent par le pas fidèle, étape 14).
+- Écart ouvert : sur cette ROM le port coûte 2,3 fois plus que le précis et progresse moins vite par trame.

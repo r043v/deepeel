@@ -2300,3 +2300,19 @@ avec les preuves détaillées dans le
   relecture échoue, comme exigé. Aucun écart à traquer avec `deepeel desync`.
 - Commande : `ctest --test-dir build -R '^gba_sram_save$'`.
 - Non couvert : Flash et EEPROM en port, sauvegarde par DMA, mode fenêtré (`--play`).
+
+
+<a id="mesures-communes-30-decembre"></a>
+## Mesures communes et blocage du port sur SMW (30 décembre 2026)
+
+- m0boy `dba761ec` : le raccourci d'adresse constante du port prenait `LDRSB` (ARM et Thumb, GBA et GP32) pour un
+  accès de 16 bits. Effet : Super Mario World restait sur « Nintendo Presents » indéfiniment en port.
+- Isolement : rendu correct avec `--interp` dans le même exécutable, puis neutralisation des familles d'émission
+  du code généré (fonctions C, attentes, adresses constantes). `deepeel desync` n'a pas servi : le port n'a pas
+  d'horloge commune avec une référence. À ajouter : un test différentiel des formes d'accès mémoire émises en port.
+- m0boy `921ce1c5` : le lecteur GBA accepte `--interp` et `--coverage` (alias de `--code`), comme les autres
+  plateformes. Couverture : `M0_COVERAGE` sur la construction recompilée.
+- Observation (`perf stat -e instructions:u`, `smw.gba`, 1 800 trames, outil seulement) : interprété
+  50 431 156 592, précis 9 387 117 192, port 9 000 542 773. Port : `interpreted=7897` sur 68 215 337 pas, images
+  visuellement proches du précis avec un décalage de phase ; précis et interprété ont les mêmes hachages.
+- Prochaine action : test différentiel des accès émis en port.
