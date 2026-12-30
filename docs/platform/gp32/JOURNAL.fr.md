@@ -1124,3 +1124,35 @@ incluent les accès mémoire désormais intégrés dans la boucle. Aucun échant
 attribué séparément à gp32_access. Deux fois 100 971 817 pas, zéro repli et
 zéro exception, médias et vblanks identiques. Aucun code modifié, j58 et
 les ZPK non rejoués pour ce profil.
+
+### 31 décembre 2026 — Étape 14, boucle de sélection des registres
+
+memscan `b3ad4b58`, m0boy `63d60403` à jour après pull --ff-only.
+Réutilisation des deux captures multi de j59 1801–2200 dans /tmp/j59/window14.
+
+```sh
+cmp ../port/replay ../multi/replay
+objdump -d --no-show-raw-insn --start-address=0x3c54f0 --stop-address=0x3c5c98 ../multi/replay >multi.asm
+python3 multi-ip.py >multi.hot
+python3 multi-ranges.py
+```
+
+Soustraire la base ELF indiquée au jalon précédent des IP de armv4t_block
+dans multi-$n.txt. Restreindre à la copie de app.part002.c, puis sommer
+les plages ci-dessous (préfixe 0x3c5 omis, fin exclue). Sélection de plages
+sur 1 986 et 3 846 échantillons, sans additionner la sous-plage du masque.
+
+| Plage | Opération | 1 000 003 | 500 009 |
+|---|---|---:|---:|
+| 7b7–7d4 | Avancement, fin de boucle et sélection | 577 (29,05 %) | 797 (20,72 %) |
+| dont 7c7–7d4 | Test du bit de registre | 401 (20,19 %) | 524 (13,62 %) |
+| 6de–73c et 861–888 | Préparation et contrôles SDRAM | 452 (22,76 %) | 1 032 (26,83 %) |
+| 888–8d4 | Transfert direct et boutisme | 153 (7,70 %) | 425 (11,05 %) |
+| 73c–773 | Site d’appel du chemin lent | 0 | 0 |
+
+Les deux premières grandes plages changent de rang. Le décalage possible
+de l’IP et la sensibilité à la période ne permettent ni de prédire un gain
+ni de conclure que le chemin lent ne sert jamais. Le parcours des 16 indices
+dans armv4t_bus.h peut être testé isolément en conservant le traitement
+du masque vide, l’ordre des registres et les règles d’abandon.
+Aucun changement moteur, aucun rejeu de j59, j58 ou des ZPK.

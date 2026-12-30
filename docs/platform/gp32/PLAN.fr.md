@@ -49,7 +49,11 @@ Après intégration, `armv4t_block` arrive en tête (12,97 à 13,38 % des
 échantillons), accès mémoire intégrés compris. Plus de 99 % de ses
 échantillons proviennent de la copie de `app.part002.c`.
 
-Prochaine action — localiser dans le désassemblage de cette copie de `armv4t_block` les chemins les plus échantillonnés sur les deux captures multi de j59.
+Sur cette copie, le parcours des 16 registres représente 20,72 à 29,05 %
+des échantillons et la préparation et les contrôles SDRAM 22,76 à 26,83 %.
+Le classement varie avec la période.
+
+Prochaine action — mesurer hors dépôt sur j59 un prototype de `armv4t_block` qui parcourt uniquement les bits actifs du masque en ordre croissant, à événements et médias identiques.
 
 <a id="contexte-permanent"></a>
 ## Contexte permanent — audit GBA/GP32 du 28 décembre 2026
