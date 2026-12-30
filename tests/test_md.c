@@ -26,6 +26,20 @@ static void set_master_time(MdFull *md, unsigned master) {
     md->clock_off = master % 7;
 }
 
+static void check_zram_writes(MdFull *md, int tas) {
+    for (unsigned phase = 0; phase < 7; ++phase) {
+        set_master_time(md, 0);
+        md->zram_phase = phase;
+        uint64_t before = md->cycles;
+        md_full_write8(md, 0xa00001, 0x55);
+        CHECK(md->frame_cycles * 7 + md->zram_phase == phase + (tas ? 8u : 0u));
+        md_full_write16(md, 0xa02000, 0x1234);
+        CHECK(md->zram[0] == 0x12 && md->zram[1] == (tas ? 0x55 : 0x34));
+        CHECK(md->frame_cycles * 7 + md->zram_phase == phase + (tas ? 16u : 0u));
+        CHECK(md->cycles - before == md->frame_cycles);
+    }
+}
+
 static void check_display_status(MdFull *md, unsigned blank) {
     set_master_time(md, 100u * 3420u + 700u);
     md_full_write16(md, 0xc00004, 0x8144);
@@ -127,10 +141,13 @@ int main(int argc, char **argv) {
         CHECK(memcmp(first, actual, sz) != 0);
         check_display_status(actual, 8);
         check_bizhawk_vblank(m, actual);
+        dp_mdmach_save(m, actual);
+        check_zram_writes(actual, 1);
         dp_mdmach_reset_tas(m, "BizHawk 2.8");
         dp_mdmach_save(m, actual);
         CHECK(!memcmp(first, actual, sz));
         check_display_status(actual, 0);
+        check_zram_writes(actual, 0);
         unsetenv("DP_MD_GPGX_BUS");
         dp_mdmach_reset(m);
         dp_mdmach_save(m, actual);

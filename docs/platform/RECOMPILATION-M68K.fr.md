@@ -5,14 +5,14 @@ Ce fichier suffit pour reprendre après une remise à zéro. Ne lire que lui et 
 
 ## Économie
 
-- **Git, le strict nécessaire.** Au début `git pull --rebase` dans `/home/m/dev/memscan` (`master`) et
-  `/home/m/dev/m0boy` (`main`). À la fin, commit, `git pull --rebase`, `git push` dans les deux. Aucun clone, worktree,
-  copie, `/tmp` ni branche. Signature `Co-Authored-By: GLM <noreply@z.ai>`. Des modifications non commitées trouvées
-  au début sont les tiennes : finis-les avant le `pull`.
+- **Git, le strict nécessaire.** Au début, `git pull --rebase` dans memscan (`master`) et m0boy (`main`) si le dépôt est propre.
+  **Commit et push uniquement si le code a changé.** Garder les mises à jour documentaires seules en local jusqu’au prochain commit de code.
+  Dans chaque dépôt concerné, commiter les changements de l’étape, puis `git pull --rebase` et `git push`.
+  Aucun clone, worktree, copie, `/tmp` ni branche. Signer avec `Co-Authored-By` au nom de l’agent.
 - **Tests ciblés**, une fois, quand le code est écrit. Sortie longue : la rediriger et n’en lire que les échecs.
 - **Pas d’attente.** Rejeu TAS autorisé. Aucun contrôle de plus de cinq minutes.
-- **Une étape, puis pause.** Un bloc par étape. Mettre à jour ce fichier (moins de 80 lignes), 5 à 10 lignes au
-  journal, commiter, pousser, le dire et s’arrêter.
+- **Pause uniquement après modification du code.** Enchaîner les diagnostics sans pause. Mettre à jour ce fichier (moins de 80 lignes), 5 à 10 lignes au
+  journal, appliquer la règle Git ci-dessus et rendre compte avant la pause.
 
 ## État au 30 décembre 2026
 M0 à M6 terminés hors synchronisation des TAS. M3 repris sur Ristar JP. Rejeux M5 reportés.
@@ -44,7 +44,7 @@ Fait : BRA/Bcc, BSR, DBcc, JMP, JSR, RTS, RTR et RTE (`43180179`). Les 8 026 lec
 Vecteur 3 terminé sur SingleStepTests (m0boy `16d81b3a`), 317 500/317 500 conformes, ordre compris. Formes MD et Neo Geo validées sur 362 040 exécutions chacune.
 M3 BizHawk 2.9.1, Ristar JP 5863M. Ancienne capture ristar5, D3 en avance à 165. Rejeu ristar6, premier écart WRAM $FDF6 à 158. Coûts vérifiés de $0C97C8 à la boucle $46CC incluse.
 GPGX 3420 (m0boy `73959cca`) reporte les fractions aux lignes, V-int et trames. Sept trames NTSC validées. HV, VBlank et FIFO H32 testés sur sept phases (`771184da`).
-DMA GPGX `cc92922c` validé sur sept phases. CRAM et VSRAM en blanking confirmées (`1fc906d5`). FIFO plein corrigé (`185e4ec0`). Statut FIFO GPGX corrigé (`88199fae`). Transitions FIFO VRAM ↔ CRAM H32 corrigées (`de9040c5`). FIFO pleine en fin de ligne H40 validée (`23ecd9c9`). Profil TAS BizHawk 2.9.1, entrée VBlank validée en CRAM H32 et H40 (`tests/test_md.c`). Bit VBlank forcé à la lecture quand l’affichage est coupé en rejeu GPGX. FIFO préservée affichage coupé, WRAM identique avec et sans ce patch sur 200 trames. Filtre de statut également sans effet en WRAM sur 200 trames (FIFO active). Capture écran sans effet sur 1 600 trames WRAM (ristar8). Suite : isoler le rôle du profil temporel GPGX par un rejeu témoin DP_MD_GPGX_BUS=0 contre ristar8 et la référence ristar5 avec desync. Lien avec D3 non établi. 9785S dès 1, 5121M autre version.
+DMA GPGX `cc92922c` validé sur sept phases. CRAM et VSRAM en blanking confirmées (`1fc906d5`). FIFO plein corrigé (`185e4ec0`). Statut FIFO GPGX corrigé (`88199fae`). Transitions FIFO VRAM ↔ CRAM H32 corrigées (`de9040c5`). FIFO pleine en fin de ligne H40 validée (`23ecd9c9`). Profil TAS BizHawk 2.9.1, entrée VBlank validée en CRAM H32 et H40 (`tests/test_md.c`). Bit VBlank forcé à la lecture quand l’affichage est coupé en rejeu GPGX. FIFO préservée affichage coupé. Les essais ristar6 à ristar9 en `--dsy` excluaient le profil TAS. Pour le tester, utiliser `--dsy-free` avec le film. ristar10 : GPGX confirmé à 3420, premier écart WRAM à 165, $FDF3 ($60 contre $C0). ristar11 : WRAM identique sur 1 600 trames avec et sans le correctif FIFO sous GPGX. ristar12 confirme le même résultat pour le filtre de statut, FIFO active. desync --m68k-rom suggère MOVEM.L à $4938, D3 en avance de trois pas de 32 à 165. WRAM identique de 166 à 170. ristar13 : DP_MD_PCLOG=164 confirme six appels, cinq tours complets à 432 cycles conformes. ristar14 : 5 732 accès de $0C97C8 à $46CC conformes avec --wrap 128005. ZRAM 16 bits corrigée pour le rejeu BizHawk (m0boy 1e35e976, tests/test_md.c). Phase ZRAM séparée conservée, phase commune rejetée après écart $FDF7 à 170 (ristar15). ristar17 identique à ristar12 sur 1 600 trames. Suite : relever côté référence BizHawk le PC et les horloges aux frontières 163–165 pour situer l’avance avant de revoir la phase. 9785S dès 1, 5121M autre version.
 M2 WRAM MD : profils `# m68k-ram` de deepeel et `md_pc`, variante majoritaire gardée instruction par instruction.
 `md_wram_chain` vérifie le repli sur modification puis le retour au natif, en fidèle et portage.
 

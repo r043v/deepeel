@@ -27,6 +27,19 @@ uint16_t dp_md_tas_status(const MdFull *m, uint16_t status) {
     return status;
 }
 
+/* GPGX z80_write_byte and z80_write_word both store one byte and add
+ * eight master clocks. Keep the existing fractional carry until frame
+ * timing has been verified against the recorder. */
+int dp_md_tas_zram_write(MdFull *m, uint32_t addr, uint8_t data) {
+    if (!md_gpgx_clock(m)) return 0;
+    md_full_sound_write(m, addr & 0x7fffu, data);
+    unsigned clocks = m->zram_phase + 8u;
+    m->zram_phase = clocks % 7u;
+    m->cycles += clocks / 7u;
+    m->frame_cycles += clocks / 7u;
+    return 1;
+}
+
 /* GPGX mode 5 writes still reach memory without disturbing queued words. */
 int dp_md_tas_fifo_bypass(const MdFull *m) {
     return md_gpgx_clock(m) && !(m->vdp_reg[1] & 0x40u);

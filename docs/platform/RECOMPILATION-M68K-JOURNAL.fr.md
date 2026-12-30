@@ -1895,3 +1895,57 @@ Aucune modification de m0boy ni conclusion matérielle. Aucun rejeu TAS, effet s
 - `build-nolto/deepeel desync output/m68k-m3/ristar8/{plain,screen}.dsy --show 1` confirme 1 600 trames WRAM identiques. Même résultat sur 200 trames (ristar7), conformes à ristar6/current.
 - Contre ristar5/t0-source et ristar5/t0-m0boy, ristar8/screen diverge à 158, cinq octets dès $FDF6 ($00 contre $64). Les deux captures ristar5 divergent entre elles à 165, $FDF3.
 - Ni la capture écran ni la durée ne reproduisent le décalage. Prochain témoin avec DP_MD_GPGX_BUS=0.
+
+### 30 décembre 2026 — M3, contrôle du profil effectif
+- deepeel `7af899a3`, binaire local SHA-256 `ffc687712d468c692c0fca5df2375161c26729bf71f5805de55fda098648afeb`. m0boy local `f5cdfe6e`, modifications SNES laissées intactes.
+- 5863M confirmé par tasmeta, BizHawk 2.9.1. Manifeste ristar5 sans écran, DP_MD_GPGX_BUS=0 puis 1.
+- `build-nolto/deepeel desync output/m68k-m3/ristar9/{bus1,bus0}.dsy --show 1` donne 1 600 trames WRAM identiques, également conformes à ristar8/plain.
+- Contre ristar5/t0-source, cinq octets divergent à 158 dès $FDF6 ($00 contre $64).
+- GDB au premier appel de md_full_read16, les deux témoins ont gpgx_bus=0, exact_clock=1 et line_master=3419. Le test ne compare donc pas deux horloges distinctes.
+- Vérifier la sélection et la conservation du profil au démarrage du rejeu avant de conclure sur les filtres. Documentation seule conservée en local.
+
+### 30 décembre 2026 — M3, sélection du profil au démarrage
+- deepeel `7af899a3`, m0boy local `f5cdfe6e`. `--dsy` fixe dsy_aligned dans core_config.c. tasopen.c exclut les réglages réservés au rejeu via emuprofile.c et deepeel.c appelle dp_mdmach_reset.
+- Film 5863M confirmé par tasmeta. Reprise de ristar9 avec `--dsy-free`, WRAM sur 1 600 trames, sorties ristar10/bus0 et bus1 selon DP_MD_GPGX_BUS.
+- GDB au premier md_full_read16 confirme (gpgx_bus, exact_clock, line_master) = (0, 1, 3419) puis (1, 0, 3420).
+- `build-nolto/deepeel desync output/m68k-m3/ristar5/t0-source.dsy output/m68k-m3/ristar10/bus1.dsy --show 1` retrouve 165, $FDF3 ($60 contre $C0, ancien m0boy $80).
+- bus1 et bus0 divergent à 158 ($FDF6). bus0 et ristar8/plain divergent à 627 ($FDB4). Garder le même mode pour les comparaisons de filtres.
+- Les essais précédents en capture alignée ne permettent pas de conclure sur les filtres. Refaire la comparaison FIFO en rejeu GPGX.
+
+### 30 décembre 2026 — M3, FIFO sous GPGX actif
+- deepeel `7af899a3`, m0boy local `1bf26366`. Même binaire initial que ristar10 (SHA-256 ffc68771…), film 5863M confirmé par tasmeta et empreintes des entrées vérifiées.
+- Trois rejeux de 1 600 trames sous `--dsy-free`, DP_MD_GPGX_BUS=1, BizHawk 2.9.1. Sorties dans ristar11, sans capture écran.
+- Même édition de liens pour on et off, sauf `--wrap=dp_md_tas_fifo_bypass` renvoyant zéro pour off. Appels vérifiés par `objdump -d --disassemble=md_full_write16`.
+- `build-nolto/deepeel desync output/m68k-m3/ristar11/{on,off}.dsy --show 1` confirme 1 600 trames WRAM identiques. Même résultat contre original et ristar10/bus1.
+- Contre ristar5/t0-source, les deux variantes divergent à 165 sur un octet, $FDF3 ($60 contre $C0). Tester ensuite le statut avec FIFO active.
+
+### 30 décembre 2026 — M3 Ristar JP, statut VDP
+- Publication 5863M résolue par tasmeta, BizHawk 2.9.1. ROM et film vérifiés contre le manifeste ristar5.
+- Rejeu dans `output/m68k-m3/ristar12` avec `--dsy-free`, `DP_MD_GPGX_BUS=1` et FIFO active.
+- `objdump` confirme le saut à 0x54fcaf vers le filtre ou son substitut neutre (`--wrap=dp_md_tas_status`).
+- `deepeel desync` donne une WRAM identique sur 1 600 trames entre ristar10/bus1, original, on et off.
+- Face à ristar5/t0-source, les deux variantes divergent à la trame 165 en $FDF3 ($60 côté référence, $C0 en rejeu).
+
+### 30 décembre 2026 — M3 Ristar JP, sauvegarde de D3
+- `build-nolto/deepeel desync output/m68k-m3/ristar5/t0-source.dsy output/m68k-m3/ristar12/original.dsy --m68k-rom ../m0boy/roms/md/Ristar*JP*.md --show 1`
+- À 165, seul $FDF3 diffère. Le retour commun de l’appel $46CC → $4938 suggère MOVEM.L D3 à $FDF0.
+- ADD.W à $46CA, pas de 32. D3 vaut probablement $60 côté référence et $C0 en rejeu, soit trois pas d’avance.
+- Les instantanés ne prouvent ni l’ordre des écritures ni le nombre de passages dans la boucle.
+- Avec `--from 166`, WRAM identique de 166 à 170, puis six octets différents à 171 à partir de $FD66.
+
+### 30 décembre 2026 — M3 Ristar JP, chronologie de la boucle
+- `output/m68k-m3/ristar13`, 5863M résolu par tasmeta, BizHawk 2.9.1, `--dsy-free`, `DP_MD_GPGX_BUS=1 DP_MD_PCWATCH=46cc`.
+- `DP_MD_PCLOG_V` reste muet dans ce mode. Avec `DP_MD_PCLOG=164` puis 165, `deepeel desync` confirme 172 trames identiques entre essais et retrouve $FDF3 à 165 face à ristar5.
+- `deepeel desync cyclediff --md-loop 164.log ROM ../gpgx.elf 1a3eb0 46cc` donne six appels de 125432 à 127592, entrée $4938 après 18 cycles.
+- Cinq tours complets à 432 cycles, aucun écart de coût par instruction. Le sixième est coupé par la frontière de trame.
+- Dans 165.log, dix appels, premier tour à 967 cycles puis 977 à 978. Surcoûts dès les écritures $4974 à $497E après la capture divergente.
+- La table de coûts seule ne modélise pas les attentes de bus. Les passages côté BizHawk restent à vérifier.
+
+### 30 décembre 2026 — M3 Ristar JP, écritures ZRAM
+- ristar14, `desync cyclediff --md-loop combined.log ROM gpgx.elf 1a3eb0 c97c8 --until 46cc --wrap 128005 --wait 8` avec `--wait-at` pour $C97C8, $C97DE, $C9706, $C9714 à $C9726 et $C9732 à $C9744 par pas de six.
+- 5 732 accès, zéro horodatage incompatible avec ce modèle entier. Le coût de référence reste à mesurer.
+- GPGX 2.9.1, `objdump` de z80_write_byte et z80_write_word confirme un seul octet (poids fort du mot) et huit horloges dans les deux cas.
+- m0boy `1e35e976` délègue la transaction avant découpage. Le profil de rejeu deepeel applique le délai et la largeur.
+- ristar15 avec phase commune ajoute un écart $FDF7 à 170. ristar16 avec phase séparée retrouve les 175 trames initiales de ristar12.
+- `ctest -R '^megadrive_full_bus$'` et `ctest -R '^md$'` passent, sept phases ZRAM couvertes. Compilation deepeel réussie.
+- ristar17, 5863M BizHawk 2.9.1, `--dsy-free`, `DP_MD_GPGX_BUS=1`. WRAM identique à ristar12 sur 1 600 trames. Face à ristar5, premier écart inchangé à 165, $FDF3 ($60 contre $C0).
