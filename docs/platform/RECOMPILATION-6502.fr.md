@@ -4,8 +4,8 @@ Audit initial du 28 décembre 2026. Sources de deepeel `514f5c3c` (travail en co
 
 **Décision du 28 décembre 2026 — moteur commun spécialisé à la génération.** La SNES participe au moteur commun par le graphe, les régions, les appels et l’aiguillage. Le 65C816 conserve son décodeur, sa sémantique et son émission des instructions. La NES et la PCE conservent leur socle 8 bits. L’objectif prioritaire est de réduire fortement le nombre d’instructions hôte exécutées par instruction d’origine et le temps par trame, à fidélité vérifiée.
 
-**Prochaine action — 6502-5** (portage sans comptage de cycles sur les chemins convertis, LoROM synthétique
-d’abord). 6502-1a à 4 sont faits (voir les journaux). L’ordre général reste Saturn, puis GBA et GP32.
+**Prochaine action — 6502-6** (traduction des versions gardées du code en RAM, puis décision SA-1). 6502-1a à 5 sont
+faits (voir les journaux). L’ordre général reste Saturn, puis GBA et GP32.
 
 ## Frontière du moteur commun
 
@@ -662,3 +662,25 @@ Spécialisations conservées :
 - **Marges par région** : SNES seulement (le coût d’un accès dépend du bus et de `MEMSEL`).
 - **Appels directs et reprises gardées** : déjà présents des deux côtés ; les conventions `JSR`/`BSR` et `JSL`/`RTL`
   et les changements de contexte restent dans les variantes.
+
+## 6502-5, portage SNES sans comptage de cycles — 30 décembre 2026
+
+Le portage SNES (`--snes-port`) suit désormais le modèle NES et PCE : aucun débit ni contrôle de budget dans le C
+généré. Une branche arrière dont le corps ne fait que lire et tester rend la tranche (drapeau de NMI, ports de l’APU,
+`$4212`). Les autres arcs arrière décomptent des tours (65 536) : un sondage non reconnu rend la main au lieu de
+bloquer. C’est un garde-fou, pas un compte de cycles ; un tel sondage tourne alors très lentement.
+
+`test_snes_port.py` vérifie l’absence de budget, puis une cartouche dont la boucle principale attend un drapeau posé
+par la NMI (40 trames, même image que l’interpréteur). `snes_random` et le bout en bout passent.
+
+Instructions hôte par instruction d’origine du portage, banc `--n2n4n` (état invité identique sur les trois charges) :
+
+| Charge | Fidèle | Portage avant (6502-1a) | Portage |
+|---|---:|---:|---:|
+| `ram_compute` | 18,95 | 21,62 | 19,71 |
+| `calls_branches` | 105,00 | 65,00 | 63,91 |
+| `hw_interrupts` | 268,04 | 268,40 | 168,43 |
+
+L’objectif (diviser par deux le coût du fidèle) n’est pas atteint sur la boucle RAM : le coût restant est celui des
+accès et des drapeaux, pas des cycles. Aucun jeu réel essayé : les sondages à écriture ou à index dans la boucle ne
+sont pas reconnus.
