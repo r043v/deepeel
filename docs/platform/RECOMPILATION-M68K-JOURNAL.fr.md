@@ -1637,3 +1637,12 @@ Sur 317 500 vecteurs, 261 894 identiques, 0 inversion, 0 faux et 55 606 erreurs 
 - Les 8 026 lectures d’instruction fautives concordent, ordre compris. Le test vérifie désormais toute la catégorie FETCH. Aucun écart sur les 261 894 cas ordinaires.
 - Restent 47 580 accès de données fautifs. Prochain groupe proposé pour isoler les lectures sans écriture de résultat, TST.W et TST.L (1 969 cas).
 - `ctest --test-dir build -j3 -R '^m68k_(runtime|forms_md|forms_ng)$' --output-on-failure` réussit (3/3, 58,40 s).
+
+### 30 décembre 2026 — M3, lectures impaires de TST.W et TST.L
+- Départ deepeel `fe58054e`, m0boy `43180179`. Correction m0boy `bded3f5e`.
+- Trame du vecteur 3 commune aux lectures de données et d’instructions. TST conserve le CCR, le pré-décrément et le post-incrément du mot uniquement.
+- Interpréteur et C généré testent l’adresse avant la lecture. Le test unitaire contrôle aussi l’absence de lecture impaire sur le bus.
+- `ninja -C build -j6 m68k_runtime_test m68k_vectors_test m68k_forms_md_test m68k_forms_ng_test` dans m0boy.
+- SingleStepTests `64b25311`, `../m0boy/build/bin/m68k_vectors_test --show 4 output/m3-stream` sur 127 fichiers. TST.W passe de 0 à 993 et TST.L de 0 à 976 exceptions conformes, ordre compris.
+- 261 894 cas ordinaires et 9 995 exceptions conformes. Restent 45 611 erreurs d’adresse. Prochaine étape, NOT.W/L pour vérifier la lecture avant modification et écriture.
+- `ctest --test-dir build -j3 -R '^m68k_(runtime|forms_md|forms_ng)$' --output-on-failure` réussit (3/3, 56,16 s).
