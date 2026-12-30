@@ -114,6 +114,7 @@ les commandes de diagnostic Star Ocean : [SYNC.fr.md](SYNC.fr.md).
 |---|---|
 | [MATERIEL.fr.md](MATERIEL.fr.md) | extrait et mis à jour depuis `../m0boy/docs/platform/snes/README.fr.md`, les sources runtime et `src/mach/snes_machine.c` ; état machine et tests |
 | [MAPPERS.fr.md](MAPPERS.fr.md) | état de support cartouches/coprocesseurs m0boy + deepeel, avec les puces restant à faire |
+| [PLAN-PORTAGE-SON.fr.md](PLAN-PORTAGE-SON.fr.md) | plan du portage natif du son (SPC700, DSP, API du pilote) |
 | [SNES9X-143.fr.md](SNES9X-143.fr.md) | ex-`docs/platform/snes/SNES9X-143.fr.md`, déplacé ici et mis à jour (NMI, DMA/APU, S-DD1, color math, capture du harnais) ; sections 9–14 = journal historique Illusion of Gaia |
 | [SYNC.fr.md](SYNC.fr.md) | Star Ocean complet + archive extraite de `docs/DESYNC.fr.md` pour Illusion of Gaia |
 | [DESYNC.fr.md](DESYNC.fr.md) | extrait SNES de `docs/DESYNC.fr.md` : profils, pilotes, watch, harnais natif bsnes |
