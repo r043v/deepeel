@@ -41,7 +41,11 @@ Le prototype hors dépôt appelle directement `gp32_access` dans `armv4t_block`
 et force son intégration. Sur j59 1801–2200, la médiane passe de 15,818 à
 14,934 milliards d’instructions hôte (−5,59 %), à événements et médias identiques.
 
-Prochaine action — intégrer la spécialisation uniquement pour le port AOT GP32 et valider le gain et la parité sur j59 avec les témoins j58 et trois ZPK.
+Intégration m0boy `63d60403` validée. Le port AOT GP32 produit le même
+binaire j59 que le prototype, avec −5,58 % d’instructions hôte en médiane
+sur la nouvelle série. Parité j59 confirmée, j58 et trois ZPK inchangés.
+
+Prochaine action — relever les fonctions les plus coûteuses après intégration sur j59 1801–2200 avec deux périodes d’échantillonnage perf.
 
 <a id="contexte-permanent"></a>
 ## Contexte permanent — audit GBA/GP32 du 28 décembre 2026

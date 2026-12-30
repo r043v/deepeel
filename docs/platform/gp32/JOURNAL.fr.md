@@ -1058,3 +1058,32 @@ Port 15 817 816 969, 15 817 666 074, 15 819 606 807 instructions.
 Prototype 14 933 861 185, 14 933 616 045, 14 936 084 145. Médiane −5,59 %.
 Tous les passages sans repli ni exception, médias et vblanks identiques.
 j58 et les trois ZPK inchangés, non rejoués pour ce prototype.
+
+### 31 décembre 2026 — Étape 14, intégration des transferts multiples
+
+memscan `2e12157c`, m0boy `f8eda70e` après actualisation, puis `63d60403`.
+Le cœur partagé conserve bus->access par défaut. Le port GP32 sous
+M0_ARM_PORT, M0_GP32_AOT et __GNUC__ lie les transferts de mots de
+armv4t_block à gp32_access intégré. Les contrôles mémoire restent communs.
+
+Depuis /tmp/j59 avec SDL factice, `bash multi/run` reconstruit uniquement
+replay (-j2) dans port puis les quatre native. `cmp block/replay multi/replay`
+réussit. Text de size de 5 857 705 à 5 563 753 octets. build/deepeel vide,
+même secours que pour le prototype (/tmp/opencode/r6502-build-dp/deepeel).
+GP32_VERIFY_MEDIA=1, DEEPEEL_EVLOG et desync evdiff.
+
+- j59 1801–1812 puis 1801–2200 contre window14/before12.ev et ref/table/irq.ev,
+  1 002 puis 33 506 événements identiques. Contre short et longref avec
+  --no-pc --kinds frame.audio,frame.pixels, 24 puis 800 identiques.
+  2 512 252 puis 100 971 817 pas, zéro repli, zéro exception.
+- Contre table/irq.ev, j58 499 événements, Dyhard, Dungeon and Guarder
+  et Little Wizard 1 460 chacun, tous identiques. Replis respectifs
+  0, 3 932, 206 et 0, aucune exception. cmp confirme médias, vblanks,
+  SDRAM, EEPROM et empreintes de carte disponibles des témoins.
+- `cmake --build build --target test_armv4t_exec test_arm920t test_s3c2400_port -j2`
+  puis exécution des trois tests de build/runtime réussie.
+
+`bash multi/bench` reprend le perf stat borné du prototype avec prevmulti
+puis multi dans le même ordre alterné. Avant 15 818 000 023, 15 817 653 701,
+15 817 447 210 instructions. Après 14 934 273 231, 14 933 578 650,
+14 934 956 428. Médiane −5,58 %. Médias et vblanks identiques aux six passages.
