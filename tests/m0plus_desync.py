@@ -49,7 +49,77 @@ def main():
         print(f"every {every}: {report.strip().splitlines()[-1]}")
         assert "identical over" in report, report
 
+    shapes(deepeel, reference, m0recomp, work)
     meta(deepeel, m0recomp, work)
+
+
+def shapes_firmware():
+    """A Pokitto loop with what a translation gets wrong first: a BL astride two
+    1 KiB code pages, a BLX to a function the coverage never saw and a function
+    copied to RAM.  Returns the image and the offsets the coverage names."""
+    image = bytearray(0x500)
+    covered = []
+    pool = {0x460: 0x480, 0x10000100: 0x484, 0x10000101: 0x488, 0x441: 0x48C}
+    for value, at in pool.items():
+        struct.pack_into("<I", image, at, value)
+
+    def put(at, value, seen=True):
+        struct.pack_into("<H", image, at, value)
+        if seen:
+            covered.append(at)
+
+    def load(at, register, value):   # ldr register, =value
+        put(at, 0x4800 | register << 8 | (pool[value] - ((at + 4) & ~3)) // 4)
+
+    def branch(at, to):
+        put(at, 0xE000 | (to - at - 4) // 2 & 0x7FF)
+
+    load(0x200, 0, 0x460)
+    put(0x202, 0x6801)               # ldr r1,[r0]
+    load(0x204, 2, 0x10000100)
+    put(0x206, 0x6011)               # str r1,[r2]
+    branch(0x208, 0x3F0)
+    load(0x3F0, 4, 0x10000101)
+    put(0x3F2, 0x47A0)               # blx r4: RAM
+    load(0x3F4, 5, 0x441)
+    put(0x3F6, 0x47A8)               # blx r5: never covered
+    for at in (0x3F8, 0x3FA, 0x3FC):
+        put(at, 0xBF00)
+    put(0x3FE, 0xF000)               # bl 0x420
+    put(0x400, 0xF800 | (0x420 - 0x402) // 2, False)
+    for at, value in ((0x402, 0x6096), (0x404, 0x60D7), (0x406, 0x6113)):
+        put(at, value)               # str r6, r7, r3 to [r2,#8..16]
+    branch(0x408, 0x3F0)
+    put(0x420, 0x3601)               # adds r6,#1
+    put(0x422, 0x4770)
+    put(0x440, 0x3701, False)        # adds r7,#1
+    put(0x442, 0x4770, False)
+    put(0x460, 0x3301, False)        # copied: adds r3,#1
+    put(0x462, 0x4770, False)
+    struct.pack_into("<II", image, 0, 0x10008000, 0x201)
+    return bytes(image), covered
+
+
+def shapes(deepeel, reference, m0recomp, work):
+    image, covered = shapes_firmware()
+    firmware, coverage = work / "shapes.bin", work / "shapes.cov"
+    firmware.write_bytes(image)
+    coverage.write_text("".join(["# deepeel pokitto coverage v1: bank offset flags hits @address ~context\n"] +
+                                [f"00 {off:04x} 21 1 @{off:08x} ~0\n" for off in covered]))
+    project, build = work / "shapes", work / "shapes_build"
+    run(m0recomp, firmware, "--system", "pokitto", "--target", "pc", "--coverage", coverage, "-o", project)
+    run("cmake", "-S", project, "-B", build, "-DCMAKE_BUILD_TYPE=Release", "-DM0BOY_LTO=OFF")
+    run("cmake", "--build", build, "--parallel", "1", "--target", "m0_native_pc")
+    host = next(p for p in build.rglob("m0_native_pc*") if p.is_file())
+    for every in (1, 7):
+        stream, a, b = work / f"s{every}.drp", work / f"sa{every}.dsy", work / f"sb{every}.dsy"
+        out = run(host, "--steps", 700, "--capture", stream, "--capture-every", every)
+        assert "native=0 " not in out and "fault=0 bus_fault=0" in out, out
+        run(reference, firmware, a, "--steps", 700, "--capture-every", every)
+        run(deepeel, "desync", "ingest", stream, b, "--aligned")
+        report = run(deepeel, "desync", a, b)
+        print(f"shapes every {every}: {report.strip().splitlines()[-1]} | {out.strip()}")
+        assert "identical over" in report, report
 
 
 def meta(deepeel, m0recomp, work):
