@@ -1806,3 +1806,10 @@ Suite M3 prévue sur les 1 822 lectures impaires de SUB.W/L.
 - Sept phases synthétiques en H32. Passage à la ligne zéro au top 3 420, créneaux FIFO à 3 650 et 3 930. La cinquième écriture atteint le cycle 522 ou 561 selon la phase.
 - Première attente du test rectifiée (561 × 7 + 3 = 3 930). Dans m0boy, `ninja -C build-nolto test_megadrive_full_bus` et `ctest --test-dir build-nolto -R '^megadrive_full_bus$' --output-on-failure` passent.
 - Aucun rejeu TAS. Effet sur Ristar inconnu. Prochain contrôle sur le DMA GPGX.
+
+## 30 décembre 2026 — M3, fractions du DMA GPGX
+- m0boy `cc92922c`, deepeel sur `6770f39d`. La référence locale GPGX (vdp_ctrl.c, vdp_dma_update) affecte au CPU la fin du DMA en tops maîtres.
+- Le DMA 68000 vers VDP conserve le reste modulo sept. Le cœur réévalue les échéances de ligne et de V-int en cours de tranche.
+- Sept phases, deux transferts VRAM H40 de 380 tops chacun et un transfert H32 à la limite de capacité de la ligne. Les tests déclenchent directement les commandes VDP.
+- Dans m0boy, `ninja -C build-nolto test_megadrive_full_bus` et `ctest --test-dir build-nolto -R '^megadrive_full_bus$' --output-on-failure` passent.
+- Aucun rejeu TAS. Avant de modifier les débits CRAM/VSRAM en blanking, vérifier les valeurs de la version BizHawk 2.9.1.
