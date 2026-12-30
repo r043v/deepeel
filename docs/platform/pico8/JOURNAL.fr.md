@@ -893,3 +893,8 @@ Choix comparé à l’ancien balayage par une assertion temporaire sur une carto
 | 90 000 | 609,7 M | 592,2 M (−2,9 %) | 1104 | identique |
 
 2000 trames. Sans pression mémoire, le chemin n’est pas pris et le gain est nul. CTest `pico8_native_end_to_end` réussi (images de référence, GC forcé, états). Aucune mesure ARM.
+
+<a id="p14d"></a>
+## 2026-12-30 — P14 — avis MIT de femto8 dans les projets générés
+
+Les fonctions Lua de l’API de femto8 sont compilées dans chaque projet ; le générateur écrit désormais `LICENSE-femto8.txt` à côté, sur toutes les cibles. CTest `pico8_native_end_to_end` réussi (présence contrôlée sur le projet META).

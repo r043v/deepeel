@@ -44,7 +44,7 @@ Garder les objets vivants accessibles au GC à chaque allocation. Un tampon comp
 - **Banc commun** — ajouter PICO-8 à `tests/bench_platforms.py` (instructions hôte par image sur une cartouche synthétique) avant P05, puis le relever à chaque étape.
 - **Repli** — aucune exécution de repli par femto8 : femto8 reste le lecteur, le compilateur et l’oracle. La conversion doit annoncer, par cartouche, ce qui manque (P14). Une construction non traduite arrête la conversion, une API absente arrête le jeu avec son nom.
 - **Son** — l’audio n’est comparé qu’entre natifs (le runtime mixe à 22 050 Hz, femto8 à 44 100 Hz). Comparer à femto8 à fréquence égale reste à faire (P14), sinon écrire la raison technique.
-- **Licence** — femto8 est sous MIT (Copyright 2023 Ben Baker). Son lecteur et son compilateur sont utilisés à la conversion, et les fonctions Lua de son API sont compilées dans le projet généré : livrer l’avis MIT avec ce projet (à faire dans le générateur, P14). Ne copier aucun code de femto8 dans m0boy.
+- **Licence** — femto8 est sous MIT (Copyright 2023 Ben Baker). Son lecteur et son compilateur sont utilisés à la conversion, et les fonctions Lua de son API sont compilées dans le projet généré : le générateur écrit cet avis dans `LICENSE-femto8.txt` de chaque projet. Ne copier aucun code de femto8 dans m0boy.
 - **Décision** — garder une optimisation si le gain est reproductible sur sa cible et si son coût en taille, mémoire et fidélité est acceptable. Sinon la laisser désactivée ou l’écarter avec justification. Les objectifs chiffrés de l’audit restent exploratoires.
 
 ## Étapes d’implémentation
