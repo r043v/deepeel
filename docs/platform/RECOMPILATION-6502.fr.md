@@ -227,6 +227,7 @@ Former les fonctions natives avec le graphe commun et les conventions d’appel 
 
 - **NES.** Traiter MMC1, MMC3, CNROM avec changement CHR et AxROM un par un, chaque mapper avec sa cartouche synthétique. Compter la part des opcodes non officiels interprétés puis traduire les variantes stables utilisées.
   Fait le 30 décembre, avec cartouche synthétique dans `test_nes_e2e.py` : CNROM et AxROM. Restent MMC1 et MMC3. L’écran unique d’AxROM manque au rendu Vulkan. Le rendu Vulkan n'a qu'une banque par trame.
+  Les opcodes non officiels stables (LAX, SAX, SLO, RLA, SRE, RRA, DCP, ISC, ANC, ALR, ARR, AXS, SBC $EB, NOP) sont traduits, parité précise avec l’interpréteur ; les instables et JAM restent à l’interpréteur.
 - **Code modifiable.** Compter RAM et PRG-RAM NES, WRAM SNES et vues PCE CD. Le chargement IPL PCE CD est déjà traduit à `b54d0a91` depuis `eac3db7c`. Tester le remplacement du code sous les mêmes MPR. Utiliser des versions gardées par les octets et leur provenance, sur le modèle de `cpu/z80/ram_code.cpp`.
 - **Coprocesseurs.** Réutiliser la sémantique 65C816 pour le SA-1 avec son propre bus et son ordonnancement. Selon les profils, ouvrir des chantiers séparés pour le SPC700 et le Super FX. Consigner une décision pour chaque processeur.
 
