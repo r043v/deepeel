@@ -436,3 +436,11 @@ La même comparaison couvre le Z80, le 6502 et le SM83 (`isa_decoders`, 2 000 00
 sur les instructions documentées (2 000 000 et 1 000 000 de suites) ; les opcodes 6502 non documentés sont laissés à
 l’interpréteur par la traduction.
 
+
+## Étape 2, factorisation — 30 décembre 2026
+
+Le classement du flot (`x86::flow`, `cpu/x86/decoder.cpp`) sert aux deux traducteurs. Les différences NEC sont déjà
+isolées : le décodeur sans `flat` ne lit ni `0F` ni les préfixes 386, et chaque système garde son émetteur, ses accès
+mémoire, ses interruptions et son horloge. Tests `dos_e2e`, `dos_random`, `ws_e2e`, `ws_random` (dont l’assertion sur la
+routine en RAM, fausse pour la graine 4, est corrigée). **Étape 2 close.** Constat pour la suite : DOS laisse `LOOP`
+(`E0`–`E3`) à l’interpréteur.
