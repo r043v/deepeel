@@ -3,6 +3,19 @@
 Notes de version et de campagne, de la plus ancienne à la plus récente. Résumé : [HISTORIQUE.fr.md](HISTORIQUE.fr.md).
 Les chiffres sont des observations de l'outil, pas des mesures de matériel.
 
+## 2026-12-30 — précis par défaut, écritures `ST0`/`ST1`/`ST2` datées
+
+Sur Blazing Lazers, le précis divergeait de l'interpréteur. L'interpréteur écrivait au VDC par `ST0`/`ST1`/`ST2` sans
+mettre l'horloge à jour : les attentes du VDC y voyaient une heure périmée. Corrigé dans
+`targets/pce/runtime/huc6280.c` ; les 825 527 écritures au VDC sont identiques et datées pareil, empreinte du run
+identique sur 1 800 trames. Trouvé avec `desync syncpoints` (`--sync-log`), puis les écritures datées du runtime.
+
+Le précis devient le mode par défaut de `--system pce` (le portage reste `--pce-port`) : sur cinq jeux, 1 800 trames,
+il coûte moins d'instructions hôte que l'intermédiaire. En milliards, interpréteur / intermédiaire / précis : Blazing
+Lazers 4,99 / 1,16 / 1,04 ; Bonk 4,21 / 1,01 / 0,89 ; Bomberman '93 4,45 / 1,15 / 0,83 ; Splatterhouse 4,24 / 1,57 /
+1,52 ; Neutopia 4,34 / 1,11 / 0,84 (mesures d'avant la correction `ST`). Empreinte du précis identique à
+l'interpréteur sur Bonk, Splatterhouse et Neutopia ; **Bomberman '93 diffère encore** (à traquer).
+
 ## 0.58.0
 
 J8 (partiel) : inférence par index (§5), tranche 6502/HuC6280.
