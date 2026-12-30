@@ -15,8 +15,8 @@ Ce fichier suffit pour reprendre après une remise à zéro. Ne lire que lui et 
   journal, commiter, pousser, le dire et s’arrêter.
 
 ## État au 30 décembre 2026
-M0 à M2bis, M4 et M5 sont faits (rejeu des films TAS de M5 à faire après M3). **M6 est terminé.
-M3 en cours.** Coûts à ne pas faire reculer (instructions hôte par instruction invitée) : `bench_md` 29,74
+M0 à M6 terminés hors synchronisation des TAS. **Reportés sur demande** : diagnostic M3 et rejeux M5.
+Coûts à ne pas faire reculer (instructions hôte par instruction invitée) : `bench_md` 29,74
 (29,52 avant le test de privilège), `bench_neogeo68k` 21,50.
 
 ## M3
@@ -44,8 +44,8 @@ Fait : BRA/Bcc, BSR, DBcc, JMP, JSR, RTS, RTR et RTE (`43180179`). Les 8 026 lec
 Vecteur 3 terminé sur SingleStepTests (m0boy `16d81b3a`), 317 500/317 500 conformes, ordre compris. Formes MD et Neo Geo validées sur 362 040 exécutions chacune.
 M3 films (BizHawk 2.9.1) : 9785S WRAM dès 1, Ristar JP 5863M dès 158. Suite : isoler la cause avec
 `deepeel desync inspect output/m68k-m3/ristar3` (pilote `tools/md_bizhawk.py`). 5121M exige une autre révision.
-Hors étapes, limite de M2 : le 68000 copié en WRAM reste interprété. Le traduire demande une base d'adresse à
-`emit_m68k_ram` (sa table d'entrées part de 0) et des lignes de couverture portant les octets, côté `md_pc` et deepeel.
+M2 WRAM MD : profils `# m68k-ram` de deepeel et `md_pc`, variante majoritaire gardée instruction par instruction.
+`md_wram_chain` vérifie le repli sur modification puis le retour au natif, en fidèle et portage.
 
 ## M6, garde active
 

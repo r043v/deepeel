@@ -3272,3 +3272,8 @@ une paire de film divergente indique `first_movie_divergence` si les deux flux o
 été comparés sans trou depuis la trame 1 jusqu’à l’écart inclus. Sinon ce champ vaut
 `null` et `frame_a` reste la première différence observée. Le résultat porte sur les
 domaines comparés et tient compte des exclusions, même si l’écart est transitoire.
+
+## 30 décembre 2026 — Adresses du code en RAM
+
+Les archives de code exécuté en RAM et les sorties `--rtcode` conservent les adresses CPU sur 32 bits.
+Deux instructions à des adresses distinctes ayant les mêmes 16 bits bas restent séparées.

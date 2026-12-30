@@ -1070,3 +1070,9 @@ ROM et le programme recompilé interprète ces passages. Détail : [plan 68000](
   l'exception encore présente le test échouait (« stale dated exception »), puis passe :
   `one translator per processor: 11 processors checked`. `cov_loop_md` et
   `test_megadrive_e2e.py` restent verts.
+
+## 30 décembre 2026 — Recompilation du 68000 en WRAM
+
+Les profils `--cov` contiennent les variantes exécutées en WRAM avec adresse, visites et octets
+(`# m68k-ram ff8000 38 303cc001`). Ces commentaires préservent les index ROM et les anciens lecteurs.
+Le générateur compile une variante par adresse et contrôle les octets avant chaque instruction.

@@ -363,7 +363,7 @@ static int outside_rom(Shared *sh, const DpCoreConfig *cfg, DpCoreResult *loc, D
         uint32_t s0 = m->ram_source ? local_src : __atomic_load_n(&sh->fedsrc[pri], __ATOMIC_RELAXED);
         uint32_t p0 = m->ram_source ? 0 : __atomic_load_n(&sh->fedprod[pri], __ATOMIC_RELAXED);
         if (s0 && cfg->rom_image && ((size_t)(s0 - 1) >= cfg->rom_image_size || cfg->rom_image[s0 - 1] != bytes[0])) s0 = 0;
-        dp_ramarch_add_p(&loc->ra, (uint16_t)pc, bytes, len > 10 ? 10 : len, s0 ? (int32_t)(s0 - 1) : -1, s0 ? -1 : (p0 ? (int32_t)(p0 - 1) : -1));
+        dp_ramarch_add_p(&loc->ra, pc, bytes, len > 10 ? 10 : len, s0 ? (int32_t)(s0 - 1) : -1, s0 ? -1 : (p0 ? (int32_t)(p0 - 1) : -1));
     }
     if (!forced && sh->fedsrc) {   // executed RAM bytes that a verbatim ROM copy produced: attribute them to their ROM source
         int any = 0;

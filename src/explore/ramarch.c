@@ -2,7 +2,7 @@
 #include <string.h>
 #include "ramarch.h"
 
-static uint64_t key_of(uint16_t pc, const uint8_t *b, int len) {
+static uint64_t key_of(uint32_t pc, const uint8_t *b, int len) {
     // the pc is multiplied in before the first byte: xored together, ($C102, $12) and ($C103, $13) were one key
     uint64_t h = (1469598103934665603ull ^ pc) * 1099511628211ull;
     for (int i = 0; i < len; i++) h = (h ^ b[i]) * 1099511628211ull;
@@ -28,7 +28,7 @@ static DpRamEntry *slot(DpRamArch *a, uint64_t key) {
     while (a->e[j].key && a->e[j].key != key) j = (j + 1) & (a->cap - 1);
     return &a->e[j];
 }
-static void add_hits(DpRamArch *a, uint16_t pc, const uint8_t *b, int len, int32_t src, int32_t prod, uint32_t hits) {
+static void add_hits(DpRamArch *a, uint32_t pc, const uint8_t *b, int len, int32_t src, int32_t prod, uint32_t hits) {
     if (len < 1) return;
     if (len > 10) len = 10;
     if (a->n * 2 >= a->cap && !grow(a)) return;
@@ -48,8 +48,8 @@ static void add_hits(DpRamArch *a, uint16_t pc, const uint8_t *b, int len, int32
     }
     e->hits = e->hits + hits < e->hits ? 0xFFFFFFFFu : e->hits + hits;
 }
-void dp_ramarch_add(DpRamArch *a, uint16_t pc, const uint8_t *b, int len, int32_t src) { add_hits(a, pc, b, len, src, -1, 1); }
-void dp_ramarch_add_p(DpRamArch *a, uint16_t pc, const uint8_t *b, int len, int32_t src, int32_t prod) { add_hits(a, pc, b, len, src, prod, 1); }
+void dp_ramarch_add(DpRamArch *a, uint32_t pc, const uint8_t *b, int len, int32_t src) { add_hits(a, pc, b, len, src, -1, 1); }
+void dp_ramarch_add_p(DpRamArch *a, uint32_t pc, const uint8_t *b, int len, int32_t src, int32_t prod) { add_hits(a, pc, b, len, src, prod, 1); }
 void dp_ramarch_merge(DpRamArch *d, const DpRamArch *s) {
     for (uint32_t i = 0; i < s->cap; i++)
         if (s->e[i].key && s->e[i].len) add_hits(d, s->e[i].pc, s->e[i].b, s->e[i].len, s->e[i].src, s->e[i].prod, s->e[i].hits);

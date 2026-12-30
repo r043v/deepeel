@@ -1736,3 +1736,11 @@ Suite M3 prévue sur les 1 822 lectures impaires de SUB.W/L.
 - Ristar JP, `DEEPEEL_BIZHAWK_291=$PWD/output/neogeo/bizhawk-2.9.1 DEEPEEL_TASDB=$PWD/build/tasdb build-nolto/deepeel desync run --platform md --rom ../m0boy/roms/md/Ristar\ -* --movie build/tasdb/movies/286/5863M/*.bk2 --movie-id 5863M --source-driver tools/md_bizhawk.py --capture wram --domain wram --frames 240 --out output/m68k-m3/ristar3`.
 - Mono, monodis, Xvfb et config.ini initialisé requis. Capture WRAM seule, SDL dummy. Même rupture que sur 1 500 trames avec le prototype, à 158, $FDF6, 64/00, cinq octets. Cause ouverte.
 - Castle of Illusion 1903M et QuackShot REV00 1009M, `md explore --tas … --tas-emu GENS --replay-only`, DEEPEEL_DSY_FRAMES=1500. Rejeux locaux sans oracle Gens, synchronisation inconnue.
+
+### 30 décembre 2026 — Fin hors TAS, WRAM Mega Drive (m0boy 9be61430)
+- Adresses complètes dans l’archive RAM. Profils de deepeel et md_pc lus par le générateur, base $FF0000.
+- Comparaison des octets avant chaque instruction. Sur la fixture de copie, modification et restauration, un seul repli sur neuf au lieu de neuf.
+- `md_wram_chain` contrôle les deux producteurs de couverture et les deux modes avec `deepeel desync`.
+- `ctest --test-dir build-nolto -R '^(core($|_)|coverage$|rtcode_|md_|saturn_sound_byte)'` : 134/134.
+- `tests/m68k_flow.py`, contrôles séparés par plateforme et graine (68000, 68001) : 27/27 MD et 27/27 Neo Geo.
+- Synchronisation des films M3 et M5 reportée à la demande du propriétaire. Aucun rejeu dans cette étape.

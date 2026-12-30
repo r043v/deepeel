@@ -153,7 +153,10 @@ def schedule_irq(project, md, short_call):
 def probe_calls(path, source, short_call, resume_pc, returns, stale_returns):
     # Depth zero on region entry identifies a native dispatch, unlike a local label.
     entry = b'switch (entry) {'
-    source = source.replace(entry, br'if (!depth_) fprintf(stderr, "flow-dispatch=%x\n", m->pc); ' + entry)
+    # Guarded WRAM regions have no direct-call depth parameter.
+    probe = br'if (!depth_) fprintf(stderr, "flow-dispatch=%x\n", m->pc); ' + entry
+    source = re.sub(rb'(unsigned depth_\) \{[^{}]*)switch \(entry\) \{',
+                    lambda m: m[1] + probe, source)
     for pc in (0x500, 0x504, 0x502):
         label = b'L_%06x:' % pc
         source = source.replace(label, label + br' fprintf(stderr, "flow-local=%x,%%x,%%u\n", m->a[7], depth_);' % pc)
@@ -438,8 +441,9 @@ def check(deepeel, recomp, system, root, seed):
         else:
             assert native[:3] == interp[:3], (native, interp)
             hits, misses = native[3:]
-        # Four calls to the two-instruction RAM routine always fall back.
-        assert hits > 0 and misses == (8 if cov == full else 14) + len(omitted) + boot_rtes, native
+        # MD compiles RTS and one of four immediate variants. Neo Geo interprets both instructions.
+        ram_misses = 3 if md else 8
+        assert hits > 0 and misses == ram_misses + (0 if cov == full else 6) + len(omitted) + boot_rtes, native
         print(hits, misses, flush=True)
 
 

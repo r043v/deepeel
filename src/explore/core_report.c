@@ -285,6 +285,14 @@ void dp_core_write_cov(const char *path, const char *id, const DpMachine *m, con
             if (r->win[i] >> w & 1) fprintf(cf, " @%04x", w * 0x2000u + (unsigned)(i & 0x1fffu));
         fputc('\n', cf);
     }
+    // Keep absolute WRAM addresses separate from ROM indices and Z80 contexts.
+    if (!strcmp(id, "md")) for (uint32_t i = 0; i < r->ra.cap; ++i) {
+        const DpRamEntry *e = r->ra.e + i;
+        if (!e->len || e->pc < 0xff0000u || e->pc > 0xffffffu) continue;
+        fprintf(cf, "# m68k-ram %06x %u ", e->pc, e->hits);
+        for (unsigned j = 0; j < e->len; ++j) fprintf(cf, "%02x", e->b[j]);
+        fputc(10, cf);
+    }
     free(tok_head); free(tok_next);
     fclose(cf);
 }

@@ -6,8 +6,8 @@
 The cartridge copies a routine to work RAM, runs it, patches one extension word,
 runs it again, restores it and runs it a third time.  deepeel must attribute the
 executed RAM bytes to the ROM they were copied from, and the recompiled program,
-which translates no 68000 code at a RAM address, must interpret exactly those
-runs and match --interp frame for frame (`deepeel desync`).
+which guards each compiled RAM instruction, must interpret only the patched
+instruction and match --interp frame for frame (`deepeel desync`).
 """
 import os
 import pathlib
@@ -18,7 +18,7 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from drp_desync import run_traced  # noqa: E402
-from fixtures.md import WRAM_INSNS, WRAM_LOG, WRAM_SOURCE, md_wram_program  # noqa: E402
+from fixtures.md import WRAM_SOURCE, md_wram_program  # noqa: E402
 
 ENV = dict(os.environ, SDL_AUDIODRIVER="dummy", SDL_VIDEODRIVER="dummy")
 
@@ -47,6 +47,7 @@ def main():
     cov = work / "wram.cov"
     run(deepeel, "md", "explore", rom, "--attract-frames", "2", "--max-total", "200000", "--max-steps", "2000",
         "--cov", cov)
+    assert re.search(r"^# m68k-ram ff8000 \d+ 303cc001$", cov.read_text(), re.M)
     heads = {}
     for line in cov.read_text().splitlines():
         m = re.match(r"([0-9a-f]+) ([0-9a-f]+) ([0-9a-f]+) \d+", line)
@@ -67,9 +68,13 @@ def main():
         assert interp[:2] == (passed, 0), f"{tag}: the interpreter fails the program: pc {interp[0]:06x} fault {interp[1]}"
         assert (native[0], native[1], native[4]) == (interp[0], interp[1], interp[4]), \
             f"{tag}: native {native} differs from the interpreter {interp}"
-        ran = WRAM_INSNS * len(WRAM_LOG)
+        ran = 1
         assert native[2] > 0 and native[3] == ran, \
             f"{tag}: {native[2]} regions entered, {native[3]} interpreted, expected {ran} from work RAM"
+        if tag == "faithful":
+            cov = work / "host.cov"
+            run(*command, "--interp", "--coverage", cov)
+            assert "# m68k-ram ff8000 1 303cc001" in cov.read_text()
         print(f"{tag}: {native[2]} region entries, {native[3]} work RAM instructions interpreted, desync identical")
     print("md wram chain ok")
 
