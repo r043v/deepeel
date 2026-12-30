@@ -704,4 +704,8 @@ sont pas reconnus.
   Essai écarté : franchir l'évènement en avançant seulement l'horloge, sans interpréteur. Les pas interprétés baissent
   de 40 à 74 %, mais Illusion of Time reste noir et Actraiser coûte 5 % de plus : le franchissement ne refait pas tout
   ce que l'interpréteur fait à un évènement. Une version générique devra partager ce traitement, pas le recopier.
+  Appels directs sans condition de marge : moins de 0,5 % de gain. Profil du portage d'Illusion of Time (1 800 trames) :
+  son (SPC700 et DSP, cycle par cycle) environ 55 %, boucle de trame et vidéo 14 %, interpréteur 10 % ; aucune région
+  traduite au-dessus de 1,5 %. Le processeur principal n'est plus le levier : le prochain gain passe par le son et la
+  vidéo du portage. Dérouler les 32 pas du DSP ne gagne rien (l'édition de liens le fait déjà).
 - **Ensuite.** Un hybride fidèle (deux corps par bloc, avec et sans contrôles), sur mesures, après le portage.
