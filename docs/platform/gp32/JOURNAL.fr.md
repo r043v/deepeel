@@ -640,3 +640,33 @@ l’appelant. Sur 31 028 003 appels et 100 971 817 pas, aucun repli.
 Les 33 506 événements du port sont inchangés. Les 800 événements média et
 media.tsv concordent avec l’interpréteur. Port reconstruit avec l’option OFF
 après mesure pour les prochains profils.
+
+### Étape 14 — boucle IRQ sous IIS, 31 décembre 2026
+
+memscan `256349e6`, m0boy `d1b9a4aa` puis `8571c8ea` dans /tmp/gp10-main.
+Le port réutilise le contexte AOT d’une instruction tant que le mode IRQ ou FIQ
+reste stable et que le budget dépasse le coût du pas. Les attentes, exceptions,
+changements de mode, arrêts et échéances repassent par le chemin commun.
+Le nombre d’appels au code traduit reste inchangé par construction.
+
+Dans /tmp/j59, mêmes options -O1, compteurs désactivés et SDL factice.
+`cmake --build port --target replay -j2`, puis dans window14
+`GP32_VERIFY_MEDIA=1 DEEPEEL_EVLOG=after12.ev ../port/replay "$J" - ../checkpoint.state ../inputs 1812`.
+Même commande à 2200 vers after.ev. Avec `deepeel desync evdiff` contre
+before12.ev puis ../longport/irq.ev, 1 002 puis 33 506 événements identiques,
+vblanks identiques par cmp. Contre short et longref avec
+`--no-pc --kinds frame.audio,frame.pixels`, 24 puis 800 événements identiques.
+2 512 252 puis 100 971 817 pas, zéro repli, zéro exception.
+
+Trois mesures bornées à 2200 par la commande perf stat du 30 décembre,
+media.tsv identique à chaque fois. 17 601 774 290, 17 601 654 219 et
+17 601 792 371 instructions hôte. Médiane réduite de 8,96 % sur cette fenêtre.
+
+`cmake --build build --target test_s3c2400_port -j2` et
+`build/runtime/test_s3c2400_port` réussis, avec sortie IRQ vers superviseur.
+Témoins de l’étape 10 reconstruits par `cmake --build native --target replay -j2`
+et rejoués dans loopcheck contre gate. Exécutable partagé build/deepeel
+temporairement indisponible, appel direct à la même fonction dp_desync_evdiff
+liée aux bibliothèques de build/desync. 499 événements inchangés sur j58,
+1 460 chacun pour Dyhard, Dungeon and Guarder et Little Wizard. Médias, SDRAM,
+vblanks, EEPROM et empreintes de carte présentes identiques par cmp.

@@ -10,22 +10,18 @@ Le [modèle fidèle](../RECOMPILATION-MODELE-SATURN.fr.md) est l'oracle par déf
 défaut de traduction, puis AOT fidèle et port, mêmes entrées et même état initial. Le port peut changer le nombre de
 pas ; un écart d'image ou de son reste à expliquer même sans repli.
 
-## Reprise au 30 décembre 2026
+## Reprise au 31 décembre 2026
 
 **Étape 10 terminée.** Son et image identiques sur les 400 trames de j59, médias de j58 et des trois ZPK
 inchangés. Pendant la transmission IIS, les IRQ/FIQ restent traduites, une instruction à la fois, et le prochain
 événement périphérique borne les passages du programme principal. Voir le [journal GP32](gp32/JOURNAL.fr.md)
 pour les mesures de memscan `22af1a9b` et m0boy `d1b9a4aa`.
 
-**Étape 14 GP32 en cours.** Sur j59 1801–2200, le port corrigé consomme 19,334 milliards d’instructions hôte
-(médiane de trois mesures bornées avec hachage média). Les 800 événements son et image concordent.
-Voir le journal GP32 du 30 décembre 2026.
+**Étape 14 GP32.** Sur j59 1801–2200, la boucle IRQ sous IIS de m0boy `8571c8ea` ramène le coût médian
+de 19,334 à 17,602 milliards d’instructions hôte (−8,96 %). Les 33 506 événements du port restent identiques,
+les médias concordent avec l’interpréteur. Témoins j58 et trois ZPK inchangés.
 
-Deux profils attribuent 3,1 à 4,2 % des échantillons à l’aiguilleur AOT et 14,2 à 16,2 % à `s3c2400_run`.
-
-Sur j59, 30 461 749 des 31 028 003 retours AOT (98,18 %) commencent en IRQ avec un budget d’une instruction.
-
-Prochaine action — essayer sur j59 1801–1812 une boucle interne pour les passages IRQ sous IIS qui conserve les contrôles périphériques à chaque instruction, puis vérifier les événements avec `deepeel desync`.
+Prochaine action — mesurer avec `perf record -e instructions:u` la part résiduelle de `s3c2400_run` sur j59 1801–2200 après la boucle IRQ.
 
 ### Historique des contrôles du 28 décembre
 

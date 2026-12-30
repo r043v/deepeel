@@ -7,17 +7,13 @@ Vérifier les révisions avant de choisir le jalon. La référence memscan
 
 Voir le [plan de reprise GBA](../gba/PLAN.fr.md) pour le cœur, la recompilation et la vidéo.
 
-## Reprise du 30 décembre 2026
+## Reprise du 31 décembre 2026
 
-**Étape 14 GP32 en cours.** Sur j59 1801–2200, le port corrigé consomme 19,334 milliards d’instructions hôte
-(médiane de trois mesures bornées avec hachage média). Les 800 événements son et image concordent.
-Voir le journal GP32 du 30 décembre 2026.
+**Étape 14 GP32.** Sur j59 1801–2200, la boucle IRQ sous IIS de m0boy `8571c8ea` ramène le coût médian
+de 19,334 à 17,602 milliards d’instructions hôte (−8,96 %). Les 33 506 événements du port restent identiques,
+les médias concordent avec l’interpréteur. Témoins j58 et trois ZPK inchangés.
 
-Deux profils attribuent 3,1 à 4,2 % des échantillons à l’aiguilleur AOT et 14,2 à 16,2 % à `s3c2400_run`.
-
-Sur j59, 30 461 749 des 31 028 003 retours AOT (98,18 %) commencent en IRQ avec un budget d’une instruction.
-
-Prochaine action — essayer sur j59 1801–1812 une boucle interne pour les passages IRQ sous IIS qui conserve les contrôles périphériques à chaque instruction, puis vérifier les événements avec `deepeel desync`.
+Prochaine action — mesurer avec `perf record -e instructions:u` la part résiduelle de `s3c2400_run` sur j59 1801–2200 après la boucle IRQ.
 
 <a id="contexte-permanent"></a>
 ## Contexte permanent — audit GBA/GP32 du 28 décembre 2026
