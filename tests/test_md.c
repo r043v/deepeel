@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include "../src/core/cart_md.h"
 #include "../src/mach/mdmach.h"
+#include "md_full.h"
 #include "../src/platform/md/movie.h"
 #include "../src/platform/md/trace.h"
 #include "../src/platform/md/md_registry.h"
@@ -17,6 +18,41 @@ static void snapshot_end(void *user, uint32_t pc, uint32_t next, unsigned len) {
     (void)pc; (void)next; (void)len;
     if (++s->count == s->first_at) dp_mdmach_save(s->m, s->first);
     if (s->count == s->last_at) { dp_mdmach_save(s->m, s->last); dp_mdmach_halt(s->m); }
+}
+
+static void set_master_time(MdFull *md, unsigned master) {
+    md->line = master / 3420;
+    md->frame_cycles = master / 7;
+    md->clock_off = master % 7;
+}
+
+/* BizHawk 2.9.1 GPGX: gpgx_advance sets VBlank without flushing the FIFO.
+ * Status reads still consume slots, while data writes bypass the queue. */
+static void check_bizhawk_vblank(DpMdMach *machine, MdFull *md) {
+    const unsigned edge = 225u * 3420u;
+    const unsigned slots[][4] = {{230, 510, 810, 970}, {352, 820, 948, 1076}};
+    for (unsigned wide = 0; wide < 2; ++wide) {
+        dp_mdmach_save(machine, md);
+        CHECK(md_gpgx_clock(md));
+        md->mul_fixed &= ~MD_PAL;
+        set_master_time(md, edge - 1);
+        md_full_write16(md, 0xc00004, 0x8144);
+        md_full_write16(md, 0xc00004, 0x8c00 | wide);
+        md_full_write16(md, 0xc00004, 0xc000); /* CRAM write */
+        md_full_write16(md, 0xc00004, 0);
+        for (unsigned i = 0; i < 4; ++i) md_full_write16(md, 0xc00000, 0);
+        CHECK((md_full_read16(md, 0xc00004) & 0x308) == 0x100);
+        set_master_time(md, edge);
+        CHECK((md_full_read16(md, 0xc00004) & 0x308) == 0x108);
+        md_full_write16(md, 0xc00000, 0);
+        CHECK(md->frame_cycles * 7u + md->clock_off == edge);
+        for (unsigned i = 0; i < 4; ++i) {
+            set_master_time(md, edge + slots[wide][i] - 1);
+            CHECK((md_full_read16(md, 0xc00004) & 0x308) == (i ? 8 : 0x108));
+            set_master_time(md, edge + slots[wide][i]);
+            CHECK((md_full_read16(md, 0xc00004) & 0x308) == (i == 3 ? 0x208 : 8));
+        }
+    }
 }
 
 int main(int argc, char **argv) {
@@ -65,6 +101,7 @@ int main(int argc, char **argv) {
         dp_mdmach_reset_tas(m, "BizHawk 2.9.1");
         dp_mdmach_save(m, actual);
         CHECK(memcmp(first, actual, sz) != 0);
+        check_bizhawk_vblank(m, actual);
         dp_mdmach_reset_tas(m, "BizHawk 2.8");
         dp_mdmach_save(m, actual);
         CHECK(!memcmp(first, actual, sz));

@@ -357,6 +357,8 @@ add_test(NAME exec COMMAND test_exec)
 
 
 add_executable(test_md test_md.c)
+target_include_directories(test_md PRIVATE $<TARGET_PROPERTY:dp_mdmach_lib,INCLUDE_DIRECTORIES>)
+target_compile_definitions(test_md PRIVATE MD_THREAD_LOCAL=__thread MD_TRACE)
 target_link_libraries(test_md PRIVATE deepeel_core m)
 add_dependencies(test_md fixtures)
 add_test(NAME md_milestone COMMAND test_md ${CMAKE_CURRENT_BINARY_DIR})

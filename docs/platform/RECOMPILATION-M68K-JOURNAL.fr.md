@@ -1859,3 +1859,10 @@ L’horloge du profil ne modifie plus l’environnement global. Les mécanismes 
 `ninja -C build-nolto test_megadrive_full_bus` dans m0boy et `ninja -C build-nolto deepeel test_md test_emuprofile` dans deepeel.
 CTest réussis pour `megadrive_full_bus`, `md` et `emuprofile`, dont retour à l’état initial et exclusion de BizHawk 2.8.
 Aucun film rejoué. Le contrôle FIFO à l’entrée en VBlank reste à faire.
+
+### 30 décembre 2026 — M3, entrée en VBlank du profil TAS BizHawk 2.9.1
+Dans `output/m68k-m3/gpgx.elf`, `objdump -d` sur `gpgx_advance`, `vdp_68k_ctrl_r` et `vdp_68k_data_w_m5`.
+Le bit VBlank se lève sans vider la FIFO. Les écritures contournent la file et le statut suit les créneaux écoulés.
+`tests/test_md.c` vérifie en H32 et H40 quatre mots CRAM en attente, une écriture sans délai et les limites des quatre créneaux.
+`ninja -C build-nolto test_md` puis `ctest --test-dir build-nolto -R '^md$' --output-on-failure` réussis.
+Aucune modification de m0boy ni conclusion matérielle. Aucun rejeu TAS, effet sur D3 inconnu.
