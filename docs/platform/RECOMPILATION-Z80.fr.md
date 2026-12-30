@@ -524,3 +524,15 @@ code généré confie exprès à l’interpréteur : Flicky `$0D5E` (`DJNZ` apr�
 Girl’s Garden `$00E9` (`HALT` après `EI`, 946 fois). Environ 1,6 instruction par trame au plus : rien à traduire.
 
 **30 décembre 2026 — deux modes.** SG-1000, SMS, Game Gear et MSX génèrent désormais le mode précis par défaut (`--meta-precise` reste accepté) ; `--port` reste le mode rapide, l’intermédiaire n’est plus produit sans option. Vérifié : `z80_fidelity_sms`. Les autres cibles du groupe n’ont pas été relancées.
+
+## Portage : blocage des attentes (30 décembre 2026)
+
+Deux causes figeaient le temps dans le portage (MSX, m0boy 4991eb89) :
+
+- une boucle d'attente longue qui écrit un registre (état de commande VDP) n'était pas reconnue : toute boucle
+  arrière d'au plus 64 instructions, sans écriture mémoire, qui lit un port attend désormais l'évènement suivant au
+  bout de 64 tours ;
+- une attente avec une interruption déjà due (`next_evt == cyc`) ne la prenait jamais (Gradius, `JP $`, trame 6).
+
+Essai sur 1800 trames : Gradius affiche la même intro qu'en interprété et se joue ; Aleste (ROM MSX2 sur machine
+MSX1) reste dans son attente dans les deux modes. Tests `*_port_end_to_end` Z80 : 4/4.
