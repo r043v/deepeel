@@ -1729,3 +1729,10 @@ Suite M3 prévue sur les 1 822 lectures impaires de SUB.W/L.
 - MD 5121M, la matrice historique donne 55 (10 octets, persistant). Aucun couple de captures retrouvé pour le vérifier.
 - `desync inspect DOSSIER` et `desync run` distinguent maintenant une première rupture vérifiée d’un premier écart observé après une lacune.
 - `ninja -C build-nolto deepeel` puis `ctest --test-dir build-nolto -R "^desync_inspect$" --output-on-failure` réussi (1/1, cinq scénarios supplémentaires sur flux synthétiques).
+
+### 30 décembre 2026 — M3, rejeux demandés (deepeel e9125d0c, m0boy 16d81b3a)
+- Métadonnées par `tasdb emu --id`. Sonic 5121M réclame REV01, essai forcé REV00 exclu.
+- Top Hunter 9785S, `desync inspect output/m68k-m3/ng9785b` (60 trames, BizHawk 2.9.1) : dès 1, WRAM $368A, 00/55, 1 412 octets.
+- Ristar JP, `DEEPEEL_BIZHAWK_291=$PWD/output/neogeo/bizhawk-2.9.1 DEEPEEL_TASDB=$PWD/build/tasdb build-nolto/deepeel desync run --platform md --rom ../m0boy/roms/md/Ristar\ -* --movie build/tasdb/movies/286/5863M/*.bk2 --movie-id 5863M --source-driver tools/md_bizhawk.py --capture wram --domain wram --frames 240 --out output/m68k-m3/ristar3`.
+- Mono, monodis, Xvfb et config.ini initialisé requis. Capture WRAM seule, SDL dummy. Même rupture que sur 1 500 trames avec le prototype, à 158, $FDF6, 64/00, cinq octets. Cause ouverte.
+- Castle of Illusion 1903M et QuackShot REV00 1009M, `md explore --tas … --tas-emu GENS --replay-only`, DEEPEEL_DSY_FRAMES=1500. Rejeux locaux sans oracle Gens, synchronisation inconnue.

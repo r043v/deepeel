@@ -42,8 +42,8 @@ Fait : unaires, ADD, SUB, AND, OR, EOR, EORI, ADDX et SUBX longs en mémoire. Av
 d’ordre sont éliminés et toute régression hors vecteur 3 fait échouer `m68k_vectors_test`.
 Fait : BRA/Bcc, BSR, DBcc, JMP, JSR, RTS, RTR et RTE (`43180179`). Les 8 026 lectures d’instruction fautives concordent.
 Vecteur 3 terminé sur SingleStepTests (m0boy `16d81b3a`), 317 500/317 500 conformes, ordre compris. Formes MD et Neo Geo validées sur 362 040 exécutions chacune.
-M3 films : 9785S, archive WRAM en écart dès 1. 5121M, 55 historique à confirmer. Suite : vérifier une session DSY4
-MD depuis 1 avec `desync inspect DOSSIER` (`first_movie_divergence`). Capture absente, rejeu interdit par le plan.
+M3 films (BizHawk 2.9.1) : 9785S WRAM dès 1, Ristar JP 5863M dès 158. Suite : isoler la cause avec
+`deepeel desync inspect output/m68k-m3/ristar3` (pilote `tools/md_bizhawk.py`). 5121M exige une autre révision.
 Hors étapes, limite de M2 : le 68000 copié en WRAM reste interprété. Le traduire demande une base d'adresse à
 `emit_m68k_ram` (sa table d'entrées part de 0) et des lignes de couverture portant les octets, côté `md_pc` et deepeel.
 
