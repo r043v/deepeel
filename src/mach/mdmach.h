@@ -45,6 +45,7 @@ void dp_mdmach_set_hooks(DpMdMach *m, const DpMdHooks *h);
 
 /* Runs up to max_steps instructions. Returns the steps executed.
  * *cut = 1 if the budget stopped the run, 0 otherwise (*fault tells why). */
+int dp_mdmach_advance_frame(DpMdMach *m);
 uint64_t dp_mdmach_run(DpMdMach *m, uint64_t max_steps, int *cut, int *fault);
 
 /* Whole-machine snapshots (fork support). A snapshot is a plain byte copy of

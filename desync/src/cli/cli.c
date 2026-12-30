@@ -106,7 +106,7 @@ int dp_desync_compare_cmd(int argc, char **argv) {
         }
         return dp_dsy_inspect_ex(argc - start, argv + start, stdout, json, domain_count, domains, sampled, ign, nign, sustain, platform);
     }
-    if (argc < 3) { fprintf(stderr, "usage: desync A.dsy B.dsy [--domain NAME] [--live-b] [--from FRAME] [--window N] [--offset-a N] [--offset-b N] [--lag-b N] [--show K] [--ranges] [--baseline] [--search N] [--tolerance N] [--persist N [--until FRAME]] [--ignore block:lo-hi] [--ring DIR]\n"); return 2; }
+    if (argc < 3) { fprintf(stderr, "usage: desync A.dsy B.dsy [--domain NAME] [--live-b] [--from FRAME] [--window N] [--offset-a N] [--offset-b N] [--lag-b N] [--show K] [--ranges] [--m68k-rom ROM] [--baseline] [--search N] [--tolerance N] [--persist N [--until FRAME]] [--ignore block:lo-hi] [--ring DIR]\n"); return 2; }
     DpDsyOptions o; DpDsyIgnore ign[32]; const char *selected[32]; const char *select_rules = NULL;
     memset(&o, 0, sizeof o);
     for (int i = 3; i < argc; i++) {
@@ -121,6 +121,7 @@ int dp_desync_compare_cmd(int argc, char **argv) {
         else if (!strcmp(argv[i], "--tolerance") && i + 1 < argc) o.tolerance = (unsigned)atoi(argv[++i]);
         else if (!strcmp(argv[i], "--show") && i + 1 < argc) o.show = (unsigned)atoi(argv[++i]);
         else if (!strcmp(argv[i], "--ring") && i + 1 < argc) o.ring_dir = argv[++i];
+        else if (!strcmp(argv[i], "--m68k-rom") && i + 1 < argc) o.m68k_rom = argv[++i];
         else if (!strcmp(argv[i], "--ranges")) o.ranges = 1;
         else if (!strcmp(argv[i], "--live-b")) o.live_b = 1;
         else if (!strcmp(argv[i], "--domain") && i + 1 < argc && o.domain_count < 32)

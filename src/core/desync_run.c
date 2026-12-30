@@ -532,9 +532,9 @@ static int external_source(const Args *a, const char *stream, const char *emulat
     int plat = 0; const JVal *pl = dpj_get(d, "platforms");
     for (size_t i = 0; pl && i < pl->n; i++) plat |= streq(dpj_str(&pl->kids[i], ""), a->platform);
     if (!plat) FAIL("source driver does not support %s", a->platform);
-    const JVal *cp = dpj_get(d, "capabilities"); int frame = 0, save = 0;
-    for (size_t i = 0; cp && i < cp->n; i++) { const char *c = dpj_str(&cp->kids[i], ""); sv_add(&s->caps, c); frame |= !strcmp(c, "frame"); save |= !strcmp(c, "native-save"); }
-    if (!frame || (a->checkpoint.n && !save)) FAIL("source driver lacks the requested capture capabilities");
+    const JVal *cp = dpj_get(d, "capabilities"); int frame = 0, save = 0, sampled = 0;
+    for (size_t i = 0; cp && i < cp->n; i++) { const char *c = dpj_str(&cp->kids[i], ""); sv_add(&s->caps, c); frame |= !strcmp(c, "frame"); save |= !strcmp(c, "native-save"); sampled |= !strcmp(c, "sample-every"); }
+    if (!frame || (a->sample_every != 1 && !sampled) || (a->checkpoint.n && !save)) FAIL("source driver lacks the requested capture capabilities");
     sv_add(&s->command, a->source_driver); sv_add(&s->command, "--manifest"); sv_addf(&s->command, "%s/manifest.json", a->out);
     sv_add(&s->command, "--stream"); sv_add(&s->command, du_basename(stream));
     const char *bin = dpj_str(dpj_get(d, "binary"), NULL);
@@ -1266,7 +1266,7 @@ int dp_desync_run(int argc, char **argv) {
     int has_m0 = !a.core.n; for (int i = 0; i < a.core.n; i++) has_m0 |= !strcmp(a.core.v[i], "m0boy");
     if (a.coverage && (a.batch || a.boot || !has_m0)) return usage_error("--coverage requires an instrumented m0boy movie replay");
     if (a.batch && !caps(a.platform)->batch) return usage_error("--batch currently requires SNES");
-    if (a.sample_every != 1 && (!(a.batch || a.boot) || a.source_driver)) return usage_error("--sample-every requires --boot or --batch with bundled drivers");
+    if (a.sample_every != 1 && !(a.batch || a.boot || a.source_driver)) return usage_error("--sample-every requires --boot, --batch or a sampling source driver");
     if (a.timing_watch_only && !a.timing_watch.n) return usage_error("--timing-watch-only needs at least one --timing-watch address");
     int bad_addr = 0; for (int i = 0; i < a.timing_watch.n; i++) bad_addr |= a.timing_watch.v[i] != -1 && !(0 <= a.timing_watch.v[i] && a.timing_watch.v[i] <= 0xffffff);
     if (a.timing_watch.n && (!a.timing_trace || a.boot || bad_addr)) return usage_error("--timing-watch needs --timing-trace on a movie and 24-bit addresses");

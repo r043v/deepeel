@@ -1076,3 +1076,8 @@ ROM et le programme recompilé interprète ces passages. Détail : [plan 68000](
 Les profils `--cov` contiennent les variantes exécutées en WRAM avec adresse, visites et octets
 (`# m68k-ram ff8000 38 303cc001`). Ces commentaires préservent les index ROM et les anciens lecteurs.
 Le générateur compile une variante par adresse et contrôle les octets avant chaque instruction.
+
+## 30 décembre 2026 — Rejeu BizHawk 2.9.1
+Le lecteur BK2 transmet A, B et C sur les bits 4, 5 et 6, avec ou sans LogKey.
+Le profil Mega Drive règle les délais du VDP et du Z80. Sur Ristar JP 5863M,
+la première différence WRAM passe de la trame 158 à 165. La synchronisation reste partielle.

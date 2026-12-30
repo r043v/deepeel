@@ -186,7 +186,7 @@ void dp_mdmach_reset(DpMdMach *d) {
     d->steps = 0;
 }
 
-uint64_t dp_mdmach_run(DpMdMach *d, uint64_t max_steps, int *cut, int *fault) {
+static uint64_t run_md(DpMdMach *d, uint64_t max_steps, int *cut, int *fault, int one_frame) {
     memset(&md_trace, 0, sizeof md_trace);
     md_trace.user = d;
     md_trace.step = t_step;
@@ -204,12 +204,23 @@ uint64_t dp_mdmach_run(DpMdMach *d, uint64_t max_steps, int *cut, int *fault) {
         d->resume_frame = 1;
         if (!d->m->fault) d->resume_frame = 0;
         if (!d->m->fault && d->h.on_frame) d->h.on_frame(d->h.user);
+        if (one_frame) break;
     }
     // the budget fault is raised after the opcode words were consumed: put pc back on the cut instruction
     if (d->m->fault == DP_MD_FAULT_BUDGET) { d->m->pc = d->m->fault_pc; d->m->fault = 0; }
     if (cut) *cut = d->m->fault == DP_MD_FAULT_BUDGET || (!d->m->fault && d->steps >= d->budget);
     if (fault) *fault = (d->m->fault == DP_MD_FAULT_BUDGET || d->m->fault == DP_MD_FAULT_HALT) ? 0 : d->m->fault;
     return d->steps;
+}
+
+uint64_t dp_mdmach_run(DpMdMach *d, uint64_t max_steps, int *cut, int *fault) {
+    return run_md(d, max_steps, cut, fault, 0);
+}
+
+int dp_mdmach_advance_frame(DpMdMach *d) {
+    uint32_t before = d->m->frames;
+    run_md(d, UINT64_MAX, NULL, NULL, 1);
+    return !d->m->fault && d->m->frames != before;
 }
 
 uint32_t dp_mdmach_pc(const DpMdMach *d) { return d->m->pc; }

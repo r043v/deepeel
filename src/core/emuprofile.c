@@ -10,6 +10,9 @@
 // by a blank line, '#' starts a comment. The built-in text below is the default; `*.compat` files in $DEEPEEL_COMPAT_DIR
 // (default ./profiles/compat) are loaded on top, so a compatibility patch needs no rebuild.
 static const char BUILTIN[] =
+    "platform=md\nemu=BizHawk 2.9.1\n"
+    "note=Genesis Plus GX: last overscan line first, VDP FIFO and ZRAM write latency\n"
+    "DP_MD_GPGX_BUS=1\nDP_MD_CLOWN_CLOCK=3420\n\n"
     "platform=md\nemu=Gens\n"
     "note=Gens-rr profile: 488-cycle lines, Starscream timings, Gens DMA and input latch; the film input is seen one frame later\n"
     "DP_MD_GENS=1\nDP_TAS_PAD_SHIFT=1 replay\n\n"

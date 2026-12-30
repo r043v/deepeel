@@ -30,6 +30,7 @@ typedef struct DpDsyOptions {
                                 // streaming buffers and copies caught halfway are walked past
     unsigned tolerance;         // --tolerance N: frames differing by at most N bytes are walked past (transients) and summarised;
                                 // the DESYNC report fires on the first frame above the tolerance
+    const char *m68k_rom;       // validate candidate WRAM return addresses against calls in a linear ROM
 } DpDsyOptions;
 // inspect with a mask (`ignore`, the same ranges as the capture comparator) and a persistence verdict over `sustain` frames (0: none).
 // `platform` (e.g. "neogeo") enables the platform's landmark decoding in the divergence report; NULL or "" keeps it raw.

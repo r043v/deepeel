@@ -9,7 +9,7 @@
 
 
 /* BK2 Input Log: "|pr|UDLRABCSXYZM|...|" per frame; pad byte as in GMV (bit0 U, 1 D, 2 L,
- * 3 R, 4 B, 5 C, 6 A, 7 Start).  X/Y/Z/Mode are not modelled by the 3-button replay. */
+ * 3 R, 4 A, 5 B, 6 C, 7 Start).  X/Y/Z/Mode are not modelled by the 3-button replay. */
 static int bk2_parse_positional(const uint8_t *log, size_t n, const DpBk2 *bk,
                      DpMdMovie *out, char *err, size_t errsz) {
     (void)bk;   /* the identity lines live in DpBk2 (dp_md_movie_rom_match reads the movie header); the MD5 the replay checks comes from the movie's own header below */
@@ -20,9 +20,8 @@ static int bk2_parse_positional(const uint8_t *log, size_t n, const DpBk2 *bk,
         size_t e = i; while (e < n && log[e] != '\n') e++;
         if (log[i] == '|' && e - i >= 16) {
             const uint8_t *p = log + i + 4; /* after "|pr|" */
-            static const int bit[8] = {0, 1, 2, 3, 6, 4, 5, 7}; /* U D L R A B C Start */
             uint8_t v = 0;
-            for (int k = 0; k < 8; k++) if (p[k] != '.') v |= (uint8_t)(1u << bit[k]);
+            for (int k = 0; k < 8; k++) if (p[k] != '.') v |= (uint8_t)(1u << k);
             if (out->frames == cap) {
                 cap *= 2; uint8_t *np = realloc(out->pads, cap);
                 if (!np) { snprintf(err, errsz, "out of memory"); return 0; }
@@ -41,7 +40,7 @@ static int bk2_parse(const uint8_t *log, size_t n, const DpBk2 *bk, DpMdMovie *o
     DpBzMovie m;
     if (!memmem(log, n, "LogKey:", 7) || !dp_bz_load(log, n, &m, err, errsz))
         return bk2_parse_positional(log, n, bk, out, err, errsz);
-    static const char *const nm[8] = { "P1 Up", "P1 Down", "P1 Left", "P1 Right", "P1 B", "P1 C", "P1 A", "P1 Start" };
+    static const char *const nm[8] = { "P1 Up", "P1 Down", "P1 Left", "P1 Right", "P1 A", "P1 B", "P1 C", "P1 Start" };
     int col[8], found = 0;
     for (int i = 0; i < 8; i++) { col[i] = dp_bz_find(&m, nm[i]); found += col[i] >= 0; }
     if (!found) { dp_bz_free(&m); return bk2_parse_positional(log, n, bk, out, err, errsz); }
@@ -49,7 +48,7 @@ static int bk2_parse(const uint8_t *log, size_t n, const DpBk2 *bk, DpMdMovie *o
     out->pads = malloc(m.nframes ? m.nframes : 1);
     if (!out->pads || !m.nframes) { dp_bz_free(&m); snprintf(err, errsz, "BK2 has no input frames"); return 0; }
     for (uint32_t f = 0; f < m.nframes; f++) {
-        uint8_t v = 0;   /* bit0 U, 1 D, 2 L, 3 R, 4 B, 5 C, 6 A, 7 Start */
+        uint8_t v = 0;   /* bit0 U, 1 D, 2 L, 3 R, 4 A, 5 B, 6 C, 7 Start */
         for (int i = 0; i < 8; i++) if (dp_bz_held(&m, f, col[i])) v |= (uint8_t)(1u << i);
         out->pads[f] = v;
     }

@@ -15,6 +15,14 @@ def build_md(out):
         z.writestr("Header.txt", "MovieVersion BizHawk v2.0\nPlatform GEN\nSHA1 00000000000000000000000000000000\n")
         z.writestr("Input Log.txt", "[Input]\nLogKey:#Power|Reset|#P1 Up|P1 Down|P1 Left|P1 Right|P1 A|P1 B|P1 C|P1 Start|P1 X|P1 Y|P1 Z|P1 Mode|\n"
                    + "|..|............|............|\n" * 3 + "|..|.......S....|............|\n" + "[/Input]\n")
+    for named in range(2):
+        buttons = "CBA" if named else "ABC"
+        key = "LogKey:#Power|Reset|#P1 Up|P1 Down|P1 Left|P1 Right|P1 C|P1 B|P1 A|P1 Start|\n" if named else ""
+        rows = "".join("|..|...." + "." * i + b + "." * (2-i) + ".|........|\n"
+                       for b in "ABC" for i in [buttons.index(b)])
+        with zipfile.ZipFile(os.path.join(out, f"fix_md_buttons{named}.bk2"), "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("Header.txt", "MovieVersion BizHawk v2.0\nPlatform GEN\n")
+            z.writestr("Input Log.txt", "[Input]\n" + key + rows + "[/Input]\n")
     header[22] = 0x40
     with open(os.path.join(out, "fix_md_movie_state.gmv"), "wb") as f:
         f.write(header + bytes([0xFF, 0xFF, 0xFF]))

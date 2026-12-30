@@ -75,6 +75,11 @@ static int64_t md_rom_index(DpMachine *m, uint32_t a) {
 }
 
 // one instruction: max_steps 1; a cut or fault reports no progress
+static int md_advance_frame(DpMachine *m, int draw) {
+    (void)draw;
+    return dp_mdmach_advance_frame(((MdMachWrap *)m->impl)->m);
+}
+
 static int md_run(DpMachine *m) {
     MdMachWrap *w = m->impl;
     int cut = 0, fault = 0;
@@ -351,6 +356,7 @@ DpMachine *dp_machine_md(DpMdMach *impl) {
     m->data_dest = md_data_dest;
     m->copy_dest = md_copy_dest;
     m->frame = md_frame;
+    m->advance_frame = md_advance_frame;
     m->audio_read = md_audio_read;
     m->render = md_render;   // the VDP renders from its state on demand: no watch switch
     m->plat = dp_md_platform();

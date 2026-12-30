@@ -255,6 +255,37 @@ static const char *field_label(const DpDmNames *nm, const char *block, uint32_t 
     return buf;
 }
 
+/* A differing stack slot may be the only trace of a call still in
+ * progress. Only report even return PCs following a direct BSR or JSR. */
+static uint32_t be_long(const uint8_t *p) {
+    return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | p[2] << 8 | p[3];
+}
+static void return_sites(FILE *out, const DpDsyOptions *o, const Blk *a, const Blk *b, unsigned limit) {
+    FILE *rom = fopen(o->m68k_rom, "rb");
+    if (!rom) { fprintf(out, "  cannot open M68K ROM: %s\n", o->m68k_rom); return; }
+    for (uint32_t k = 0; limit && k + 4u <= a->len && k + 4u <= b->len; k += 2) {
+        if (!memcmp(a->d + k, b->d + k, 4)) continue;
+        unsigned j = 0;
+        while (j < 4 && !ignored(o, a->name, k + j)) ++j;
+        if (j != 4) continue;
+        for (int side = 0; side < 2 && limit; ++side) {
+            uint32_t pc = be_long((side ? b : a)->d + k);
+            uint8_t op[6];
+            if (pc < 6 || pc > 0xffffff || (pc & 1) || fseek(rom, pc - 6, SEEK_SET) ||
+                fread(op, 1, 6, rom) != 6) continue;
+            uint32_t target, size;
+            if (op[0] == 0x4e && op[1] == 0xb9) { target = be_long(op + 2); size = 6; }
+            else if (op[2] == 0x61 && !op[3]) { target = pc - 2 + (int16_t)(op[4] * 256 + op[5]); size = 4; }
+            else if (op[4] == 0x61 && op[5]) { target = pc + (int8_t)op[5]; size = 2; }
+            else continue;
+            fprintf(out, "    possible M68K return %c +%04x: %06x -> %06x, return %06x\n",
+                    side ? 'B' : 'A', k, pc - size, target & 0xffffff, pc);
+            --limit;
+        }
+    }
+    fclose(rom);
+}
+
 int dp_dsy_compare(const char *pa, const char *pb, DpDsyOptions *o, FILE *out, uint32_t *compared) {
     if (dp_dsy_is_hash(pa) || dp_dsy_is_hash(pb)) return dp_dsh_compare(pa, pb, o, out, compared);
     DsyReader fa = {0}, fb = {0};
@@ -405,6 +436,7 @@ int dp_dsy_compare(const char *pa, const char *pb, DpDsyOptions *o, FILE *out, u
             uint32_t first = 0, d = block_diffs(o, &a->b[i], y, &first);
             if (!d) continue;
             fprintf(out, "  block %-10s %u byte(s) differ (len A %u, B %u), first at +%04x%s\n", a->b[i].name, d, a->b[i].len, y->len, first, field_label(names, a->b[i].name, first, a->b[i].d, y->d, a->b[i].len < y->len ? a->b[i].len : y->len, lbl, sizeof lbl));
+            if (o->m68k_rom && !strcmp(a->b[i].name, "wram")) return_sites(out, o, &a->b[i], y, show);
             unsigned shown = 0;
             if (o->ranges && !strcmp(a->b[i].name, "image")) {   // the picture: differing pixels per scanline (320 px of 3 bytes)
                 const uint32_t m = a->b[i].len < y->len ? a->b[i].len : y->len;

@@ -1744,3 +1744,12 @@ Suite M3 prévue sur les 1 822 lectures impaires de SUB.W/L.
 - `ctest --test-dir build-nolto -R '^(core($|_)|coverage$|rtcode_|md_|saturn_sound_byte)'` : 134/134.
 - `tests/m68k_flow.py`, contrôles séparés par plateforme et graine (68000, 68001) : 27/27 MD et 27/27 Neo Geo.
 - Synchronisation des films M3 et M5 reportée à la demande du propriétaire. Aucun rejeu dans cette étape.
+
+## 30 décembre 2026 — M3, Ristar JP 5863M
+- Départ deepeel d8d1397e et m0boy 6c80124b. TASVideos via `tasdb emu` confirme BizHawk 2.9.1 et 101 912 trames.
+- `desync --m68k-rom` sur ristar3 distingue les appels $04BC et $04B8 à la trame 158. Profil vidéo et Z80 m0boy 9f34026a.
+- Correction A/B/C des deux lecteurs BK2. À 1 100, l’appui B ne diverge plus hors de la page $FD00.
+- `deepeel desync output/m68k-m3/ristar5/t0-{m0boy,source}.dsy --ranges` donne le premier écart à 165 ($FDF3, $80 contre $60).
+- À 1 600, 21 octets différents entre $FD11 et $FD31. Comparaison intégrale sous Xvfb refusée par la revue automatique (quota).
+- Quatre tests CTest ciblés verts après réédition des liens avec les bibliothèques existantes. Ninja bloqué par m0boy-tas-compat.patch côté GB.
+- Suite : mesurer l’avance de la boucle d’écriture à 165 avant de reprendre le film entier.

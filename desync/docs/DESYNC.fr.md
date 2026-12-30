@@ -62,3 +62,10 @@ target_link_libraries(mon_emulateur PRIVATE libdsy4)
 ```
 
 Les enquêtes menées avec l'outil restent dans la documentation de deepeel.
+
+### Retours du 68000
+Avec `--m68k-rom chemin.bin`, la comparaison cherche dans les mots longs divergents
+de WRAM des adresses de retour possibles après BSR court ou long de 16 bits ou JSR absolu long.
+La ROM doit être linéaire et commencer à l’adresse zéro. Chaque ligne indique le côté,
+le décalage en RAM, le site d’appel, sa cible et le retour. Une donnée peut aussi
+ressembler à une adresse de retour. Ces indices ne changent pas le verdict.

@@ -15,7 +15,7 @@ Ce fichier suffit pour reprendre après une remise à zéro. Ne lire que lui et 
   journal, commiter, pousser, le dire et s’arrêter.
 
 ## État au 30 décembre 2026
-M0 à M6 terminés hors synchronisation des TAS. **Reportés sur demande** : diagnostic M3 et rejeux M5.
+M0 à M6 terminés hors synchronisation des TAS. M3 repris sur Ristar JP. Rejeux M5 reportés.
 Coûts à ne pas faire reculer (instructions hôte par instruction invitée) : `bench_md` 29,74
 (29,52 avant le test de privilège), `bench_neogeo68k` 21,50.
 
@@ -42,8 +42,8 @@ Fait : unaires, ADD, SUB, AND, OR, EOR, EORI, ADDX et SUBX longs en mémoire. Av
 d’ordre sont éliminés et toute régression hors vecteur 3 fait échouer `m68k_vectors_test`.
 Fait : BRA/Bcc, BSR, DBcc, JMP, JSR, RTS, RTR et RTE (`43180179`). Les 8 026 lectures d’instruction fautives concordent.
 Vecteur 3 terminé sur SingleStepTests (m0boy `16d81b3a`), 317 500/317 500 conformes, ordre compris. Formes MD et Neo Geo validées sur 362 040 exécutions chacune.
-M3 films (BizHawk 2.9.1) : 9785S WRAM dès 1, Ristar JP 5863M dès 158. Suite : isoler la cause avec
-`deepeel desync inspect output/m68k-m3/ristar3` (pilote `tools/md_bizhawk.py`). 5121M exige une autre révision.
+M3 BizHawk 2.9.1, Ristar JP 5863M, m0boy 9f34026a, boutons BK2 corrigés. Suite : expliquer $FDF3 à 165
+avec `deepeel desync output/m68k-m3/ristar5/t0-{m0boy,source}.dsy --ranges` (1 600 trames). 9785S dès 1, 5121M autre version.
 M2 WRAM MD : profils `# m68k-ram` de deepeel et `md_pc`, variante majoritaire gardée instruction par instruction.
 `md_wram_chain` vérifie le repli sur modification puis le retour au natif, en fidèle et portage.
 

@@ -2864,6 +2864,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
 #undef A
             av[n] = NULL;
             // the child applies the recorder's compatibility settings itself (src/core/tasopen.c): none may leak into it from ours
+            if (getenv("DP_MD_GPGX_BUS")) { unsetenv("DP_MD_GPGX_BUS"); unsetenv("DP_MD_CLOWN_CLOCK"); }
             unsetenv("DP_MD_GENS"); unsetenv("DP_TAS_PAD_SHIFT"); unsetenv("DP_TAS_PAD_SHIFT_FROM"); unsetenv("DEEPEEL_TAS_RTCOFF");
             const double spawn0 = dp_trace_ms();
             t->t0 = tnow; t->slot = is_film(t) ? -1 : free_slot(tk, stk.nt); t->pid = spawn(exe, av, t->log); stack_launched(&stk, t);

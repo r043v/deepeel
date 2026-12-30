@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include "../src/core/cart_md.h"
 #include "../src/mach/mdmach.h"
+#include "../src/platform/md/movie.h"
 #include "../src/platform/md/trace.h"
 #include "../src/platform/md/md_registry.h"
 
@@ -20,6 +21,13 @@ static void snapshot_end(void *user, uint32_t pc, uint32_t next, unsigned len) {
 
 int main(int argc, char **argv) {
     char path[512], err[128];
+    for (int named = 0; named < 2; named++) {
+        DpMdMovie movie = {0};
+        snprintf(path, sizeof path, "%s/fix_md_buttons%d.bk2", argc > 1 ? argv[1] : ".", named);
+        CHECK(dp_md_movie_load(path, &movie, err, sizeof err));
+        CHECK(movie.frames == 3 && movie.pads[0] == 16 && movie.pads[1] == 32 && movie.pads[2] == 64);
+        dp_md_movie_free(&movie);
+    }
     snprintf(path, sizeof path, "%s/fix_md_dma.md", argc > 1 ? argv[1] : ".");
     DpMdCart c;
     CHECK(dp_md_cart_load(&c, path, err, sizeof err) == 0);
