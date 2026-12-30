@@ -71,6 +71,16 @@ cœur actuel. Le natif change la façon de calculer, pas le résultat. Aucune to
 - Minuteries A et B, drapeaux, busy : calculés à partir des dates. Une lecture d'état ne force plus de rendu.
 - Le CSM (la minuterie A déclenche des touches) devient un évènement daté de la file.
 - **Fini quand** : essais différentiels aléatoires d'écritures et de lectures, identiques à l'ancien cœur.
+- **Fait (30/12)** : `md_ym_timers_jump` — les minuteries de n échantillons en un saut (compteurs, drapeaux collants,
+  séquence CSM), exactement ce que le pas à pas donne ; la puce tient deux flux (`count` rendu, `timed` compté), une
+  lecture d'état saute les minuteries à sa date sans synthèse. Le CSM arrive aux rendus en **séquences datées** (un
+  premier échantillon et une période, fusionnées tant que la période tient) ; l'appui d'un débordement survit à un
+  changement de mode de l'écriture intercalée, comme le pas à pas. Le busy reste côté machine : sa fenêtre
+  (32×6×7 horloges maître) fait 4/3 d'échantillon, qu'une date d'échantillon ne peut pas porter. Test
+  `megadrive_md_chip_state` : journaux aléatoires (écritures, lectures dont loin devant, rendus, écritures datées au
+  futur) — chaque octet de status à la lecture, le PCM complet et l'état YM entier (comparaison mémoire : compteurs,
+  drapeaux, enveloppes, phases) identiques à la référence pas à pas ; l'ablation `md_chip_skip` garde les mêmes
+  minuteries et drapeaux.
 
 ### 3. YM2612 par blocs
 - Entre deux évènements : canal par canal sur tout le bloc, registres en locales, opérateurs silencieux réduits à leur
@@ -78,6 +88,17 @@ cœur actuel. Le natif change la façon de calculer, pas le résultat. Aucune to
 - Couvrir LFO, SSG-EG, canal 3 spécial, rétroaction, DAC, panoramique, défaut du DAC 9 bits.
 - **Fini quand** : identique à l'octet sur journaux aléatoires et réels, `megadrive_ym2612_matches_ymfm` réussi, coût
   mesuré.
+- **Fait (30/12)** : `md_ym_block` — LFO et compteur d'enveloppe rejoués en tableaux/locales pour le segment, canaux
+  sur tout le bloc (registres en locales, neuf boucles inlinées : huit algorithmes + DAC), opérateurs silencieux à la
+  seule enveloppe, canal sans touche et au plancher réduit à la navette de rétroaction et à l'échelle constante ;
+  l'ordre pas à pas de chaque canal (touches, enveloppe, SSG-EG, phase, navette S1) est conservé et les canaux
+  s'additionnent dans le même ordre. La puce découpe le rendu aux écritures datées (registres fixes entre deux). La
+  Neo Geo reste à l'échantillon (`md_ym_sample_opnb`) — son OPNB a ses ADPCM et son SSG entrelacés par échantillon ;
+  à voir à l'étape 7 si la mesure le demande. Identité : le test différentiel de l'étape 2 sert d'oracle (PCM et
+  état YM identiques à l'octet, découpe de blocs comprise), journal réel de Sonic rejoué (`2a20a82e`), banc réel
+  Sonic (`audio_hash=8042815b`, `native_hits=878768` identiques), `megadrive_ym2612_matches_ymfm`, NG
+  `native_parity`. Coût : la mesure complète est reprise en fin de plan (la passe Sonic isolée de cette session est
+  dans le bruit, machine chargée) ; le cœur passé au bloc, l'étape 5 bloquera le tuyau.
 
 ### 4. PSG par blocs
 - Calculer les fronts au lieu de compter à 223,7 kHz ; bruit à registre 16 bits (variante Sega) conservé.
@@ -139,13 +160,13 @@ Réserves de lecture :
 |---|---|
 | 0. instruments et mesure | **fait** (journal PSG+YM, rejoueur, table ci-dessus) |
 | 1. interface | **fait** (`md_chip.h`, Mega Drive et Neo Geo derrière, empreintes inchangées) |
-| 2. état sans synthèse | à faire |
-| 3. YM2612 par blocs | à faire |
+| 2. état sans synthèse | **fait** (`md_ym_timers_jump`, lectures sans rendu, CSM en séquences datées) |
+| 3. YM2612 par blocs | **fait** (`md_ym_block`, la puce découpe aux écritures, empreintes inchangées) |
 | 4. PSG par blocs | à faire |
 | 5. mélange | à faire |
 | 6. portage | à faire |
 | 7. vitesse | à faire |
 
-Prochaine action : étape 2, état sans synthèse — minuteries A et B, drapeaux et busy calculés à partir des dates
-(une lecture d'état ne force plus de rendu), le CSM devenant un évènement daté de la file ; essais différentiels
-aléatoires d'écritures **et de lectures** identiques à l'ancien cœur.
+Prochaine action : étape 4, PSG par blocs — calculer les fronts au lieu de compter à 223,7 kHz (bruit à registre
+16 bits variante Sega conservé), mutualiser avec le PSG des SG, SMS et Game Gear (variantes en paramètre) ;
+identique à l'octet sur Mega Drive **et** Sega 8 bits.

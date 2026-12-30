@@ -1146,3 +1146,40 @@ la première différence WRAM passe de la trame 158 à 165. La synchronisation r
   bruit ±0,04 entre deux runs. Son total ~0,21-0,24 ms/trame sur les trois jeux, dominé par la synthèse YM2612.
 - deepeel : `mdmach.c` (`m->chip.ym.addr`), `neogeo_dsy.c` (`s->audio.regs`) ; build propre. Reste : étape 2 (état
   sans synthèse : minuteries, drapeaux, busy calculés aux dates, CSM en évènement daté).
+
+## 30 décembre 2026 — Son Mega Drive : état sans synthèse, YM2612 par blocs (étapes 2 et 3 du [plan](PLAN-PORTAGE-SON.fr.md))
+
+- Étape 2 — `md_ym2612.c` scindé : `ym_body` (la synthèse d'un échantillon, après les touches) et `md_ym_timers_jump`
+  (les minuteries de n échantillons en un saut : compteurs, drapeaux collants, séquence CSM — les deux compteurs sont
+  sous leur débordement, premier débordement, période et reste suffisent). `md_chip.h` tient deux flux : `count`
+  (rendus) et `timed` (minuteries comptées) ; `md_chip_status` saute les minuteries à sa date **sans synthèse**,
+  en découpant aux écritures datées de la file (chaque saut voit ses registres). Le CSM arrive aux rendus en
+  séquences datées (premier échantillon, période ; les séquences se fusionnent tant que les dates s'alignent, la
+  table ne déborde pas) ; l'appui posé par un débordement survit au changement de mode d'une écriture intercalée,
+  comme au pas à pas. Le busy reste posé à l'émission côté machine : sa fenêtre (32×6×7 horloges maître) fait 4/3
+  d'échantillon, qu'aucune date d'échantillon ne porte. `md_chip_ym_reset` (ligne de reset Z80) purge la file, tue
+  les séquences CSM et recale le flux de minuteries.
+- Étape 3 — `md_ym_block` : entre deux écritures, les canaux tournent canal par canal sur tout le bloc — LFO et
+  compteur d'enveloppe rejoués une fois pour le segment, registres en locales, neuf boucles inlinées (huit
+  algorithmes + DAC), opérateurs silencieux réduits à l'enveloppe, canal sans touche au plancher réduit à la navette
+  de rétroaction et au pas d'échelle constant. Chaque canal garde l'ordre pas à pas (touches, enveloppe, SSG-EG,
+  phase, navette S1) ; les canaux ne partagent aucun état mutable, les sorties s'additionnent dans le même ordre.
+  `md_chip_render` découpe aux écritures datées et nourrit `md_ym_block` par tronçons (table CSM par échantillon).
+  La Neo Geo reste à l'échantillon (ADPCM et SSG entrelacés) ; retour possible à l'étape 7.
+- Test `megadrive_md_chip_state` (nouveau) : journaux aléatoires — écritures (minuteries et 0x27 pondérés, recharges
+  biaisées courtes), lectures dont à des milliers d'échantillons (le saut), rendus, écritures datées au futur qui
+  découpent les blocs — contre la référence pas à pas (file FIFO vidée à chaque borne d'échantillon,
+  `md_ym_sample`) : **chaque octet de status, le PCM complet et l'état YM entier (memcmp : compteurs, drapeaux,
+  enveloppes, phases, LFO) identiques**, 4 graines dont une ablation `md_chip_skip` (mêmes minuteries, mêmes
+  drapeaux). Un seed fait aussi jouer les lectures loin devant puis le rattrapage par blocs.
+- Identité réelle : journal Sonic rejoué `2a20a82e` ; banc Sonic régénéré `audio_hash=8042815b`,
+  `native_hits=878768`, `run_hash=8cdc1f95` identiques (y compris passes ablation : `NOPSG 50e564c1` stable,
+  `NOYM` hash de pile non initialisée — contenu sans signification, variable d'un build à l'autre ;
+  `NOZ80` diverge, attendu) ; `megadrive_ym2612_matches_ymfm`, `megadrive_audio_replay` (NTSC×2+PAL),
+  `neogeo_hardware_behaviour`, `neogeo_native_parity` verts. `megadrive_sonic_pc_native` : même échec natif
+  pré-existant (compteurs identiques à l'audit d'étape 0), l'assertion de rejeu passe.
+- Protocole du banc noté : la couverture `deepeel` v1 fraîche (`md_pc --coverage` sur une passe interprétée de 1 800
+  trames, puis re-génération avec `--coverage`) donne 336 régions natives / 5 702 instructions ; sans elle,
+  0 région — tout à l'interpréteur, empreintes sans rapport. La mesure complète du coût (trois jeux) est reprise en
+  fin de plan ; les passes de cette session portaient une charge parallèle.
+- Reste : étape 4 (PSG par blocs, mutualisé SG/SMS/GG).
