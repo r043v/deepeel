@@ -1567,3 +1567,12 @@ Sur 317 500 vecteurs, 261 894 identiques, 0 inversion, 0 faux et 55 606 erreurs 
 - Sur 9 064 lectures en espace programme, l’opcode distingue 1 038 opérandes relatifs au PC et 8 026 lectures d’instruction.
 - Total du vecteur 3 avec les opérandes inclus dans les 45 134 lectures de données et 2 446 écritures, aucun accès inconnu.
 - 0/55 606 conformes pour le vecteur 3 encore à implémenter. Les 261 894 autres concordent, ordre compris.
+
+### 30 décembre 2026 — M3, BRA et Bcc vers une cible impaire
+- Départ deepeel `e576a80d`, m0boy `dc95e245`. Changement m0boy `de3221fa`.
+- Trame de 14 octets, PC initial + 2, état spécial selon le mode initial, 60 cycles hors attentes.
+- `ninja -C build -j6 m68k_runtime_test m68k_vectors_test m68k_forms_md_test m68k_forms_ng_test` dans m0boy.
+- `../m0boy/build/bin/m68k_vectors_test --show 0 output/m3-stream`, SingleStepTests `64b25311`, bilan `output/m3-branch.log`.
+- 670/670 erreurs Bcc conformes, ordre compris, 261 894 autres cas hors vecteur 3 inchangés. Restent 54 936 erreurs.
+- Le décodeur rejetait les cibles impaires avant émission. Après correction, 1 308 appels à `m68k_branch_error` par fichier C MD et NG.
+- `ctest --test-dir build -j3 -R '^m68k_(runtime|forms_md|forms_ng)$' --output-on-failure` dans m0boy, 3/3 en 55,04 s.
