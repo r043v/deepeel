@@ -930,3 +930,11 @@ int dp_dos_can_step(DpMachine *m) {
     d->stop_opcode = dos_hle_read(d, d->x86.eip);
     return 0;
 }
+
+int dp_dos_is_le(const uint8_t *image, size_t size) {
+    uint8_t *ram = calloc(DOS_RAM, 1);
+    DosLeEntry entry;
+    int le = ram && dos_le_load(image, size, ram, NULL, DOS_RAM, &entry) == DOS_LE_OK;
+    free(ram);
+    return le;
+}

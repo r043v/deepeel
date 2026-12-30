@@ -466,3 +466,11 @@ un enregistrement par trame. Vérifié sans écran sur la fixture LE rendue bouc
 Non essayé avec un vrai clavier ni un vrai jeu. Restent : pas d’états sauvegardés en DOS, et l’hôte des projets générés
 (`dos_gen_host.c`) n’a pas de fenêtre.
 
+
+## Étape 5, LE reconnu avant MZ — 30 décembre 2026
+
+Un programme LE porte un stub MZ : la campagne et `dos_native_host` retenaient le stub. L’image LE est maintenant
+validée d’abord (`dp_dos_is_le`), la campagne lance `dos explore-hle` et les deux annoncent le mode. L’oracle reste
+sélectionnable : `deepeel dos explore` et `dos_native_host --real`. Vérifié sur la fixture LE (campagne d’une seconde :
+116 octets observés, hôte publié en « flat LE ») ; `core_dos` et `dos_native_chain` passent. Restent pour l’étape 5 :
+publier un natif recompilé plutôt que l’hôte interprété, et les fonctions DOS chaudes en portage.

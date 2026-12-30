@@ -1,7 +1,8 @@
 // dos_native_host: the native host of a DOS program, the last link of `deepeel PROGRAM.EXE` on DOS.
 // It embeds deepeel's own DOS machine (real-mode MZ/COM, or the flat LE/DPVI loader), so the chain
 // ROM -> native executable exists where m0boy has a DOS runtime but no x86 recompiler.
-//   dos_native_host PROGRAM[.EXE|.COM] [--steps N] [--frames N] [--capture FILE.dsy [--capture-from STEP] [--capture-every N]]
+//   dos_native_host PROGRAM[.EXE|.COM] [--real] [--steps N] [--frames N] [--capture FILE.dsy [--capture-from STEP] [--capture-every N]]
+// A flat LE program runs as LE; --real runs its MZ stub instead.
 // --capture records the machine before each instruction (the reference side of `deepeel desync`).
 #include <ctype.h>
 #include <stdio.h>
@@ -26,15 +27,17 @@ static uint8_t *read_file(const char *path, size_t *size) {
 
 int main(int argc, char **argv) {
     if (argc < 2) {
-        fprintf(stderr, "usage: dos_native_host PROGRAM[.EXE|.COM] [--steps N] [--frames N] [--capture FILE.dsy [--capture-from STEP] [--capture-every N]]\n");
+        fprintf(stderr, "usage: dos_native_host PROGRAM[.EXE|.COM] [--real] [--steps N] [--frames N] [--capture FILE.dsy [--capture-from STEP] [--capture-every N]]\n");
         return 2;
     }
     const char *rom = argv[1];
     uint64_t steps = 100000000ull, capture_from = 0, capture_every = 1;
     const char *capture = NULL;
+    int real = 0;
     for (int i = 2; i < argc; i++) {
         if (!strcmp(argv[i], "--steps") && i + 1 < argc) steps = strtoull(argv[++i], NULL, 0);
         else if (!strcmp(argv[i], "--frames") && i + 1 < argc) steps = strtoull(argv[++i], NULL, 0) * DOS_FRAME_STEPS;
+        else if (!strcmp(argv[i], "--real")) real = 1;
         else if (!strcmp(argv[i], "--capture") && i + 1 < argc) capture = argv[++i];
         else if (!strcmp(argv[i], "--capture-from") && i + 1 < argc) capture_from = strtoull(argv[++i], NULL, 0);
         else if (!strcmp(argv[i], "--capture-every") && i + 1 < argc) capture_every = strtoull(argv[++i], NULL, 0);
@@ -46,8 +49,9 @@ int main(int argc, char **argv) {
     const char *base = strrchr(rom, '/'); base = base ? base + 1 : rom;
     const char *dot = strrchr(base, '.');
     const int com = dot && !strcasecmp(dot, ".com");
-    DpMachine *m = dp_machine_dos(image, size, com, base, NULL, 0);
-    if (!m) m = dp_machine_dos_hle(image, size, rom);   // a flat LE/DPMI program, not real-mode MZ
+    const int le = !real && dp_dos_is_le(image, size);   // checked first: an LE program carries an MZ stub
+    DpMachine *m = le ? dp_machine_dos_hle(image, size, rom) : dp_machine_dos(image, size, com, base, NULL, 0);
+    if (m) fprintf(stderr, "dos_native_host: mode: %s, interpreted\n", le ? "flat LE" : "real mode MZ/COM");
     if (!m) {
         fprintf(stderr, "dos_native_host: cannot load %s (MZ/COM real mode or flat LE)\n", rom);
         free(image);

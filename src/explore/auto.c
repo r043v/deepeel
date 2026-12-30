@@ -19,6 +19,7 @@
 #include "profile_set.h"
 #include "../core/platforms.h"
 #include "../core/machine.h"
+#include "../core/dpmachine.h"
 #include "core.h"
 #include "tas.h"
 #include "xpose.h"
@@ -299,6 +300,17 @@ static int cmp_movie(const void *a, const void *b) {
 static uint8_t *read_rom(const char *path, size_t *n) {   // a Game Boy ROM file, NULL if it is not of a plausible size
     FILE *f = fopen(path, "rb"); struct stat sb; uint8_t *d = NULL;
     if (f && !fstat(fileno(f), &sb) && S_ISREG(sb.st_mode) && sb.st_size >= 0x8000 && sb.st_size <= (16 << 20)) {
+        d = malloc((size_t)sb.st_size);
+        if (d && fread(d, 1, (size_t)sb.st_size, f) != (size_t)sb.st_size) { free(d); d = NULL; }
+        if (d) *n = (size_t)sb.st_size;
+    }
+    if (f) fclose(f);
+    return d;
+}
+// The whole DOS program: read_rom above refuses the small ones a DOS program can be.
+static uint8_t *read_dos(const char *path, size_t *n) {
+    FILE *f = fopen(path, "rb"); struct stat sb; uint8_t *d = NULL;
+    if (f && !fstat(fileno(f), &sb) && S_ISREG(sb.st_mode) && sb.st_size > 0 && sb.st_size <= (32 << 20)) {
         d = malloc((size_t)sb.st_size);
         if (d && fread(d, 1, (size_t)sb.st_size, f) != (size_t)sb.st_size) { free(d); d = NULL; }
         if (d) *n = (size_t)sb.st_size;
@@ -2181,6 +2193,15 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     }
     plat = dp_platform_find(platform);
     if (!plat || !plat->exts) { note("no campaign for platform %s\n", platform); return 2; }
+    if (!strcmp(platform, "dos")) {   // an LE program carries an MZ stub: its workers must not explore the stub
+        static Plat le_plat;
+        size_t n = 0;
+        uint8_t *image = read_dos(rom, &n);
+        const int le = image && dp_dos_is_le(image, n);
+        free(image);
+        if (le) { le_plat = *plat; le_plat.cli[1] = "explore-hle"; plat = &le_plat; }
+        note("DOS mode: %s\n", le ? "flat LE" : "real mode MZ/COM");
+    }
     // The coverage union is indexed by ROM bytes.  Its size is the program image's, known before any child runs for
     // every platform whose file is the image.  Neo Geo coverage indexes the assembled cartridge (a zip holds several
     // ROMs) and a Saturn disc is a container the image walk owns: those discover their size from the children.
