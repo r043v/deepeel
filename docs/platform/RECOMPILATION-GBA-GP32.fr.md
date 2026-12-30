@@ -53,7 +53,11 @@ Intégration m0boy `63d60403` validée. Le port AOT GP32 produit le même
 binaire j59 que le prototype, avec −5,58 % d’instructions hôte en médiane
 sur la nouvelle série. Parité j59 confirmée, j58 et trois ZPK inchangés.
 
-Prochaine action — relever les fonctions les plus coûteuses après intégration sur j59 1801–2200 avec deux périodes d’échantillonnage perf.
+Après intégration, `armv4t_block` arrive en tête (12,97 à 13,38 % des
+échantillons), accès mémoire intégrés compris. Plus de 99 % de ses
+échantillons proviennent de la copie de `app.part002.c`.
+
+Prochaine action — localiser dans le désassemblage de cette copie de `armv4t_block` les chemins les plus échantillonnés sur les deux captures multi de j59.
 
 ### Historique des contrôles du 28 décembre
 

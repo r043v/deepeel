@@ -1087,3 +1087,40 @@ GP32_VERIFY_MEDIA=1, DEEPEEL_EVLOG et desync evdiff.
 puis multi dans le même ordre alterné. Avant 15 818 000 023, 15 817 653 701,
 15 817 447 210 instructions. Après 14 934 273 231, 14 933 578 650,
 14 934 956 428. Médiane −5,58 %. Médias et vblanks identiques aux six passages.
+
+### 31 décembre 2026 — Étape 14, profil après spécialisation des transferts multiples
+
+memscan `0cc87213` et m0boy `63d60403` à jour après pull --ff-only.
+Depuis /tmp/j59/window14, SDL factice, j59 1801–2200, n = 1000003 puis 500009.
+
+```sh
+cmp ../port/replay ../multi/replay
+GP32_PERF=1 GP32_VERIFY_MEDIA=1 perf record --no-buildid-cache --control=fifo:control,ack -D -1 -e instructions:u -c "$n" -o "multi-$n.data" ../port/replay "$J" - ../checkpoint.state ../inputs 2200
+cmp media.tsv ../longref/media.tsv
+cmp vblanks ../longport/vblanks
+perf script -i multi-$n.data -F ip,sym,symoff >multi-$n.txt
+perf report --stdio -i multi-$n.data --percent-limit 99
+perf script --show-mmap-events -i multi-$n.data | grep -m1 'MMAP.*replay'
+readelf -Ws ../port/replay | grep -E 'FILE .* app.*\.c$| armv4t_block$'
+python3 multi-count.py
+```
+
+| Fonction, copies réunies | Période 1 000 003 | Période 500 009 |
+|---|---:|---:|
+| armv4t_block | 1 998 (13,38 %) | 3 875 (12,97 %) |
+| region_arm_0c21b000 | 1 216 (8,14 %) | 2 554 (8,55 %) |
+| arm920t_aot_run | 1 043 (6,99 %) | 2 093 (7,01 %) |
+| s3c2400_run | 1 039 (6,96 %) | 1 764 (5,91 %) |
+| near_line | 1 026 (6,87 %) | 2 344 (7,85 %) |
+| main | 748 (5,01 %) | 1 493 (5,00 %) |
+| color | 673 (4,51 %) | 1 634 (5,47 %) |
+
+14 931 puis 29 868 échantillons sans perte, dont 266 puis 856 sans symbole,
+inclus dans les totaux. Les régions ARM réunies représentent 25,39 et 25,47 %.
+En soustrayant de chaque IP le déplacement dans le symbole et la base ELF
+(0x55935b3c4000 puis 0x557417946000), la copie de armv4t_block de app.part002.c
+(0x3c54f0, 1 960 octets) reçoit 1 986 puis 3 846 échantillons. Ces chiffres
+incluent les accès mémoire désormais intégrés dans la boucle. Aucun échantillon
+attribué séparément à gp32_access. Deux fois 100 971 817 pas, zéro repli et
+zéro exception, médias et vblanks identiques. Aucun code modifié, j58 et
+les ZPK non rejoués pour ce profil.
