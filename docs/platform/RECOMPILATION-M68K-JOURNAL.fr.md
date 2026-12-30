@@ -1710,3 +1710,13 @@ Suite M3 prévue sur les 1 822 lectures impaires de SUB.W/L.
 - `../m0boy/build/bin/m68k_vectors_test --show 4 output/m3-stream` sur SingleStepTests `64b25311` en mémoire.
 - 21 538 → 40 403/55 606 erreurs d’adresse conformes (+18 865), aucun écart sur les 261 894 autres vecteurs.
 - Restent 15 203 écarts dont 327 CMPM. Suite CMPM, ADDX et SUBX à deux opérandes mémoire.
+
+### 30 décembre 2026 — M3, fin du vecteur 3 sur SingleStepTests
+- Départ après `git pull --rebase`, deepeel `fed0cdf6`, m0boy `8ec832d0`. Correction m0boy `16d81b3a`.
+- Les 15 203 écarts restants concernaient CMPM, ADDX, SUBX, UNLK, CHK, MOVE, MOVEA, MOVEM et SR/CCR.
+- Interpréteur et C produit vérifient chaque opérande. MOVE conserve les effets déjà acquis à la faute, y compris le préchargement en pré-décrément mot.
+- Dans m0boy, `ninja -C build -j6 m68k_runtime_test m68k_vectors_test m68k_forms_md_test m68k_forms_ng_test`.
+- `../m0boy/build/bin/m68k_vectors_test --show 4 output/m3-stream` sur SingleStepTests `64b25311` en mémoire, 55 606/55 606 fautes et 261 894/261 894 autres cas conformes, ordre compris.
+- `ctest --test-dir build -j3 -R '^m68k_(runtime|forms_md|forms_ng)$' --output-on-failure` réussit (3/3, 64,64 s), 362 040 exécutions par machine.
+- `ninja -C build -j6 m68k_runtime_test && build/bin/m68k_runtime_test` réussit aussi avec les contrôles ajoutés pour MOVE.W et ADDX.L.
+- Toute faute divergente fait désormais échouer le test. Les doubles fautes ne sont pas garanties par ce corpus.
