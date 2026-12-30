@@ -15,7 +15,9 @@ les médias concordent avec l’interpréteur. Témoins j58 et trois ZPK inchang
 
 Après optimisation, `s3c2400_run` représente 5,13 à 5,41 % des échantillons et `arm920t_aot_run` 5,73 à 6,24 %.
 
-Prochaine action — localiser avec `perf annotate` les instructions les plus coûteuses de `arm920t_aot_run` sur les deux profils j59 après optimisation.
+La table de sauts de `find` concentre 45 à 47 % des échantillons de `arm920t_aot_run` sur les deux profils.
+
+Prochaine action — comparer sur j59 1801–2200 le nombre d’instructions hôte du port actuel et d’un prototype de `find` par table de pointeurs ARM/Thumb pour les plages denses, à médias et événements identiques.
 
 <a id="contexte-permanent"></a>
 ## Contexte permanent — audit GBA/GP32 du 28 décembre 2026

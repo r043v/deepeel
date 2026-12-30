@@ -696,3 +696,25 @@ pas sans repli ni exception, médias identiques à la référence et vblanks
 identiques au port antérieur sur 1801–2200. La part de l’aiguilleur augmente
 dans les deux profils. L’échantillonnage seul ne permet pas de déterminer
 quelle opération explique ce changement. Aucun changement de code.
+
+### Étape 14 — sélection de page AOT, 31 décembre 2026
+
+memscan `772db39a`, m0boy `8571c8ea` après mise à jour. Réutilisation des
+deux profils j59 1801–2200, sans nouveau rejeu ni changement du port.
+
+```sh
+cd /tmp/j59/window14
+for n in 1000003 500009; do
+  perf annotate --stdio -i irq-$n.data -s arm920t_aot_run > ann$n
+  grep -B10 -A4 'e50aa:' ann$n
+done
+sed -n '128900,129050p' ../ref/app.c
+```
+
+Le décalage de 10 bits du PC et la soustraction de 0x30855 correspondent
+au switch de `find` sur les pages de 1 Kio. Sur 1 009 puis 2 196 échantillons
+locaux, le chargement du déplacement (e50a5), l’addition de la base (e50aa)
+et le saut indirect (e50ad) réunissent 470 puis 995 échantillons, soit
+46,58 % et 45,31 %. L’addition seule en reçoit 33,40 % et 34,43 %.
+Le décalage possible entre événement et interruption interdit d’attribuer
+ce coût à l’addition seule ou d’en déduire un gain attendu.
