@@ -266,3 +266,12 @@ Tests `meta_sgb_packets` et `meta_sgb_core` passés ; projet généré d’une c
 Les manettes 2 à 4 passent par `pc_frontend_players` (un enregistrement de bande par trame pour les quatre ; le fichier
 texte `--record-input` ne garde que la première) ; `meta_sgb_core` vérifie la manette 2, aucune manette réelle essayée.
 Reste : affichage sur console.
+
+## H5 : commandes hors de portée — 30 décembre 2026
+
+`SOU_TRN`, `SOUND` et `DATA_SND` s’adressent au processeur sonore de la SNES et au pilote du programme Super Game Boy,
+un micrologiciel Nintendo qu’aucun programme ne doit embarquer ; `DATA_TRN` et `JUMP` chargent puis exécutent du code
+65C816 qui appelle ce même micrologiciel. Le cœur SNES de m0boy saurait exécuter le processeur, pas remplacer ce
+programme sans le réécrire. Ces commandes restent ignorées : l’image et le jeu continuent, le son ou l’effet SNES
+manque. L’hôte compte les commandes ignorées et donne leurs numéros en fin de course (`sgb_ignored`), ce qui désigne
+les jeux concernés sans inventaire préalable ; aucun jeu réel n’a été recensé ici.
