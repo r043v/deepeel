@@ -81,11 +81,8 @@ interprété ; le portage saute les attentes, son chiffre est donc un coût par 
 |---|---:|---:|---:|---:|---:|---:|---:|
 | MSX (Gradius 2) | 8,10 M | 102,8 | 15,8 | 9,2 | 0,462 | 0,071 | 0,041 |
 | Master System (Action Fighter) | 11,18 M | 93,7 | 15,1 | 9,4 | 0,582 | 0,094 | 0,059 |
-| Game Gear (Aerial Assault) | 10,54 M | 95,6 | 17,7 | 24,1 ¹ | 0,560 | 0,104 | 0,141 ¹ |
+| Game Gear (Aerial Assault) | 10,54 M | 95,6 | 17,7 | 13,7 | 0,560 | 0,104 | 0,080 |
 | NES (Super Mario Bros) | — | — | — | — | 0,756 | 0,124 | 0,036 |
-
-¹ Défaut connu : le portage attend une ligne d'écran en avançant ligne par ligne, en repassant par tout
-l'ordonnanceur (environ la moitié du coût au profil).
 
 ### Avec rendu logiciel
 
@@ -98,5 +95,5 @@ M/trame : millions d'instructions x86 par trame. Le rendu, commun aux trois mode
 | MSX (Gradius 2) | 1,95 | 1,56 | 1,53 |
 | SG-1000 (Bomb Jack) | 1,86 | 1,53 | — |
 | Master System (Action Fighter) | 1,19 | 0,71 | 0,75 |
-| Game Gear (Aerial Assault) | 0,77 | 0,32 | 0,36 |
+| Game Gear (Aerial Assault) | 0,77 | 0,32 | 0,30 |
 | PC Engine (Bonk III) | 3,33 | 1,36 | bloqué |
