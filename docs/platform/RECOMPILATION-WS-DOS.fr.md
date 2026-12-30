@@ -397,7 +397,7 @@ cartouches qui s'arrêtent, avec une attente non reconnue et des `REP`), CTest `
 ### Non fait, non vérifié
 
 Aucun jeu réel, aucune écoute humaine. Un son échantillonné cadencé par une boucle de délai, sans timer, serait faux en
-portage. Les trames en retard du jeu d'origine disparaissent. `LODS`/`CMPS`/`SCAS` répétés restent interprétés.
+portage. Les trames en retard du jeu d'origine disparaissent. Les `LODS`/`CMPS`/`SCAS` répétés sont traduits eux aussi (m0boy `1ac28be8`, `wonderswan_random` passe ; le mode fidèle les laisse à l'interpréteur).
 
 ### Prochaine action
 
