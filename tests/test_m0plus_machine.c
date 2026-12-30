@@ -1,12 +1,42 @@
 /* The Pokitto machine of deepeel over m0boy's LPC11U68 board: pad, observers,
  * and a save state that restores the three RAM banks and the running timer. */
 #include "core/dpmachine.h"
+#include "core/dsy_capture.h"
+#include "desync/cli.h"
+#include <unistd.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 static int failures;
 #define CHECK(c) do { if (!(c)) { fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #c); ++failures; } } while (0)
+
+/* one DSY4 record of the machine, frame 1 */
+static int capture(DpMachine *m, const char *path) {
+    DpDsyWriter w;
+    if (!dp_dsy_open(&w, path)) return 0;
+    const int ok = dp_dsy_capture(&w, m, 1);
+    dp_dsy_close(&w);
+    return ok;
+}
+
+/* `desync` over two captures, its report in `text`; returns its exit code */
+static int first_difference(const char *a, const char *b, char *text, size_t cap) {
+    char *av[] = {"desync", (char *)a, (char *)b, NULL};
+    fflush(stdout);
+    FILE *out = tmpfile();
+    if (!out) return -1;
+    const int saved = dup(1);
+    dup2(fileno(out), 1);
+    const int rc = dp_desync_main(3, av);
+    fflush(stdout);
+    dup2(saved, 1);
+    close(saved);
+    rewind(out);
+    text[fread(text, 1, cap - 1, out)] = 0;
+    fclose(out);
+    return rc;
+}
 
 static unsigned writes_seen;
 static void on_write(void *user, uint32_t addr, uint8_t v) {
@@ -108,7 +138,13 @@ int main(void) {
     for (unsigned i = 0; i < count; ++i)
         CHECK(da[i].len == db[i].len && !memcmp(da[i].data, db[i].data, da[i].len));
     CHECK(da[0].data[0] != 0);           /* the loop ran */
+    char report[4096];
+    CHECK(capture(a, "m0plus_a.dsy") && capture(b, "m0plus_same.dsy"));
+    CHECK(first_difference("m0plus_a.dsy", "m0plus_same.dsy", report, sizeof report) == 0);
     b->poke(b, 0x20000100u, 0x5a);
+    CHECK(capture(b, "m0plus_fault.dsy"));
+    CHECK(first_difference("m0plus_a.dsy", "m0plus_fault.dsy", report, sizeof report) == 1);
+    CHECK(strstr(report, "wram") != NULL);
     for (unsigned i = 0; i < count; ++i)
         CHECK((memcmp(da[i].data, db[i].data, da[i].len) != 0) == (strcmp(da[i].name, "wram") == 0));
     a->close(a);
