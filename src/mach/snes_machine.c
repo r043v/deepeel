@@ -155,6 +155,67 @@ static void bus_dma(void *user, unsigned channel, uint32_t abus, uint8_t bbus, u
     }
 }
 
+/* The sound instruments (docs/platform/snes/PLAN-PORTAGE-SON.fr.md, step 0): the frame the S-DSP rendered
+ * ("audio", the ring's 32 kHz stereo) and the S-SMP's register writes ("events", desync's 16-byte rows,
+ * kind 4, the register in the argument half, clock and pc zero) — what `desync audible` and the m0boy
+ * hosts' DRP1 traces carry.  No timing is touched: the frame_flip sink only marks the ring's write
+ * cursor at the boundary, and the PCM is collected at capture time (the frame's tail samples land in
+ * the ring with the new frame's first slice, before the record is written). */
+static uint8_t *snd_events;
+static size_t snd_events_len, snd_events_cap;
+static int16_t *snd_audio;
+static size_t snd_audio_len, snd_audio_cap;
+static uint16_t snd_mark;   /* the ring's write cursor at the last frame boundary */
+static int snd_marked;
+
+static void *snd_grow(void *p, size_t *cap, size_t need, size_t size) {
+    if (need <= *cap) return p;
+    size_t c = *cap ? *cap * 2 : 4096;
+    while (c < need) c *= 2;
+    p = realloc(p, c * size);
+    if (!p) abort();
+    *cap = c;
+    return p;
+}
+
+static void snd_dsp_write(void *user, uint8_t reg, uint8_t value) {
+    (void)user;
+    snd_events = snd_grow(snd_events, &snd_events_cap, snd_events_len + 16, 1);
+    uint8_t *row = snd_events + snd_events_len;
+    memset(row, 0, 16);
+    row[4] = 4;          /* kind 4 = a register write */
+    row[6] = reg;        /* the argument half */
+    row[12] = value;
+    snd_events_len += 16;
+}
+
+static void snd_flip(void *user) {
+    (void)user;
+    snd_events_len = 0;
+    snd_mark = machine.dsp.ring_w;
+    snd_marked = 1;
+}
+
+/* dp_dm_view: the frame's samples, from the last boundary's mark */
+static const void *snd_pcm_view(void *ctx, size_t *len) {
+    (void)ctx;
+    if (!snd_marked) { *len = 0; return NULL; }
+    if (((unsigned)(snd_mark - machine.dsp.ring_r) & 8191) > 4096)
+        machine.dsp.ring_r = snd_mark;   /* a state reload or a lost consumer: resync */
+    if (machine.dsp.ring_r != snd_mark) {
+        snd_audio_len = 0;
+        unsigned guard = 8192;
+        while (machine.dsp.ring_r != snd_mark && guard--) {
+            snd_audio = snd_grow(snd_audio, &snd_audio_cap, snd_audio_len + sizeof *snd_audio, 1);
+            snd_audio[snd_audio_len / sizeof *snd_audio] = machine.dsp.ring[machine.dsp.ring_r];
+            snd_audio_len += sizeof *snd_audio;   /* the capture reads a byte length */
+            machine.dsp.ring_r = (machine.dsp.ring_r + 1) & 8191;
+        }
+    }
+    *len = snd_audio_len;
+    return snd_audio_len ? (const void *)snd_audio : NULL;
+}
+
 /* Always-on hardware history: the last instructions (with registers), register accesses and DMA
  * transfers, kept outside the machine state (diagnostic only) and dumped with every saved state
  * and every divergence.  DEEPEEL_HISTORY_EVENTS sets the ring size (power of two, 0 = off). */
@@ -286,6 +347,8 @@ static void observe(DpMachine *m, const DpObservers *hooks, void *user) {
     snes_sinks = (snes_sinks_t){.ctx = user, .rom = hooks && hooks->on_rom ? bus_rom : NULL,
                                .wram = hooks || timing_watch_count || timing_watch_all ? bus_memory : NULL, .io = bus_io,
                                .dma = bus_dma,
+                               .dsp_write = snd_dsp_write,
+                               .frame_flip = snd_flip,
                                .cpu_timing = hist || trace_instructions ? cpu_sink : NULL,
                                .smp_timing = trace_instructions ? smp_timing : NULL};
     snes_sa1_sinks = (snes_sa1_sinks_t){.ctx = user, .access = hooks && hooks->on_rom ? sa1_access : NULL};
@@ -373,7 +436,6 @@ static int step_with_render(DpMachine *m, int draw) {
     instruction_executed = 0;
     snes_step_to_scanline_render(movie_boundary, draw);
     if (instruction_executed && input.reset_delay && !--input.reset_delay) movie_reset();
-    machine.dsp.ring_r = machine.dsp.ring_w;
     return 1;
 }
 
@@ -385,7 +447,6 @@ static int advance_frame(DpMachine *m, int draw) {
         if (input.reset_delay) step_with_render(m, draw);
         else snes_run_to_scanline(movie_boundary, draw);
     }
-    machine.dsp.ring_r = machine.dsp.ring_w;
     return 1;
 }
 
@@ -465,7 +526,9 @@ static const DpDmTag g_snes_tags[] = {
     { "scpu_regs", "cpu,reg", DP_LV_INFO }, { "smp_regs", "sound,cpu,reg", DP_LV_DEBUG },
     { "ppu_regs", "video,reg", DP_LV_DEBUG }, { "dsp_regs", "sound,reg", DP_LV_DEBUG },
     { "dma_regs", "dma,reg", DP_LV_DEBUG }, { "apu_in", "sound,io", DP_LV_DEBUG },
-    { "apu_out", "sound,io", DP_LV_DEBUG }, { "vcounter", "video,time", DP_LV_DEBUG },
+    { "apu_out", "sound,io", DP_LV_DEBUG }, { "audio", "sound,pcm", DP_LV_INFO },
+    { "events", "sound,reg,time", DP_LV_DEBUG },
+    { "vcounter", "video,time", DP_LV_DEBUG },
     { "billed", "cpu,time", DP_LV_DEBUG }, { "scpu_state", "cpu", DP_LV_DEBUG },
     { "smp_state", "sound,cpu", DP_LV_DEBUG }, { "dsp_state", "sound", DP_LV_DEBUG },
     { "ppu_state", "video", DP_LV_DEBUG }, { "dma_state", "dma", DP_LV_DEBUG },
@@ -740,6 +803,12 @@ static void snes_declare(DpMachine *m, int boundary) {
         if (machine.upd_attached >= SNES_UPD_ST010)
             dp_dm_bytes(dp_dm_domain(map, "upd_ram"), "ram", machine.sram, 4096);
     }
+    /* the sound instruments: the frame's samples (collected at capture) and
+     * the S-SMP's DSP writes (accumulated live, reset at the boundary) */
+    z = dp_dm_domain(map, "audio");
+    dp_dm_view(z, "pcm", snd_pcm_view, NULL);
+    z = dp_dm_domain(map, "events");
+    dp_dm_bytes_var(z, "rows", (const void *const *)&snd_events, &snd_events_len);
     dp_dm_tags(map, g_snes_tags, (unsigned)(sizeof g_snes_tags / sizeof *g_snes_tags));
     m->dmap = map;
 }

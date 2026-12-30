@@ -121,7 +121,7 @@ Le portage n'est pas tenu au son identique à l'octet. Pour chaque étape, contr
 
 | Étape | État |
 |---|---|
-| 0. instruments | à faire |
+| 0. instruments | **fait** (30 décembre 2026) |
 | 1. découverte | à faire |
 | 2. SPC700 en C | à faire |
 | 3. synchronisation | à faire (contournement : 36 horloges par accès) |
@@ -129,4 +129,26 @@ Le portage n'est pas tenu au son identique à l'octet. Pour chaque étape, contr
 | 5. transferts | à faire |
 | 6. API | à faire |
 
-Prochaine action : étape 0, lire `desync/src/desync/audible.c` pour le format attendu.
+### Étape 0, ce qui existe (30 décembre 2026)
+
+- `desync audible --shift N` : juge la trame f de A contre f+N de B. Mesure de référence
+  (fidèle contre fidèle décalé d'une trame, Actraiser 600 trames) : niveau 0,452, spectre 0,7066 —
+  les tolérances par défaut (0,15 / 0,95) ne confondent pas un glissement d'une trame ; un port
+  doit garder ses fenêtres alignées.
+- Références des cinq jeux par `tools/snes_sound_ref.py DEEPEEL SNES_HOST --frames 600 --out DIR
+  ROM...` (images hors dépôt, références non versionnées) : Actraiser, Illusion of Time, Terranigma
+  (Quintet), Dr. Mario et Yoshi's Island (Nintendo). Détails et chiffres :
+  [JOURNAL.fr.md](JOURNAL.fr.md), 30 décembre 2026.
+- Côté m0boy : sinks `dsp_write` et `frame_flip` (le fidèle est inchangé à l'octet), traces DRP1
+  « audio »+« events » du harnais et de la fenêtre, `m0_desync.h` copié dans `src/`.
+- À savoir pour l'étape 2 : la fenêtre générée sans `SNES_TRACE` ne capture que « audio » (les sinks
+  sont derrière le gate) — la preuve du portage voudra ses écritures : construire le portage avec
+  `SNES_TRACE` ou sortir les sinks du gate pour l'hôte PC.
+- Croisement deepeel contre harnais : écritures identiques, PCM à un enregistrement de phase près
+  (l'enregistrement 1 deepeel est l'état d'amorçage) — se lire avec `--shift 1` ; les preuves des
+  étapes suivantes comparent deux traces m0boy et s'alignent sans décalage.
+
+Prochaine action : étape 1, étendre la couverture deepeel aux blocs transférés vers l'A-RAM
+(origine ROM, destination) et aux adresses exécutées du SPC700 ; lire d'abord
+`docs/platform/snes/DESYNC.fr.md` (les traces audio du SPC700 y sont décrites) et la couverture
+APU existante dans `src/explore/`.

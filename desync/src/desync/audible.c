@@ -104,7 +104,8 @@ static void spectrum(const double *x, size_t n, double mean, double *tmp, double
 
 int dp_desync_audible(int argc, char **argv) {
     const char *path[2] = { NULL, NULL }, *pcm = "audio", *layout_text = "s16,s16", *writes = "events", *ports = NULL;
-    unsigned window = 4, write_kind = 4, frame_tol = 1; long list = -1; int show = 0; uint32_t from = 0; double level_tol = 0.15; const char *spectrum_min = "0.95"; int bad_args = 0;
+    unsigned window = 4, write_kind = 4, frame_tol = 1; long list = -1; int show = 0; uint32_t from = 0; unsigned shift = 0;
+    double level_tol = 0.15; const char *spectrum_min = "0.95"; int bad_args = 0;
     for (int i = 0; i < argc; i++) {
         if (!strcmp(argv[i], "--pcm") && i + 1 < argc) pcm = argv[++i];
         else if (!strcmp(argv[i], "--layout") && i + 1 < argc) layout_text = argv[++i];
@@ -118,6 +119,7 @@ int dp_desync_audible(int argc, char **argv) {
         else if (!strcmp(argv[i], "--show")) show = 1;
         else if (!strcmp(argv[i], "--from") && i + 1 < argc) from = (uint32_t)strtoul(argv[++i], NULL, 0);
         else if (!strcmp(argv[i], "--frame-tol") && i + 1 < argc) frame_tol = (unsigned)atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--shift") && i + 1 < argc) shift = (unsigned)atoi(argv[++i]);
         else if (argv[i][0] != '-' && !path[0]) path[0] = argv[i];
         else if (argv[i][0] != '-' && !path[1]) path[1] = argv[i];
         else bad_args = 1;
@@ -135,12 +137,15 @@ int dp_desync_audible(int argc, char **argv) {
     if (bad_args || !path[1] || !window || !parse_layout(layout_text, &l)) {
         fprintf(stderr, "usage: desync audible A.dsy B.dsy [--pcm DOMAIN] [--layout u8,pad,s16] [--window FRAMES] [--level-tol RATIO]\n"
                         "       [--spectrum-min COSINE[,PER-CHANNEL...]] [--writes DOMAIN] [--write-kind N] [--ports HEX[-HEX],...] [--frame-tol N] [--list PORT]\n"
-                        "       [--from FRAME (judge the PCM from there: a port boots in no time)] [--show (every window)]\n");
+                        "       [--from FRAME (judge the PCM from there: a port boots in no time)] [--show (every window)]\n"
+                        "       [--shift N (judge A's frame f against B's f+N: what a one-frame slip costs)]\n");
         return 2;
     }
     static Side side[2];
     for (int i = 0; i < 2; i++) if (!load(path[i], &side[i], pcm, &l, writes, write_kind, wanted)) return 2;
-    const uint32_t frames = side[0].frames < side[1].frames ? side[0].frames : side[1].frames;
+    if (shift && side[1].frames <= shift) { fprintf(stderr, "desync audible: --shift %u leaves B empty\n", shift); return 2; }
+    const uint32_t frames = shift ? side[0].frames < side[1].frames - shift ? side[0].frames : side[1].frames - shift
+                                  : side[0].frames < side[1].frames ? side[0].frames : side[1].frames;
     if (!frames) { fprintf(stderr, "desync audible: empty capture\n"); return 2; }
     if (list >= 0 && list < MAX_PORT) {   // one register's writes side by side, with the frame each landed in
         const Port *a = &side[0].port[list], *b = &side[1].port[list];
@@ -152,7 +157,7 @@ int dp_desync_audible(int argc, char **argv) {
         }
         return 0;
     }
-    int failed = side[0].frames != side[1].frames;
+    int failed = !shift && side[0].frames != side[1].frames;
     if (failed) printf("records: %u in A, %u in B\n", side[0].frames, side[1].frames);
 
     const char *next_min = spectrum_min;
@@ -168,9 +173,10 @@ int dp_desync_audible(int argc, char **argv) {
         uint32_t level_at = 0, shape_at = 0, heard = 0, length_bad = 0;
         for (uint32_t f = 0; f < frames; f += window) {
             const uint32_t g = f + window < frames ? f + window - 1 : frames - 1;
+            const uint32_t fb = f + shift, gb = g + shift;   // B's side of the window
             if (side[0].frame[f] < from) continue;
-            const size_t a0 = f ? side[0].end[f - 1] : 0, b0 = f ? side[1].end[f - 1] : 0;
-            const size_t na = side[0].end[g] - a0, nb = side[1].end[g] - b0, n = na < nb ? na : nb;
+            const size_t a0 = f ? side[0].end[f - 1] : 0, b0 = fb ? side[1].end[fb - 1] : 0;
+            const size_t na = side[0].end[g] - a0, nb = side[1].end[gb] - b0, n = na < nb ? na : nb;
             if ((na > nb ? na - nb : nb - na) > 4 + n / 100) length_bad++;
             if (n < 16) continue;
             double mean_a, mean_b;

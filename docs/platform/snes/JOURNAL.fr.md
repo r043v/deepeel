@@ -129,3 +129,37 @@ facture plus deux fois sa récupération d'opérande avant `SNES_SPIN`, ce qui s
 trame/cycle sur le scénario audio SPC/DSP. Les échéances voisines (1..600, 2M, 20M), les scénarios
 précis/rapide et le son concordent maintenant sans filtrage avec `--interp` ; le banc reste à 59,44 /
 831,68. Captures `desync syncpoints` et limites : [RECOMPILATION-6502](../RECOMPILATION-6502.fr.md).
+
+## 30 décembre 2026 — instruments du portage sonore (étape 0)
+
+Le plan [PLAN-PORTAGE-SON](PLAN-PORTAGE-SON.fr.md) juge le portage à l'oreille ; cette étape donne à
+chaque producteur la matière de `desync audible` :
+
+- **Runtime m0boy** : sink `dsp_write` (une seule entrée, `snes_dsp_write`) et sink `frame_flip` au
+  wrap de scanline 0. Aucun des deux ne touche au chronométrage : le fidèle reste bit-identique
+  (trace DRP1 du harnais identique à l'octet avant/après les sinks).
+- **Hôtes m0boy** (`snes_host`, fenêtre `snes_pc`) : avec `DEEPEEL_REF_PIPE`, une trame DRP1 portant
+  « audio » (les échantillons stéréo de la trame) et « events » (les écritures DSP en rangées de
+  16 octets, genre 4). `desync ingest --aligned` en fait la référence `.dsy`. La fenêtre générée
+  sans `SNES_TRACE` ne porte que « audio » (les sinks sont derrière le gate, cf. `fb184b5e` de
+  m0boy) — à lever à l'étape 2 si la preuve du portage veut ses écritures.
+- **Machine deepeel** : domaines `audio` (vue : les échantillons de la dernière frontière de trame,
+  collectés à la capture d'après le marqueur de `frame_flip`) et `events` (les écritures depuis la
+  frontière). Étiquettes : `sound,pcm` et `sound,reg,time`.
+- **`desync audible --shift N`** : juge la trame f de A contre f+N de B — la mesure « fidèle contre
+  fidèle décalé d'une trame » devient une commande. Sur Actraiser (600 trames) : niveau 0,452 et
+  spectre 0,7066 au pire — les tolérances par défaut (0,15 / 0,95) ne confondent pas un glissement
+  d'une trame.
+- **Références** : `tools/snes_sound_ref.py DEEPEEL SNES_HOST --frames 600 --out DIR ROM...`
+  régénère les références des cinq jeux (rien de versionné ; les images restent hors dépôt).
+  Générées sur Actraiser, Illusion of Time, Terranigma (Quintet), Dr. Mario et Yoshi's Island
+  (Nintendo) : 600 trames chacune, de 4 fenêtres audibles (Terranigma, l'amorçage est calme) à 115
+  (Dr. Mario), et 41 135 à 54 089 écritures DSP (22 à 86 registres).
+
+Comparaison croisée deepeel contre harnais sur Actraiser : écritures identiques (52 605, zéro trame
+d'écart) ; le PCM de la capture deepeel porte un enregistrement de phase (son enregistrement 1 est
+l'état d'amorçage, le harnais commence à la première trame émulée) — le croisement se lit avec
+`--shift 1` et tombe alors à niveau 0,000, spectre 1,0000. Les comparaisons de la preuve (fidèle
+`--interp` contre portage) viennent du même producteur m0boy et s'alignent sans décalage.
+
+Le piège du plan (l'attente du pilote sur les ports) est hors de l'étape 0 : rien n'y a été touché.
