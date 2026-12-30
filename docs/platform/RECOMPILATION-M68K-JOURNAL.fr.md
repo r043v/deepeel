@@ -1603,3 +1603,12 @@ Sur 317 500 vecteurs, 261 894 identiques, 0 inversion, 0 faux et 55 606 erreurs 
 - 1 228/1 228 erreurs JMP conformes, ordre compris. Total vecteur 3 de 3 801/55 606, hors vecteur 3 de 261 894/261 894.
 - Quatre cas ajoutés aux programmes générés, absolus court et long, relatif au PC et déplacement sur A0.
 - `ctest --test-dir build -j3 -R '^m68k_(runtime|forms_md|forms_ng)$' --output-on-failure` dans m0boy, 3/3 en 56,03 s.
+
+### 30 décembre 2026 — M3, JSR vers une cible impaire
+- Départ deepeel `21111572`, m0boy `df56dbfe`. Changement m0boy `3c7ad866`.
+- JSR détecte la faute avant l’empilement du retour. Le PC de la trame suit les extensions, coût de 58 à 64 cycles hors attentes.
+- `ninja -C build -j6 m68k_runtime_test m68k_vectors_test m68k_forms_md_test m68k_forms_ng_test` dans m0boy.
+- `../m0boy/build/bin/m68k_vectors_test --show 2 output/m3-stream`, SingleStepTests `64b25311`, bilan `output/m3-jsr.log`.
+- 1 159/1 159 erreurs JSR conformes, ordre compris. Total vecteur 3 de 4 960/55 606, hors vecteur 3 de 261 894/261 894.
+- Quatre cas JSR ajoutés aux programmes générés et contrôle de la pile utilisateur en adressage indirect et absolu long.
+- `ctest --test-dir build -j3 -R '^m68k_(runtime|forms_md|forms_ng)$' --output-on-failure` dans m0boy, 3/3 en 55,45 s.
