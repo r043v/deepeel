@@ -1495,3 +1495,11 @@ Depuis m0boy, `cc -O2 tests/m68k_vectors_test.c -o build-nolto/m68k_vectors_test
 21 352 trames (PC bas, SR, PC haut). Le SSP final situe la trame même pour les 45 CHK manqués avec le SSP initial moins six.
 9 498 inversions de mots sur ADD, ADDX, AND, CLR, EOR, MOVE, MOVEM, NEG, NEGX, NOT, OR, SUB et SUBX en taille longue.
 Aucun autre motif. Le classement vérifie toutes les transactions d’écriture. Le cœur reste inchangé.
+
+## 30 décembre 2026 — M3, trames synchrones
+
+deepeel `1a0a0e99`, m0boy `82953986` → `3260f30e`. Dans `m68k_exception`, PC bas puis SR puis PC haut, arrêt sur faute du bus. Test TRAP des trois adresses. IRQ inchangées.
+Après une assertion Ninja, `cmake -S . -B build -DCMAKE_CXX_SCAN_FOR_MODULES=OFF` dans m0boy.
+`ninja -C build -j4 m68k_runtime_test m68k_vectors_test m68k_forms_md_test m68k_forms_ng_test`.
+`build/bin/m68k_vectors_test --show 0 DIR_V1` (même révision SingleStepTests) donne 252 396 identiques, 9 498 inversions, 0 trame en écart, 0 faux, 55 606 erreurs d’adresse à part.
+Le premier lancement Neo Geo a chevauché la liaison. Après compilation, `ctest --test-dir build -R '^m68k_(runtime|forms_md|forms_ng)$' --output-on-failure` passe 3/3 en 108,84 s.

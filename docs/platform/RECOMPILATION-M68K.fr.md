@@ -29,7 +29,7 @@ Fait (m0boy, `tests/m68k_vectors_test.c`) : interpréteur contre les vecteurs in
 (clone hors dépôt, `-DM68K_VECTORS_DIR=…/v1`), 0 faux sur 261 894 hors erreur d'adresse. Exception de privilège
 (vecteur 8) dans l'interpréteur et le C produit ; formes en RAM Saturn en modes superviseur et utilisateur, tranches
 longues. Non modélisés, écrits dans `../m0boy/docs/M68K.fr.md` : erreur d'adresse (vecteur 3, 55 606 vecteurs) et
-ordre des mots d'une écriture longue (30 850).
+ordre des mots d'une écriture longue (9 498).
 
 Fait : Sonic 1 (REV00), natif contre `--interp` par `deepeel desync`, fidèle et portage : attract sur 3000 trames et
 entrées du film 5121M (résolu par `tasdb emu`, BizHawk 2.8) sur 6000 trames, aucun écart, aucun repli. La
@@ -39,9 +39,9 @@ Fait (m0boy `3ea3515b`) : entrée des IRQ autovectorisées déjà acceptées, ni
 trame de pile, SR, PC, 44 cycles et RTE selon le [manuel Motorola](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf).
 Le test ne couvre ni l’arbitrage ni la chronologie du bus.
 
-Fait (m0boy `82953986`) : 21 352 trames d’exception et 9 498 écritures longues à mot faible en premier, aucun autre cas.
-Suite M3 : corriger l’ordre des trames dans `m68k_exception` (PC bas, SR, PC haut), vérifier `m68k_vectors_test`
-et les formes natives. Ne pas extrapoler aux IRQ sans oracle du bus.
+Fait (m0boy `3260f30e`) : ordre des trames synchrones corrigé (PC bas, SR, PC haut), 21 352 écarts éliminés.
+Suite M3 : traiter MOVE.L vers -(An) dans les deux chemins, vérifier vecteurs et formes natives.
+Conserver les autres modes de MOVE.L et les IRQ tant que leur ordre ne le justifie pas.
 Reste aussi : première trame de rupture des
 films contre leur émulateur (MD et Neo Geo) ; erreur d’adresse (voir ci-dessus).
 Hors étapes, limite de M2 : le 68000 copié en WRAM reste interprété. Le traduire demande une base d'adresse à
