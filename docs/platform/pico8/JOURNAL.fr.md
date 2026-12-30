@@ -918,3 +918,8 @@ instructions par image hors son. En part de l'échantillon total (harnais de cap
 `p8_gets_p` 9 %, `p8_gfx_map` 3 %, rendu audio 3 % ; `p8_call` reste sous 2 %. **P06 n'est pas rentable sur ce jeu** :
 reporté jusqu'à une cartouche où les appels pèsent. `p8_gets_p` est déjà un accès direct au hachage, clé comparée par
 pointeur. Aucune mesure ARM.
+
+## 2026-12-30 — P14 — ipairs, pack, stop, holdframe, extcmd
+
+Sonde : une cartouche qui lit chaque nom de l’API, convertie avec `m0recomp` ; les avertissements « read but never defined » donnaient `ipairs`, `pack`, `stop`, `holdframe`, `extcmd` en plus de `load`, `cstore`, `serial`, `trace`, `cd`, `pcall`. Les cinq premiers sont ajoutés (m0boy 4537a2e5). Contrôles : `python3 -B tests/pico8_lib.py --generator …/m0recomp` réussi, `pack` relu sous `P8_GC_STRESS`, CTest `pico8_native_end_to_end` réussi. Non comparé à femto8 ni vérifié sur console.
+
