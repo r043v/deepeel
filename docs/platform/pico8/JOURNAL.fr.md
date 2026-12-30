@@ -927,3 +927,25 @@ Sonde : une cartouche qui lit chaque nom de l’API, convertie avec `m0recomp` ;
 
 m0boy 758b4a72. Celeste, hôte desktop, 600 images, entrées du banc, `perf record -e instructions:u` (hors audio et écriture de la capture) : 394 512 → 376 178 instructions par image (−4,6 %). Une seule mesure de chaque. Contrôles : capture des écrans identique octet à octet ; cartouche synthétique à découpe, caméra, retournements et palette modifiée, empreintes identiques à 1, 37, 300 et 601 images ; CTest `pico8_native_end_to_end` réussi. Non mesuré sur console.
 
+
+## 2026-12-31 — Celeste sur META : mémoire, son, TAS par USB
+
+Console réelle. Trois défauts : « attempt to index a string value » après le niveau 1, craquements audio, puis `out of memory`.
+
+Corrections dans m0boy : `str[i]` ; nœuds de hachage de 10 octets sur petit tas ; tas 17 408 octets et pile C de 2 352 octets
+(elle n'en avait que 1 328 pour une chaîne d'appels directs de 1 352) ; anneau audio 1 024 × 8 bits (738 échantillons par
+image à 30 i/s, pour 512 de file auparavant). Le message « index a string value » n'a jamais été reproduit sur PC : la
+cause par débordement de pile reste une hypothèse.
+
+Nouveau : relecture d'entrées par USB, une entrée par lecture de manette (`-DMETA_USB_PLAY=1`, `tools/meta-usb.py play`).
+Les quatre premiers niveaux du TAS any% de [celesteclassic/tasdatabase](https://github.com/CelesteClassic/tasdatabase)
+passent sur le runtime compilé avec un grand tas ; la première entrée d'un niveau suit l'image où
+`player_spawn.state==2 and delay==0`. Les niveaux à ballons demandent en plus les graines du fichier.
+
+Sur console, le TAS s'est rejoué puis a fortement ralenti avant `out of memory`, comme sur PC (image 443, niveau 4).
+Mesures PC 32 bits sur ce passage, nœuds compacts, collecte à chaque image : pic vivant 17 788 octets ; échec à 20 480,
+réussite à 21 504. Au pic : tables 3 040 (190 blocs), fermetures 2 584 (161), nœuds 10 556, tableaux 1 240. À l'échec,
+il reste 1 mot entre les deux régions : la région immuable garde des trous de 20 octets trop morcelés pour les tampons.
+
+Il manque environ 4 Ko au tas de 17 408 octets. Aucun réglage ne les donne : il faut réduire la représentation des
+objets (références de 16 bits pour `Tab`, `Clo`, `UpV` ; nœuds de 8 octets ; clés partagées entre tables de même forme).

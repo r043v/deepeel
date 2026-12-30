@@ -17,9 +17,11 @@ local r=pack(1,nil,"c")
 printh(r.n.." "..r[1].." "..tostr(r[2]).." "..r[3])
 printh(pack().n)
 holdframe() extcmd("rec")
+local s,o="abc",{n="de"}
+printh(s[1]..s[3]..s[-1]..tostr(s[0])..tostr(s[4])..o.n[2])
 function _draw() stop("end") end
 '''
-WANT = ['1=10', '2=20', '3=30', '3 1 [nil] c', '0']
+WANT = ['1=10', '2=20', '3=30', '3 1 [nil] c', '0', 'acc[nil][nil]e']
 with tempfile.TemporaryDirectory() as tmp:
     t = Path(tmp)
     (t / 'lib.p8').write_text(CART)
