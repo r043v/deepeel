@@ -871,3 +871,11 @@ une chaîne C, le source était coupé là (`unfinished string`). p8c lit désor
 nul d'un `.p8` devient `\000`. Super Oval se compile et tourne 600 trames (`screen_hash=af04bd13`, hôte). CTest
 `pico8_native_end_to_end` vert, avec une cartouche synthétique à octet nul. Non comparé à femto8, qui coupe le même
 source ; `.p8.png` et une cartouche cumulant octet nul et `#include` ne sont pas traités.
+
+<a id="p14c"></a>
+## 2026-12-30 — P14 — load et cstore : non écrits
+
+Dans les cartouches de femto8/carts, `cstore` n'apparaît que dans deux outils qui exportent vers un autre fichier
+(`Picad.p8`, `soundlooptest.p8`) et `load` dans aucun jeu (`tests.p8` les met en commentaire). Les écrire demanderait
+une compilation de plusieurs cartouches ensemble et une copie modifiable de la cartouche en RAM (17 Kio). Reportés
+tant qu'aucun jeu ne les demande ; un appel arrête le jeu avec son nom.
