@@ -579,3 +579,31 @@ et les bornes différentes empêchent d’en déduire un facteur de gain précis
 Série port sur processus entier écartée après troncature de media.tsv et
 épuisement du quota temporaire. Sur la capture partielle, desync confirme
 658 événements appariés identiques avant le rejeu complet ci-dessus.
+
+### Étape 14 — profil des instructions du port, 30 décembre 2026
+
+memscan `5e65dfa6`, m0boy `d1b9a4aa` à jour dans l’arbre séparé. Même exécutable
+et environnement que la mesure bornée précédente, depuis /tmp/j59/window14.
+Répéter avec 500009 et gp14b.data pour le second profil.
+
+```sh
+GP32_PERF=1 GP32_VERIFY_MEDIA=1 perf record --no-buildid-cache --control=fifo:control,ack -D -1 -e instructions:u -c 1000003 -o gp14.data ../port/replay "$J" - ../checkpoint.state ../inputs 2200
+cmp media.tsv ../longref/media.tsv
+perf report --stdio -i gp14.data --no-children
+perf script -i gp14.data -F ip,sym | awk '{print $2}' | sort | uniq -c | sort -rn
+```
+
+| Symbole, coût propre | 19 327 échantillons | 38 661 échantillons |
+|---|---:|---:|
+| `arm920t_aot_run` | 594 (3,07 %) | 1 620 (4,19 %) |
+| `s3c2400_run` | 3 134 (16,22 %) | 5 500 (14,23 %) |
+| `memory_fast`, toutes copies | 1 974 (10,21 %) | 3 984 (10,30 %) |
+| `gp32_access`, toutes copies | 1 685 (8,72 %) | 3 262 (8,44 %) |
+
+L’aiguilleur généré cherche la page, appelle la région et recommence sur
+`AGAIN`. Les échantillons dans les régions restent séparés. La boucle
+`s3c2400_run` gère aussi les échéances et la comptabilité des pas. Ces profils
+ne permettent donc pas d’isoler le coût des passages IRQ/FIQ à une instruction.
+Les pourcentages varient avec la période d’échantillonnage. Les deux rejeux
+donnent 100 971 817 pas, zéro repli, zéro exception et un fichier media.tsv
+identique à la référence sur 400 trames. Aucun changement de runtime.

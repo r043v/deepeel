@@ -13,7 +13,9 @@ Voir le [plan de reprise GBA](../gba/PLAN.fr.md) pour le cœur, la recompilation
 (médiane de trois mesures bornées avec hachage média). Les 800 événements son et image concordent.
 Voir le journal GP32 du 30 décembre 2026.
 
-Prochaine action — profiler avec `perf record -e instructions:u` le port j59 sur 1801–2200 pour quantifier la part de l’aiguilleur avant toute optimisation.
+Deux profils attribuent 3,1 à 4,2 % des échantillons à l’aiguilleur AOT et 14,2 à 16,2 % à `s3c2400_run`.
+
+Prochaine action — compter sur j59 1801–2200 les retours de l’AOT vers `s3c2400_run` par mode CPU et par motif de sortie.
 
 <a id="contexte-permanent"></a>
 ## Contexte permanent — audit GBA/GP32 du 28 décembre 2026
