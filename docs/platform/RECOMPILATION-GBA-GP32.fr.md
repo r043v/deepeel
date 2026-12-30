@@ -25,9 +25,10 @@ Après optimisation, `s3c2400_run` représente 5,13 à 5,41 % des échantillons 
 
 La table de sauts de `find` concentre 45 à 47 % des échantillons de `arm920t_aot_run` sur les deux profils.
 
-Sur j59, le prototype externe par table ARM/Thumb réduit la médiane de 0,83 % à événements et médias identiques.
+La table dense du port (m0boy `6a867a64`) confirme le gain du prototype sur j59
+(−0,83 %, médiane de 17,455 milliards). Les événements restent identiques sur les cinq fenêtres.
 
-Prochaine action — intégrer la table de pages denses au générateur AOT GP32 du port et vérifier le gain et la parité sur j59 avec les témoins j58 et ZPK.
+Prochaine action — mesurer avec perf la répartition des instructions hôte entre les copies de `memory_fast` sur j59 1801–2200 après intégration de la table.
 
 ### Historique des contrôles du 28 décembre
 

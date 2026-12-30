@@ -752,3 +752,34 @@ Baisse médiane de 0,83 %. À chaque passage, 100 971 817 pas, zéro repli
 et zéro exception. Les 33 506 événements du port et les 800 événements
 média de référence concordent sans décalage. Comparaisons binaires réussies.
 j58 et les ZPK non rejoués pour ce prototype externe limité à j59.
+
+### Étape 14 — table dense intégrée, 31 décembre 2026
+
+memscan `83bee018`, m0boy `8571c8ea` puis `6a867a64`. Le générateur du port
+choisit le groupe le plus peuplé parmi ceux d’au moins huit pages, de densité
+au moins 50 %, avec un écart maximal de 16 entre pages successives. Les autres
+pages gardent le switch. Aucun changement de l’AOT fidèle.
+
+Depuis /tmp/j59 avec SDL factice, `cmake --build build --target emit -j2`,
+puis `../../build/emit --port` dans table sous ref, j58, dy, du et lw avec
+les mêmes trace.code et image.bin. Vérification des app.part*.c par cmp,
+remplacement du seul app.c, `cmake --build port --target replay -j2` pour
+j59 et même commande sur native pour les témoins. Rejeux de l’étape 10
+avec GP32_VERIFY_MEDIA=1 et DEEPEEL_EVLOG=irq.ev, cartes réinitialisées.
+Après correction des chemins des états et témoins dans le script temporaire,
+`deepeel desync evdiff` contre window14/after.ev puis gate/irq.ev confirme
+33 506 événements j59, 499 j58 et 1 460 par ZPK sans écart. Contre longref
+avec `--no-pc --kinds frame.audio,frame.pixels`, 800 événements identiques.
+Médias et vblanks identiques par cmp, ainsi que SDRAM, EEPROM et empreintes
+de carte disponibles des témoins. Zéro exception. Replis Dyhard 3 932,
+Dungeon and Guarder 206, autres zéro. Little Wizard conserve le switch.
+
+Traces ARM uniquement. Test local `python3 dense/test.py && cc -O1 dense/test.c -o dense/test && dense/test`
+réussi sur les fonctions find extraites avec identifiants entiers substitués
+aux pointeurs. Comparaison avant/après des 2²² pages dans les deux modes,
+puis sélection d’une entrée Thumb synthétique.
+
+Même commande perf stat et ordre que le prototype avec dense/baseline et
+port/replay. Avant 17 601 639 946, 17 602 430 187, 17 601 664 729 instructions.
+Après 17 455 334 060, 17 457 082 366, 17 454 803 000. Médiane −0,83 %,
+100 971 817 pas et media.tsv identique à chaque passage.
