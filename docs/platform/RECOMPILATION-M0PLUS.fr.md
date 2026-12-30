@@ -351,3 +351,11 @@ n'est donc pas signalé par le scout).
 
 Essai à la main sur une fixture par carte : construction, relevé, instantané renvoyé puis repris. Pas encore
 mesuré sur une vraie campagne ; aucun test automatique du scout.
+
+## Étape 3, second lot — 30 décembre 2026
+
+`m0plus_machine` écrit un secteur SD (CMD24) puis le relit sur les deux cartes (SSP0 Pokitto, SERCOM4 META), et le
+DAC Pokitto (P1_28..31, P2_20..23) ressort en échantillon. Les deux hôtes présentent leur tampon par la fenêtre
+commune (`pc_frontend`, RGB565), qui porte déjà les filtres et le rendu Vulkan ; l'identité d'image à l'échelle 1
+entre logiciel et shader n'est pas vérifiée à part pour ces cartes. Restent de l'étape : traces matérielles
+indépendantes (aucune disponible) ; les fixtures partagent le même bus, une erreur commune peut y passer.

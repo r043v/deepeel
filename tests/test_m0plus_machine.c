@@ -262,6 +262,46 @@ static void meta_dma_screen(void) {
     CHECK(pixels[1] == 0x07e0);
 }
 
+/* CMD24 then CMD17 of one sector through `xfer`: what is written must reach the
+ * card's store and read back. */
+static uint8_t sd_store[512];
+static uint32_t sd_written = UINT32_MAX;
+static int sd_put(void *context, uint32_t sector, const uint8_t *in) {
+    (void)context;
+    memcpy(sd_store, in, sizeof sd_store);
+    sd_written = sector;
+    return 1;
+}
+static int sd_get(void *context, uint32_t sector, uint8_t *out) {
+    (void)context;
+    if (sector != sd_written) return 0;
+    memcpy(out, sd_store, sizeof sd_store);
+    return 1;
+}
+static int sd_answer(uint8_t (*xfer)(void *, uint8_t), void *board, uint8_t wanted) {
+    for (unsigned i = 0; i < 16; ++i)
+        if (xfer(board, 0xff) == wanted) return 1;
+    return 0;
+}
+static void sd_write_read(uint8_t (*xfer)(void *, uint8_t), void *board) {
+    static const uint8_t init[] = {0x41, 0, 0, 0, 0, 0xff};   /* out of the idle state */
+    static const uint8_t write3[] = {0x58, 0, 0, 0, 3, 0xff}, read3[] = {0x51, 0, 0, 0, 3, 0xff};
+    for (unsigned i = 0; i < sizeof init; ++i) xfer(board, init[i]);
+    CHECK(sd_answer(xfer, board, 0x00));
+    for (unsigned i = 0; i < sizeof write3; ++i) xfer(board, write3[i]);
+    CHECK(sd_answer(xfer, board, 0x00));
+    xfer(board, 0xfe);
+    for (unsigned i = 0; i < 512; ++i) xfer(board, (uint8_t)(i * 7));
+    xfer(board, 0xff);
+    xfer(board, 0xff);
+    CHECK((xfer(board, 0xff) & 0x1f) == 0x05);
+    for (unsigned i = 0; i < 16 && xfer(board, 0xff) != 0xff; ++i) {}
+    CHECK(sd_written == 3 && sd_store[2] == 14);
+    for (unsigned i = 0; i < sizeof read3; ++i) xfer(board, read3[i]);
+    CHECK(sd_answer(xfer, board, 0xfe));
+    for (unsigned i = 0; i < 4; ++i) CHECK(xfer(board, 0xff) == (uint8_t)(i * 7));
+}
+
 /* META: the SD card answers on SERCOM4 when PA27 is low, and DAC writes come
  * out as samples. */
 static int sd_read(void *context, uint32_t sector, uint8_t *out) {
@@ -289,10 +329,40 @@ static void meta_sd_sound(void) {
     CHECK(n <= 16);
     for (unsigned i = 0; i < 4; ++i) CHECK(spi(m, 0xff) == i + 1);
 
+    samd21_sd(&meta, sd_get, sd_put, NULL, 2048);
+    sd_written = UINT32_MAX;
+    sd_write_read(spi, m);
+
     samd21_audio_rate(&meta, 11025);
     m0_machine_write(m, 0x42004808u, 1023, 2);
     uint8_t sample = 0;
     samd21_audio(&meta, &sample, 1);
+    CHECK(sample > 200);
+}
+
+/* Pokitto: the card on SSP0 (P0_7 low), the DAC on P1_28..31 and P2_20..23. */
+static uint8_t pk_spi(void *m, uint8_t out) {
+    m0_machine_write(m, 0x40040008u, out, 1);
+    return (uint8_t)m0_machine_read(m, 0x40040008u, 1);
+}
+static void pokitto_sd_sound(void) {
+    static uint8_t flash[0x400];
+    static Lpc11u68 pk;
+    CHECK(!lpc11u68_init(&pk, flash, sizeof flash));
+    lpc11u68_sd(&pk, sd_get, sd_put, NULL, 2048);
+    void *m = &pk.m;
+    m0_machine_write(m, 0xA0002000u, 1u << 7, 4);           /* P0_7 output */
+    m0_machine_write(m, 0xA0002280u, 1u << 7, 4);           /* low: the card */
+    m0_machine_write(m, 0x40040000u, 7, 4);                 /* 8-bit frames */
+    m0_machine_write(m, 0x40040004u, 2, 4);                 /* SSE */
+    sd_write_read(pk_spi, m);
+
+    m0_machine_write(m, 0xA0002004u, 0xF0000000u, 4);
+    m0_machine_write(m, 0xA0002008u, 0x00F00000u, 4);
+    m0_machine_write(m, 0xA0002204u, 0xF0000000u, 4);
+    m0_machine_write(m, 0xA0002208u, 0x00F00000u, 4);
+    uint8_t sample = 0;
+    lpc11u68_audio(&pk, 11025, &sample, 1);
     CHECK(sample > 200);
 }
 
@@ -410,6 +480,7 @@ int main(void) {
     all_buttons();
     meta_dma_screen();
     meta_sd_sound();
+    pokitto_sd_sound();
     if (!failures) puts("m0plus machine ok");
     return failures != 0;
 }
