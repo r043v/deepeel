@@ -1997,3 +1997,5 @@ Aucune modification de m0boy ni conclusion matérielle. Aucun rejeu TAS, effet s
 - `m68k_{runtime,illegal,calls,forms_md,forms_ng}`, `megadrive_m68k_end_to_end`, `neogeo_native_parity`, `md_port_end_to_end`
   et `ng_port_end_to_end` réussis (les deux derniers échouaient depuis m0boy 92b07fc8 : commentaire attendu retiré).
 - `m68k_vectors` sauté (corpus absent). `saturn_sound` : 68 écarts de cycles, présents aussi sans ce correctif.
+- `saturn_sound` : les 68 écarts venaient de l'attente facturée pour les mots d'extension situés après l'opérande en faute
+  (`MOVE` à source indexée). Corrigé ; les onze tests 68000 ciblés réussissent.
