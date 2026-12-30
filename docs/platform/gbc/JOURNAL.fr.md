@@ -1578,3 +1578,9 @@ Détail et vérifications dans [HLE.fr.md](HLE.fr.md). Observations de l'outil.
 - CTest `gb_rtcode_heads` : avant correctif, une ligne `c000 3e4218fe` compilait 2 instructions
   (`c000` et `c002`) et le test échouait ; après, elle en compile 1 et deux lignes contiguës
   `c020`/`c022` en compilent 2. Test vert.
+
+## Recompilation : WRAM banquée CGB (30 décembre 2026)
+
+Le code traduit par m0boy ignorait `SVBK` pour les adresses constantes `$D000–$DFFF` et leur écho (toujours la banque 1).
+Trouvé par le différentiel `meta_random` étendu au CGB, corrigé dans l’émetteur (`GBL_WRAMX`). Les projets générés avant
+ce correctif sont à régénérer. `desync syncpoints` compare désormais aussi la ligne d’état de chaque point commun.

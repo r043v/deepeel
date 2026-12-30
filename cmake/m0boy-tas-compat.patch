@@ -513,7 +513,7 @@
 -#ifdef GBL_TRACE
 +static int hdma_block(void) {
 +#if defined(GBL_TRACE) && !defined(GBL_DEEPEEL_DMA_HOOK)   /* a hook of m0boy's own host */
-     gbl_stop_trace(gbr.pc);
+     gbl_stop_trace(0); /* in mid-instruction the two forms hold different PCs */
  #endif
 +#ifdef GBL_DEEPEEL_DMA_HOOK
 +    extern void gbl_deepeel_dma(uint16_t src, uint16_t dst, uint16_t len, unsigned channel);

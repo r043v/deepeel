@@ -52,6 +52,16 @@ static void report_stop(unsigned long long index, Point ref, Point cand, int ref
     else printf(" the reference has no more stops\n");
 }
 
+/* The state line a trace may print after a point (registers, I/O): the next
+ * line, unless it is a point itself.  The file position is kept. */
+static int state_line(FILE *f, char *line, size_t size) {
+    const long at = ftell(f);
+    const int got = fgets(line, (int)size, f) != NULL && strncmp(line, "sp ", 3) && strncmp(line, "st ", 3);
+    fseek(f, at, SEEK_SET);
+    if (got) line[strcspn(line, "\r\n")] = 0;
+    return got;
+}
+
 int dp_desync_syncpoints(int argc, char **argv) {
     const char *ref_path = NULL, *cand_path = NULL;
     unsigned context = 8;
@@ -96,6 +106,15 @@ int dp_desync_syncpoints(int argc, char **argv) {
             }
         }
         if (have_ref && r.clock == c.clock && r.pc == c.pc) {
+            char ref_state[512], cand_state[512];
+            if (state_line(fr, ref_state, sizeof ref_state) && state_line(fc, cand_state, sizeof cand_state) &&
+                strcmp(ref_state, cand_state)) {
+                printf("DIVERGENCE at sync point %llu: same clock %llu pc %05lx, different state\n",
+                       matched + 1, c.clock, c.pc);
+                printf("  reference %s\n  candidate %s\n", ref_state, cand_state);
+                rc = 1;
+                break;
+            }
             common = c;
             common_at = ftell(fr);
             matched++;

@@ -803,3 +803,9 @@ sont décalées d'une unité (`f` de Saturnus = `f`+1 chez nous au même instant
 par numéro de trame. L'écriture `TVMD=8101` tombe dans la même trame (relative) des deux côtés (10 020 ticks après le début de trame chez nous, 17 047 chez
 Saturnus) : ce pic de 495 n'est pas un compte de VBlank différent ; les numéros de trame des DSY de Saturnus (appariement du watch) ne sont pas ceux
 de ses événements. À éclaircir : le décalage de 7 000 ticks dans le code qui écrit `TVMD` et la numérotation des trames du DSY de référence.
+
+## Points de synchronisation
+
+`desync syncpoints REF CAND` cherche le premier point du candidat absent du déroulé de référence. Quand les deux
+traces impriment la ligne d'état qui suit un point commun, elle est comparée aussi : même horloge, même PC, registres
+différents.
