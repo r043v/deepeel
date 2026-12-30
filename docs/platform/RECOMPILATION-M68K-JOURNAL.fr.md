@@ -1792,3 +1792,10 @@ Suite M3 prévue sur les 1 822 lectures impaires de SUB.W/L.
 - Sonde C locale `output/m68k-m3/check-clock` incluant md_full_cpu.c, état nul avec gpgx_bus=1 et line_master=3420. Atteindre md_line_end(261) puis appeler md_frame_wrap sans dépassement.
 - 896 035 cycles sur sept trames au lieu de 896 040. Le budget perd 820 tops maîtres après 164 trames. Le code GPGX local (core/system.c) soustrait directement mcycles_vdp.
 - Aucun rejeu. Le lien avec D3 reste à établir. Tester ensuite le report sur sept trames avec dépassement d’instruction.
+
+## 30 décembre 2026 — M3, report des fractions GPGX
+- m0boy `73959cca`, deepeel sur `45ee6b53`. Le profil GPGX à 3 420 tops démarre à phase zéro par défaut. DP_MD_CLOCK_OFF reste prioritaire.
+- Les échéances de ligne et de V-int tiennent compte du reste modulo sept. La fin de trame conserve aussi les cycles entiers de dépassement.
+- Dans m0boy, `ninja -C build-nolto test_megadrive_full_bus` puis `ctest --test-dir build-nolto -R '^megadrive_full_bus$' --output-on-failure` passent.
+- Sept trames NTSC sur CPU arrêté, 896 040 cycles sans dépassement. Contrôles de la première ligne, de la V-int et d’une tranche dépassant la dernière ligne.
+- Aucun rejeu TAS. Reste à contrôler la phase des lectures HV et du FIFO avant de conclure sur Ristar.
