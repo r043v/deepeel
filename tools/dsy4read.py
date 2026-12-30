@@ -1,6 +1,6 @@
 """dsy4read.py: read a DSY4 capture (desync/docs/DSY4.fr.md) and rebuild every record: frames(path) -> (frame, {domain: bytes}).
 
-Full blocks, 256-byte XOR page deltas and unchanged blocks are all rebuilt; zstd blocks need Python >= 3.14 or the `zstandard` module.
+Full blocks, 256-byte XOR page deltas and unchanged blocks are all rebuilt; zstd blocks need Python >= 3.14, the `zstandard` module or the system libzstd.
 A domain missing from a record keeps the image of the previous one.
 """
 import struct
@@ -14,6 +14,35 @@ except ImportError:
         _unzstd = lambda b: _z.ZstdDecompressor().decompress(b)
     except ImportError:
         _unzstd = None
+
+
+def _system_zstd():
+    """One-shot decompression through the system libzstd, or None without it."""
+    import ctypes
+    import ctypes.util
+    try:
+        lib = ctypes.CDLL(ctypes.util.find_library("zstd") or "libzstd.so.1")
+    except OSError:
+        return None
+    lib.ZSTD_getFrameContentSize.restype = ctypes.c_ulonglong
+    lib.ZSTD_getFrameContentSize.argtypes = [ctypes.c_char_p, ctypes.c_size_t]
+    lib.ZSTD_decompress.restype = ctypes.c_size_t
+    lib.ZSTD_decompress.argtypes = [ctypes.c_char_p, ctypes.c_size_t, ctypes.c_char_p, ctypes.c_size_t]
+
+    def decompress(data):
+        size = lib.ZSTD_getFrameContentSize(data, len(data))
+        if size >= 2 ** 64 - 2:  # unknown size or not a zstd frame
+            raise ValueError("zstd block without a content size")
+        out = ctypes.create_string_buffer(size or 1)
+        if lib.ZSTD_decompress(out, size, data, len(data)) != size:
+            raise ValueError("corrupt zstd block")
+        return out.raw[:size]
+
+    return decompress
+
+
+if _unzstd is None:
+    _unzstd = _system_zstd()
 
 PAGE = 256
 
@@ -50,7 +79,7 @@ def frames(path, aligned=None):
             raw = d[off:off + clen]; off += clen
             if codec:
                 if _unzstd is None:
-                    raise RuntimeError("zstd blocks need Python 3.14 or the zstandard module")
+                    raise RuntimeError("zstd blocks need Python 3.14, the zstandard module or libzstd")
                 raw = _unzstd(raw)
             if kind == 0:
                 base[name] = bytearray(raw)

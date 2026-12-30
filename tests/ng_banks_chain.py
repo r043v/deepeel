@@ -87,8 +87,11 @@ def main():
         assert native[:3] == interp[:3], f"{tag}: native {native} differs from the interpreter {interp}"
         compiled, interpreted = native[3:]
         expected = B_INSNS if unknown_b else 0
-        assert (compiled, interpreted) == (native[1] - expected, expected), \
-            f"{tag}: {compiled} compiled / {interpreted} interpreted of {native[1]}, expected {expected} interpreted"
+        # m68k_instructions also counts the HLE boot, which is replayed as state and never executed:
+        # the total to match is what the interpreter ran for the same frames
+        executed = sum(interp[3:])
+        assert (compiled, interpreted) == (executed - expected, expected), \
+            f"{tag}: {compiled} compiled / {interpreted} interpreted of {executed}, expected {expected} interpreted"
         missed = cov_rows(misses) if misses.exists() else {}
         if unknown_b:
             assert missed and all(BANK_B <= off < BANK_B + 0x100000 for off in missed), \

@@ -3,6 +3,18 @@
 Notes communes à plusieurs plateformes, de la plus ancienne à la plus récente. Les notes propres à une plateforme vont dans
 `platform/<plateforme>/JOURNAL.fr.md`. Les chiffres sont des observations de l'outil, pas des mesures de matériel.
 
+## 2026-12-30 — suite complète : 371 tests, six échecs levés
+
+Première suite entière depuis la réparation du build : 365 réussis, 6 échecs.
+
+- `cov_loop_neogeo` : m0boy prenait une cartouche nommée `neogeo.zip` pour le BIOS posé à côté d’elle (corrigé dans m0boy).
+- `ng_banks_chain` : `m68k_instructions` compte aussi l’amorçage HLE, jamais exécuté. Le total attendu est celui du témoin interprété.
+- `nes_cov` : la ligne de couverture porte l’adresse CPU (`@8000`).
+- `saturn_checkpoints` : `tools/dsy4read.py` lit les blocs zstd par la `libzstd` du système quand Python n’a pas le module.
+- `campaign_accounting`, `m68k_scout` : disque presque plein (la campagne exige 4 Gio). Réussis avec un répertoire de travail sur un autre disque, sans modification. `m68k_scout` rejoué hors CTest.
+
+La suite entière n’a pas été relancée après ces corrections : seuls les tests concernés l’ont été.
+
 ## 2026-12-30 — build complet réparé, `native_film` Game Boy
 
 `cmake/m0boy-tas-compat.patch` ne s’appliquait plus depuis m0boy `74f53e14` (crochet de VBlank du démarrage) : hunk régénéré. `native_film` échouait sur Game Boy parce que la cartouche synthétique n’avait pas le logo d’en-tête, que le démarrage HLE vérifie : la console restait verrouillée. La fixture reprend `NINTENDO_LOGO` des tests m0boy. `ctest -R '^native_film$'` réussi.
