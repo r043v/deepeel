@@ -505,3 +505,10 @@ suivante (`$8486`, `$87B8`, banque `$0C`), que le traducteur rejetait : **corrig
 5 381 → 0 instruction interprétée, empreinte inchangée ; Flicky et Girl’s Garden, aucune adresse de ROM manquante,
 donc code hors ROM (RAM), non réinjecté. **Restent pour Z5** : MSX (aucune image locale relevée), attentes par jeu,
 opérations génériques, entrées jouées.
+
+## Correction de la campagne Z5 — 30 décembre 2026
+
+Flicky et Girl’s Garden rejoués : les instructions interprétées ne viennent pas de code en RAM (aucune ligne RAM
+relevée, images et son égaux à `--interp` à 1 800 trames). Ce sont les instructions dans l’ombre d’un `EI`, que le
+code généré confie exprès à l’interpréteur : Flicky `$0D5E` (`DJNZ` après `EI`, 2 810 fois), `$038E` et `$0395` ;
+Girl’s Garden `$00E9` (`HALT` après `EI`, 946 fois). Environ 1,6 instruction par trame au plus : rien à traduire.
