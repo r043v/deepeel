@@ -244,3 +244,10 @@ CTest `meta_boot_variants` (m0boy). `desync gb-boot` affiche la raison. Restent 
 `DMG0` (programme DMG, registres de passation propres, durée du DMG) et `CGB0` (programme CGB1, wave RAM laissée
 comme à la mise sous tension) sont écrits d’après la documentation publique : **non vérifiés**, aucune image ni mesure
 ici. Test ciblé `meta_boot_variants` passé. Restent H1 à relire, H2, H4, H5.
+
+## H4, premier lot — 30 décembre 2026
+
+`gbl_sgb.{c,h}` (m0boy) reçoit les paquets écrits sur `$FF00` et applique `PAL01/23/03/12`, `MASK_EN` et `MLT_REQ`
+(documentation publique, non mesuré ; test `meta_sgb_packets`). Les autres commandes sont comptées dans `ignored`.
+**Pas encore branché** sur `gbl_core`. Restent : branchement, réponse de `MLT_REQ` à la lecture, `ATTR_*`,
+`CHR_TRN`, `PCT_TRN`, affichage et registres de passation SGB/SGB2.
