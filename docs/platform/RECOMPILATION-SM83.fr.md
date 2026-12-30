@@ -275,3 +275,5 @@ un micrologiciel Nintendo qu’aucun programme ne doit embarquer ; `DATA_TRN` et
 programme sans le réécrire. Ces commandes restent ignorées : l’image et le jeu continuent, le son ou l’effet SNES
 manque. L’hôte compte les commandes ignorées et donne leurs numéros en fin de course (`sgb_ignored`), ce qui désigne
 les jeux concernés sans inventaire préalable ; aucun jeu réel n’a été recensé ici.
+
+**30 décembre 2026 — deux modes.** La cible PC génère le mode précis par défaut, `--port` reste le mode rapide. Les consoles gardent le code budgété tant que le coût flash du précis n’est pas mesuré. Vérifié : `gb_port_end_to_end`.
