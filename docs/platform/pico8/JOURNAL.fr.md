@@ -843,3 +843,13 @@ draw_screen, instruction par instruction : conversion environ 140 M cycles sur 2
 ## 2026-12-29 — P03 — pile Lua et tas des cartouches d’essai
 
 Hôte avec P8_STACK_STATS et P8_STATS=1, 900 trames par bouton tenu (O, X, droite+X), cartouches de femto8/carts compilées (Super Oval ne se compile pas). Pile Lua la plus profonde : Celeste 54 valeurs, Desert Drift 38, sfxmusictest 24, les autres 18 ou moins ; **la limite de 72 des consoles n’est atteinte par aucune**, on ne la change pas. Parties courtes sans vraie séquence de jeu : ce relevé ne prouve pas qu’aucune ne la dépasse plus loin, et un dépassement s’arrête sur « stack overflow ». Données vivantes (hôte 64 bits, tas de 2 Mio) : Celeste 22 808 octets, et elle tourne sur META ; Desert Drift 653 408 octets, hors de portée des 18 432 octets du tas META.
+
+<a id="p03m"></a>
+## 2026-12-30 — P03 — Celeste sur une vraie META
+
+Firmware `--target meta` de `celeste.p8.png` (m0boy `18a3e026`) : 163 056 octets de flash (66,3 %), 31 436 octets
+de RAM statique (95,9 %), flashé et lancé. Mesure sur la console, `p8_frames` lu par `meta-usb.py` sur deux fenêtres
+de 20 s : **30,0 images/s** à l'écran titre puis en jeu, la cadence native de la cartouche. `p8_screen` relu montre
+le premier niveau avec le personnage. Aucune faute enregistrée. Non vérifié : son, ressenti des commandes, niveaux
+suivants (pile Lua de 72 valeurs, tas).
+
