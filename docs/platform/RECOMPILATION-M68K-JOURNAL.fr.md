@@ -1700,3 +1700,13 @@ Suite M3 prévue sur les 1 822 lectures impaires de SUB.W/L.
 - SUBI.L #2,(A0) testé dans l’interpréteur aux 16 384 adresses impaires de $8001 à $FFFF, sans écart.
 - `../m0boy/build/bin/m68k_vectors_test --show 4 output/m3-stream` sur SingleStepTests `64b25311` en mémoire, 921/921 SUB.W et 901/901 SUB.L.
 - 21 538/55 606 erreurs d’adresse conformes, aucun écart sur les 261 894 autres cas. Suite AND.W/L.
+
+### 30 décembre 2026 — M3, lectures impaires des opérations arithmétiques et logiques
+- Départ après `git pull --rebase`, deepeel `191a0cac`, m0boy `2fd51e4b`. Correction m0boy `8ec832d0`.
+- Interpréteur et C produit, AND/OR/EOR/CMP et immédiats, ADDA/SUBA/CMPA, MUL/DIV, décalages et rotations en mémoire.
+- Coût calculé jusqu’au premier mot fautif, post-incrément selon la taille décodée.
+- Dans m0boy, `ninja -C build -j6 m68k_runtime_test m68k_vectors_test m68k_forms_md_test m68k_forms_ng_test`.
+- `ctest --test-dir build -j3 -R '^m68k_(runtime|forms_md|forms_ng)$' --output-on-failure` réussit (3/3).
+- `../m0boy/build/bin/m68k_vectors_test --show 4 output/m3-stream` sur SingleStepTests `64b25311` en mémoire.
+- 21 538 → 40 403/55 606 erreurs d’adresse conformes (+18 865), aucun écart sur les 261 894 autres vecteurs.
+- Restent 15 203 écarts dont 327 CMPM. Suite CMPM, ADDX et SUBX à deux opérandes mémoire.
