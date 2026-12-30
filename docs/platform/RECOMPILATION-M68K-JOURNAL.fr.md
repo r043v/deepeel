@@ -1785,3 +1785,10 @@ Suite M3 prévue sur les 1 822 lectures impaires de SUB.W/L.
 - De 113765 à 126413, 12 648 cycles, reste de 2 à 4 horloges. Aucun horodatage incompatible avec la table sur ce chemin.
 - CTest desync_m68k et desync_finder verts. Omettre une attente sur la trace synthétique provoque bien un écart.
 - Pas de trace CPU directe de BizHawk. La WRAM diverge encore à $FDF3. Suite : vérifier la phase de trame.
+
+## 30 décembre 2026 — M3, report de phase GPGX NTSC
+- deepeel bdd793f1, m0boy a901f0fc. Profil de phase-both.log, horloge 3420, mode exact désactivé.
+- `build-nolto/deepeel desync output/m68k-m3/ristar5/t0-{source,m0boy}.dsy --show 1` retrouve à 165 le premier écart WRAM +FDF3 (60 contre 80).
+- Sonde C locale `output/m68k-m3/check-clock` incluant md_full_cpu.c, état nul avec gpgx_bus=1 et line_master=3420. Atteindre md_line_end(261) puis appeler md_frame_wrap sans dépassement.
+- 896 035 cycles sur sept trames au lieu de 896 040. Le budget perd 820 tops maîtres après 164 trames. Le code GPGX local (core/system.c) soustrait directement mcycles_vdp.
+- Aucun rejeu. Le lien avec D3 reste à établir. Tester ensuite le report sur sept trames avec dépassement d’instruction.

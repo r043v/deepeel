@@ -43,12 +43,12 @@ d’ordre sont éliminés et toute régression hors vecteur 3 fait échouer `m68
 Fait : BRA/Bcc, BSR, DBcc, JMP, JSR, RTS, RTR et RTE (`43180179`). Les 8 026 lectures d’instruction fautives concordent.
 Vecteur 3 terminé sur SingleStepTests (m0boy `16d81b3a`), 317 500/317 500 conformes, ordre compris. Formes MD et Neo Geo validées sur 362 040 exécutions chacune.
 M3 BizHawk 2.9.1, Ristar JP 5863M. D3 en avance à 165. Coûts vérifiés de $0C97C8 à la boucle $46CC incluse.
-Suite : contrôler la phase de trame GPGX et le report des fractions (phase-both.log, ristar5). 9785S dès 1, 5121M autre version.
+GPGX NTSC perd 5 tops par trame dans md_frame_wrap (820 après 164). Lien avec D3 à vérifier. 9785S dès 1, 5121M autre version.
+Suite : tester le report modulo 7 aux fins de ligne, V-int et fin de trame GPGX sur sept trames synthétiques.
 M2 WRAM MD : profils `# m68k-ram` de deepeel et `md_pc`, variante majoritaire gardée instruction par instruction.
 `md_wram_chain` vérifie le repli sur modification puis le retour au natif, en fidèle et portage.
 
 ## M6, garde active
-
 `ctest --test-dir build-nolto -R '^neogeo_bios_bytes$'` compare l’image de `synth_rom()` au BIOS euro
 (CRC32 9036d879, mots permutés) de `${M0BOY_DIR}/roms/neogeo/neogeo.zip`. Archive absente, saut 77.
 `tests/test_neogeo_bios_bytes.c` émet l’image en mémoire. `tests/neogeo_bios_bytes.py` recherche toute
