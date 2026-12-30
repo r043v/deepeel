@@ -507,3 +507,21 @@ système. `dos_native_chain` exige la recompilation et compare deux captures ave
 F5 et F7 sauvent et rechargent le processeur, les services DOS, la RAM et les touches en file ; F6 choisit le slot
 (fichiers `<programme>.state[N]`). Ces trois touches ne sont plus transmises au programme. Vaut pour `dos_host` et les
 hôtes générés. Test `dos_window_state` ; `core_dos` non relancé (aucun changement dans memscan).
+
+## Étape 4, DOS réel traduit par `m0recomp` — 30 décembre 2026
+
+`m0recomp` accepte maintenant les programmes MZ (sans en-tête LE) et COM. Chargeur commun au générateur et à l'hôte
+généré (`targets/dos/runtime/dos_mz.h`, disposition de deepeel : PSP au segment `0x1000`, image à `0x10100`, donc un
+offset de couverture désigne la même adresse des deux côtés). Traduction 16 bits du même émetteur que le LE : décodage
+sans préfixes 386, `IP` relatif à `CS`, pile sur `SP`, aiguilleur sur `CS.base + IP` ; une région n'est prise que si
+elle tient entière dans `CS`. Services ajoutés pour le mode réel : `INT 20h`, `INT 21h` `00`/`19`/`25`/`35`/`48`/`49`/
+`4A`/`4C`, en plus des appels de fichiers partagés. La mémoire libérée (`49h`) n'est pas réutilisée.
+
+Test m0boy `dos_real` (programmes synthétiques COM et MZ avec relogement, pile séparée, appels, `LOOP`, `REP MOVSW`,
+immédiat réécrit) : couverture relevée par l'interpréteur, puis natif égal à `--interp` (état, image, RAM) à neuf
+budgets de pas ; 52 et 54 instructions traduites, 2 têtes restent interprétées.
+
+**Limites** : aucun jeu réel essayé ; deepeel publie toujours l'hôte interprété `dos_native_host` pour le mode réel,
+dont les services DOS sont plus nombreux (FCB, DTA, attributs, répertoire) que ceux de l'hôte traduit. **Prochaine
+action** : reprendre ces services dans le runtime DOS de m0boy, puis publier l'hôte traduit en mode réel avec une
+comparaison `desync`.
