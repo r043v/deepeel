@@ -701,4 +701,7 @@ sont pas reconnus.
   9,9 / 36,0 G. Reste interprété (1,4 à 1,6 M pas) : surtout la fin de chaque attente avant un évènement vidéo (une
   adresse par jeu, 80 à 92 %), puis des points d'entrée absents de la couverture (4 à 11 %) ; NMI, DMA et code en WRAM
   sont négligeables.
+  Essai écarté : franchir l'évènement en avançant seulement l'horloge, sans interpréteur. Les pas interprétés baissent
+  de 40 à 74 %, mais Illusion of Time reste noir et Actraiser coûte 5 % de plus : le franchissement ne refait pas tout
+  ce que l'interpréteur fait à un évènement. Une version générique devra partager ce traitement, pas le recopier.
 - **Ensuite.** Un hybride fidèle (deux corps par bloc, avec et sans contrôles), sur mesures, après le portage.
