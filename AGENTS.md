@@ -60,6 +60,9 @@ sources, frontière différée, feuille de route) est `docs/COUVERTURE.fr.md`.
 - Langue : code et identifiants en anglais, commentaires en anglais, docs
   utilisateur en français.
 
+- **Un seul Z80, le générique.** Toute machine à Z80 utilise l'interpréteur commun (`m0boy/targets/sg1000/runtime/z80.c`)
+  et le traducteur commun (`m0boy/recompiler/src/cpu/z80/`), code exécuté en RAM compris ; en mode rapide, sa version
+  portage partout où c'est possible. Aucun second Z80.
 - **But : la couverture augmentée, quoi qu'il arrive.** Chaque technique du noyau
   doit exister sur toutes les ISA où c'est techniquement possible ; « pas encore
   implémenté » n'est pas « impossible ». Une limite n'est déclarée que si elle est

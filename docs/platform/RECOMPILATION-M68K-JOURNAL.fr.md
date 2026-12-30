@@ -1990,3 +1990,10 @@ Aucune modification de m0boy ni conclusion matérielle. Aucun rejeu TAS, effet s
 - Contre ristar5, 1 076 trames WRAM différentes sur 1 600 contre 1 074 auparavant. Option expérimentale désactivée par défaut.
 - desync confirme ristar23/off identique à ristar17 en WRAM et ristar23/on identique à ristar22 sur les trois domaines pendant 1 600 trames.
 - Tests ciblés megadrive_full_bus et md réussis, avec contrôle du rejeu et de la remise à zéro ordinaire.
+
+### 30 décembre — coût des contrôles d'adresse impaire
+- m0boy e1ec0d54. Les gardes publiaient SR et le temps sur le chemin normal ; elles ne le font plus que dans la branche d'erreur.
+- `tests/bench_platforms.py md neogeo68k` : 33,04 → 30,19 et 30,45 → 21,48 ; portages 29,18 et 22,79.
+- `m68k_{runtime,illegal,calls,forms_md,forms_ng}`, `megadrive_m68k_end_to_end`, `neogeo_native_parity`, `md_port_end_to_end`
+  et `ng_port_end_to_end` réussis (les deux derniers échouaient depuis m0boy 92b07fc8 : commentaire attendu retiré).
+- `m68k_vectors` sauté (corpus absent). `saturn_sound` : 68 écarts de cycles, présents aussi sans ce correctif.
