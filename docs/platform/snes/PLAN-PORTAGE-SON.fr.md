@@ -28,8 +28,13 @@ prochaine action vérifiable). Modèle général : [RECOMPILATION-PORTAGE.fr.md]
   13,7, interprété 37,0.
 - **Piège trouvé.** Le portage ne compte pas de temps entre deux accès du 65816, et le transfert des données son s'y
   fie. En retirant les derniers pas interprétés des attentes, environ 30 000 octets de la mémoire du SPC700 arrivaient
-  faux, le pilote n'acquittait plus sa commande et l'écran restait noir. Un coût de 36 horloges maître par accès à
-  `$2140-$2143` suffit à le corriger : c'est un réglage empirique, que ce plan doit supprimer (étape 3).
+  faux, le pilote n'acquittait plus sa commande et l'écran restait noir. La version d'avant ce retrait perdait elle aussi des octets sans que
+  l'image le montre : 335 zones d'échantillons altérées à 450 trames, chaque octet perdu remplacé par son voisin.
+  Un coût de 36 horloges maître par accès à `$2140-$2143` ramène à zéro (à 12 il en reste 305) : réglage mesuré sur ce
+  seul transfert, intégré au portage, que ce plan doit supprimer (étape 3). Portage après ce coût : 10,8 milliards
+  d'instructions sur Illusion of Time, 9,9 sur Actraiser et Terranigma.
+- Contrôle : `s_host --frames n --aram F` en portage et en `--interp`, puis `deepeel desync romcopy ROM REF CAND`. À
+  passer sur chaque jeu à chaque étape ; vérifié pour l'instant sur Illusion of Time seulement.
 - Jeux d'essai : Actraiser, Illusion of Time, Terranigma (développeur commun, Quintet ; partage du pilote **non
   vérifié**). Ajouter au moins deux jeux d'autres studios avant de déclarer une étape générique.
 

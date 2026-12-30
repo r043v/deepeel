@@ -3,6 +3,14 @@
 Notes de version et de campagne, de la plus ancienne à la plus récente. Résumé : [HISTORIQUE.fr.md](HISTORIQUE.fr.md).
 Les chiffres sont des observations de l'outil, pas des mesures de matériel.
 
+## 2026-12-30 — portage : données sonores perdues, `desync romcopy`
+
+Le portage écrivait sur les ports du SPC700 plus vite que celui-ci ne lisait : 335 zones d'échantillons altérées
+(Illusion of Time, 450 trames), image correcte. Coût de 36 horloges maître par accès à `$2140-$2143` en portage : zéro
+zone altérée. Nouveaux instruments : `--aram` dans l'hôte, `deepeel desync romcopy`. L'essai de franchissement des
+évènements par la seule horloge fonctionne avec ce coût, mais ne gagne rien au total (29,4 milliards d'instructions
+sur trois jeux contre 29,1) : non retenu.
+
 ## 0.532.0 : « gap bracket » dans le rapport du noyau
 
 Idée reprise d'un outil tiers de recompilation SNES (rapport natif contre

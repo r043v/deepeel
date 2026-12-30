@@ -387,3 +387,14 @@ relancé depuis son état antérieur, est comparé aux états de la référence.
   `--compat bsnes-v087-randomized`, 60 trames) : trame 2, 1 octet de WRAM, transitoire.
 - **Auto-trace** : le relevé au bus n'existe qu'avec le harnais natif ; avec toute autre référence, `run` le dit
   et garde le rapport de comparaison au lieu d'échouer.
+
+## Portage : transferts vers le SPC700
+
+L'image peut être juste alors que les échantillons transférés sont faux. Comparer la mémoire du processeur son :
+
+```sh
+s_host --frames 450 --no-render --interp --aram ref.aram
+s_host --frames 450 --no-render --aram port.aram
+deepeel desync romcopy ROM.sfc ref.aram port.aram
+```
+
