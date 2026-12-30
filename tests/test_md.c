@@ -54,6 +54,18 @@ static void check_bizhawk_vblank(DpMdMach *machine, MdFull *md) {
         md_full_write16(md, 0xc00004, 0);
         for (unsigned i = 0; i < 4; ++i) md_full_write16(md, 0xc00000, 0);
         CHECK((md_full_read16(md, 0xc00004) & 0x308) == 0x100);
+        /* Disable display with a full queue and reopen the CRAM port. */
+        md_full_write16(md, 0xc00004, 0x8104);
+        md_full_write16(md, 0xc00004, 0xc000);
+        md_full_write16(md, 0xc00004, 0);
+        md_full_write16(md, 0xc00000, 0x0eee);
+        CHECK(md->cram[0] == 0x0eee);
+        CHECK(md->frame_cycles * 7u + md->clock_off == edge - 1);
+        CHECK((md_full_read16(md, 0xc00004) & 0x308) == 0x108);
+        md_full_write16(md, 0xc00004, 0x8144);
+        CHECK((md_full_read16(md, 0xc00004) & 0x308) == 0x100);
+        md_full_write16(md, 0xc00004, 0xc000);
+        md_full_write16(md, 0xc00004, 0);
         set_master_time(md, edge);
         CHECK((md_full_read16(md, 0xc00004) & 0x308) == 0x108);
         md_full_write16(md, 0xc00000, 0);

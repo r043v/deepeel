@@ -1873,3 +1873,11 @@ Aucune modification de m0boy ni conclusion matérielle. Aucun rejeu TAS, effet s
 - `ninja -C build-nolto test_md deepeel` puis CTest `md` réussi. Coupure et réactivation en ligne active, lectures mot et octet, témoin hors profil.
 - Dans m0boy, `ninja -C build-nolto test_megadrive_full_bus` puis CTest `megadrive_full_bus` réussi.
 - Aucun film rejoué. Effet sur D3 inconnu. Vérifier ensuite les écritures FIFO avec affichage coupé.
+
+### 30 décembre 2026 — M3, FIFO et affichage coupé
+- BizHawk 2.9.1, `objdump -d --disassemble=vdp_68k_data_w_m5` confirme le saut vers $36F00018976 quand R1.6 vaut zéro.
+- m0boy `86e06446` ajoute une extension facultative. Le profil TAS GPGX de deepeel préserve la FIFO et écrit en CRAM sans attente.
+- CTest `megadrive_full_bus` et `md` réussis, FIFO pleine en H32 et H40, coupure puis réactivation.
+- `tasdb emu ROM 101912 --id 5863M --dir build/tasdb` confirme BizHawk 2.9.1. Rejeu autorisé, commande du manifeste ristar5 avec DEEPEEL_DSY_FRAMES=200, domaine WRAM.
+- `deepeel desync output/m68k-m3/{ristar5/t0-source,ristar6/current}.dsy --show 1` signale cinq octets à 158, premier $FDF6 ($00 contre $64), avant l’ancien écart à 165.
+- `deepeel desync output/m68k-m3/ristar6/{no_fifo_patch,current}.dsy` donne 200 trames identiques. Filtre FIFO rétabli et recompilé. Isoler ensuite le filtre de statut.

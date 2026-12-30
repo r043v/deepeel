@@ -27,6 +27,11 @@ uint16_t dp_md_tas_status(const MdFull *m, uint16_t status) {
     return status;
 }
 
+/* GPGX mode 5 writes still reach memory without disturbing queued words. */
+int dp_md_tas_fifo_bypass(const MdFull *m) {
+    return md_gpgx_clock(m) && !(m->vdp_reg[1] & 0x40u);
+}
+
 void md_trace_dma(MdFull *m, uint32_t addr) {
     if (cur && cur->m == m && cur->h.on_dma_read &&
         !(m->sram_enable && addr >= 0x200000u && addr < 0x210000u))
