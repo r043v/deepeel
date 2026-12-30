@@ -27,8 +27,10 @@ int main(void) {
     CHECK_MSG(dp_emu_profile_find("saturn", "BizHawk 2.4.2") == NULL, "no Saturn profile for another BizHawk");
     unsetenv("DP_MD_GPGX_BUS");
     unsetenv("DP_MD_CLOWN_CLOCK");
+    CHECK_MSG(dp_emu_profile_apply("md", "BizHawk 2.9.1", 1) == 0, "aligned capture skips GPGX");
+    CHECK_MSG(!getenv("DP_MD_GPGX_BUS"), "no bus override for aligned capture");
     CHECK_MSG(dp_emu_profile_apply("md", "BizHawk 2.9.1", 0) > 0, "MD BizHawk profile found");
     CHECK_MSG(getenv("DP_MD_GPGX_BUS") && !strcmp(getenv("DP_MD_GPGX_BUS"), "1"), "GPGX bus enabled");
-    CHECK_MSG(getenv("DP_MD_CLOWN_CLOCK") && !strcmp(getenv("DP_MD_CLOWN_CLOCK"), "3420"), "GPGX line cycles");
+    CHECK_MSG(!getenv("DP_MD_CLOWN_CLOCK"), "no global clock override");
     TEST_DONE("test_emuprofile");
 }

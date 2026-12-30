@@ -1850,3 +1850,12 @@ La table H40 se termine à 3380 et se prolonge à 3420 + 352, 820, 948 et 1076.
 m0boy `23ecd9c9` teste le statut plein et les attentes des écritures 5 et 6 sur sept phases en CRAM et VRAM.
 `ninja -C build-nolto test_megadrive_full_bus` puis `ctest --test-dir build-nolto -R '^megadrive_full_bus$' --output-on-failure` réussis.
 Les 14 cas passent sans modification du moteur. Aucun rejeu TAS, effet sur D3 inconnu.
+
+### 30 décembre 2026 — M3, isolation du profil BizHawk
+Décision du propriétaire, fidélité matérielle dans m0boy et compatibilité BizHawk réservée au rejeu TAS.
+m0boy `fa9c1a61` ignore désormais `DP_MD_GPGX_BUS` au démarrage autonome.
+deepeel active le bus sur la machine du film avec le profil MD BizHawk 2.9.1, hors capture alignée.
+L’horloge du profil ne modifie plus l’environnement global. Les mécanismes GPGX existants restent compilés dans le runtime.
+`ninja -C build-nolto test_megadrive_full_bus` dans m0boy et `ninja -C build-nolto deepeel test_md test_emuprofile` dans deepeel.
+CTest réussis pour `megadrive_full_bus`, `md` et `emuprofile`, dont retour à l’état initial et exclusion de BizHawk 2.8.
+Aucun film rejoué. Le contrôle FIFO à l’entrée en VBlank reste à faire.

@@ -58,6 +58,20 @@ int main(int argc, char **argv) {
     void *first = malloc(sz), *expected = malloc(sz), *actual = malloc(sz);
     CHECK(m && first && expected && actual);
     if (m && first && expected && actual) {
+        /* A recorder profile must not leak into the next ordinary reset. */
+        setenv("DP_MD_GPGX_BUS", "1", 1);
+        dp_mdmach_reset(m);
+        dp_mdmach_save(m, first);
+        dp_mdmach_reset_tas(m, "BizHawk 2.9.1");
+        dp_mdmach_save(m, actual);
+        CHECK(memcmp(first, actual, sz) != 0);
+        dp_mdmach_reset_tas(m, "BizHawk 2.8");
+        dp_mdmach_save(m, actual);
+        CHECK(!memcmp(first, actual, sz));
+        unsetenv("DP_MD_GPGX_BUS");
+        dp_mdmach_reset(m);
+        dp_mdmach_save(m, actual);
+        CHECK(!memcmp(first, actual, sz));
         SnapTest s = {m, first, expected, 0, 100, 20000};
         DpMdHooks h = {0}; h.user = &s; h.on_end = snapshot_end;
         dp_mdmach_set_hooks(m, &h); dp_mdmach_reset(m);

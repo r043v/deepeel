@@ -73,7 +73,7 @@ Les sorties des dix domaines restent identiques sur les 519 trames de Top Hunter
 
 ## Règles techniques
 
-- Le mode fidèle reste sélectionnable et sert d’oracle. Aucun comportement propre à une ROM.
+- Fidélité matérielle dans m0boy, oracle sélectionnable. Écarts BizHawk exclusivement dans le profil de rejeu TAS de deepeel, hors capture alignée (`fa9c1a61`). Aucun cas propre à une ROM.
 - Une divergence causée par ton code se corrige tout de suite, avec `deepeel desync` sur une capture courte.
 - Aucune ROM, BIOS ni sortie de jeu dans les dépôts. Essais sans son ni fenêtre
   (`SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy`).

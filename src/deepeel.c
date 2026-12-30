@@ -1713,7 +1713,10 @@ static int cmd_md(int argc, char **argv) {
             if (!dp_tas_open(&rq, &kcfg, &kmov, terr, sizeof terr)) { fprintf(stderr, "deepeel md: --tas: %s\n", terr); rc = 2; }
         }
         DpMdMach *mm = dp_mdmach_open(c.rom, c.size);
-        if (mm) dp_mdmach_reset(mm);   // power-on state: the 68000 starts from the vectors (without it the path faults)
+        if (mm) {
+            if (!rc && md_core_tas && !kcfg.dsy_aligned) dp_mdmach_reset_tas(mm, kcfg.tas_emu);
+            else dp_mdmach_reset(mm);
+        }
         DpMachine *km = mm ? dp_machine_md(mm) : NULL;
         if (km) dp_machine_md_source(km, c.rom, c.size);
         kcfg.rom_image = c.rom; kcfg.rom_image_size = c.size;   // B8 on the linear ROM

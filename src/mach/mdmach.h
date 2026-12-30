@@ -41,6 +41,7 @@ typedef struct {
 DpMdMach *dp_mdmach_open(const uint8_t *rom, size_t size); /* copies the ROM */
 void dp_mdmach_close(DpMdMach *m);
 void dp_mdmach_reset(DpMdMach *m);
+void dp_mdmach_reset_tas(DpMdMach *m, const char *emulator);
 void dp_mdmach_set_hooks(DpMdMach *m, const DpMdHooks *h);
 
 /* Runs up to max_steps instructions. Returns the steps executed.

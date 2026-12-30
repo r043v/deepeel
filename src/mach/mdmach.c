@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
 #include "mdmach.h"
+#include "../core/emuprofile.h"
 #include <stdlib.h>
 #include <string.h>
 #include "md_full.h"
@@ -165,7 +166,16 @@ static void vint_sample(void *u, const struct MdFull *m) {
     vint_n++;
 }
 
-void dp_mdmach_reset(DpMdMach *d) {
+void dp_mdmach_reset(DpMdMach *d) { dp_mdmach_reset_tas(d, NULL); }
+
+void dp_mdmach_reset_tas(DpMdMach *d, const char *emulator) {
+    const DpEmuProfile *profile = dp_emu_profile_find("md", emulator);
+    int gpgx = 0;
+    for (size_t i = 0; profile && i < profile->n; ++i) {
+        const DpEmuKnob *k = &profile->knobs[i];
+        if (!strcmp(k->key, "DP_MD_GPGX_BUS") && !strcmp(k->value, "1"))
+            gpgx = !getenv(k->key) || !strcmp(getenv(k->key), "1");
+    }
     /* ClownMDEmu's clock (exact, phase 3) keeps real Sonic 1 films in step for 13 800+ frames where the 3420-master
      * default loses a frame near 1423 (docs/platform/md/COUVERTURE.fr.md); still overridable from the environment. */
     /* DP_MD_GENS=1: Gens-rr compatibility profile for TAS films recorded on Gens (not hardware fidelity): 488-cycle lines (3416 master),
@@ -175,9 +185,14 @@ void dp_mdmach_reset(DpMdMach *d) {
         setenv("DP_MD_CLOWN_CLOCK", "3416", 0); setenv("DP_MD_CLOCK_OFF", "0", 0); setenv("DP_MD_PAD_LINE0", "1", 0); setenv("DP_MD_GENS_DMA", "1", 0);
         setenv("DP_MD_POWERON", "gens", 0); setenv("MD_IRQ_IMMEDIATE", "1", 0); setenv("DP_MD_STAR_TIME", "1", 0); setenv("DP_MD_STAR_DIV", "1", 0); setenv("DP_MD_STAR_ADDQ", "1", 0); setenv("DP_MD_GENS_Z80START", "1", 0); setenv("DP_MD_GENS_Z80LDIR", "1", 0);
     }
-    setenv("DP_MD_CLOWN_CLOCK", "exact", 0);
-    if (!getenv("DP_MD_GPGX_BUS") || !strcmp(getenv("DP_MD_CLOWN_CLOCK"), "exact")) setenv("DP_MD_CLOCK_OFF", "3", 0);
     md_full_reset(d->m);
+    /* Keep recorder timing local to the movie machine. */
+    d->m->gpgx_bus = gpgx;
+    if (!gpgx && !getenv("DP_MD_CLOWN_CLOCK")) {
+        d->m->exact_clock = 1;
+        d->m->line_master = 3419;
+    }
+    if ((!gpgx || d->m->exact_clock) && !getenv("DP_MD_CLOCK_OFF")) d->m->clock_off = 3;
     if ((getenv("DP_MD_SHOT") || getenv("DP_MD_LINESCREEN")) && !d->screen) { d->screen = calloc(320u * 224u, sizeof *d->screen); if (d->screen) d->m->screen = d->screen; }   /* per-line screen for DP_MD_SHOT (H-int palette swaps) */
     { const char *vp = getenv("DP_MD_DSY_VINT");
       if (vp && *vp && !vint_dsy) vint_dsy = dp_dsy_open_capture(&vint_w, vp, 1);
