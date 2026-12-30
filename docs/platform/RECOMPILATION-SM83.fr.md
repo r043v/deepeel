@@ -257,3 +257,10 @@ ici. Test ciblé `meta_boot_variants` passé. Restent H1 à relire, H2, H4, H5.
 `ATTR_BLK`, `ATTR_LIN`, `ATTR_DIV`, `ATTR_CHR` remplissent la carte 20×18 ; les manettes de `MLT_REQ` tournent sur le front montant de P15. Test ciblé `meta_sgb_packets` passé. Restent le branchement sur le cœur, les registres de passation, `ATTR_SET`, les transferts (`PAL_TRN`, `ATTR_TRN`, `CHR_TRN`, `PCT_TRN`) et l’affichage.
 
 **Branchement sur le cœur (30 décembre 2026).** Sous `GBL_SGB` (désactivé par défaut tant que le côté SNES n'est pas affiché), une cartouche qui se déclare SGB voit ses commandes P1 reçues et `MLT_REQ` répondu à la lecture (numéro de manette avec les deux lignes hautes, boutons sur la manette 1 seule). L'état est sauvegardé. Test `meta_sgb_core`, cartouche synthétique ; aucun jeu réel essayé. `PAL_TRN`, `ATTR_TRN`, `PAL_SET` et `ATTR_SET` sont écrits (le transfert lit les tuiles affichées à la fin de la commande, pas sur les trames suivantes comme la SNES). Les registres de passation (SGB, et SGB2 avec `GBL_SGB=2` ; le boot exécuté reste celui de la DMG), `CHR_TRN`, `PCT_TRN` et la composition 256×224 de la bordure (`gbl_sgb_border`) sont écrits. Restent : l’affichage par la pile commune (palettes, masque, bordure ; logiciel et Vulkan) et les manettes 2 à 4.
+
+## H4, affichage PC — 30 décembre 2026
+
+`gbl_sgb_compose` rend l’image 256×224 (palettes par tuile, `MASK_EN`, bordure) ; l’hôte `_play` la montre par la
+fenêtre commune quand il est construit avec `-DGBL_SGB=ON` (désactivé par défaut : un film DMG reste synchrone).
+Tests `meta_sgb_packets` et `meta_sgb_core` passés ; hôte vérifié à la compilation seule, aucun jeu réel essayé.
+Restent : manettes 2 à 4, essai d’un projet généré, affichage sur console.
