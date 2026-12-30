@@ -85,7 +85,7 @@ un octet par opcode en horloges maîtresses. La ROM est linéaire et en grand-bo
 
 Chaque passage au PC choisi ouvre un tour. Le rapport compare les cycles 68000
 entre deux passages au total de la table divisé par sept. Il vérifie aussi chaque
-intervalle du dernier tour partiel. Il faut au moins deux passages.
+intervalle du dernier tour partiel. Un passage suffit si `--until PC` désigne la fin du segment. Sinon, il faut au moins deux passages.
 Le calcul ajuste MOVEM, les décalages et rotations immédiats et DBF
 (branche prise si le PC suivant diffère de PC + 4). Les autres coûts variables,
 interruptions et attentes du bus peuvent produire des écarts. La comparaison
@@ -101,3 +101,10 @@ L’outil cherche un reste initial de 0 à 6 horloges qui explique tous les
 horodatages tronqués en cycles 68000. Un résidu cumulé de +3 est compatible
 avec un reste qui passe de 5 à 2. Une seule erreur peut invalider tous les
 horodatages suivants. Le rapport indique le premier point incompatible.
+
+Pour répartir un même délai sur plusieurs instructions, répéter
+`--wait-at PC` avec `--wait N`. Les PC hexadécimaux indiqués (64 au maximum)
+remplacent le PC d’entrée pour le calcul des attentes. Le compteur `untaken_bcc`
+indique les branches conditionnelles non prises reconnues par le PC suivant.
+Lorsque la cible d’un déplacement sur 16 bits est aussi l’instruction suivante,
+le chemin est ambigu et le calcul conserve le coût de base.

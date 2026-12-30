@@ -1777,3 +1777,11 @@ Suite M3 prévue sur les 1 822 lectures impaires de SUB.W/L.
 - Avec c97de et c97e4, 4 991 écritures en 808 570 horloges, reste de 2 à 2. Aucun horodatage incompatible avec la table ajustée.
 - Contrôle négatif à 128006 cycles, résidu +7. CTest desync_m68k et desync_finder verts. Aucun changement de temporisation.
 - La trace CPU de BizHawk manque toujours. Suite : vérifier les coûts entre $0C97E4 et $46CC, puis la phase de trame.
+
+## 30 décembre 2026 — M3, du transfert ZRAM au premier appel vidéo
+- Deepeel 296cc64f, m0boy a901f0fc. Traces existantes de Ristar JP 5863M, trame 165.
+- `desync cyclediff --md-loop probe.log ROM gpgx.elf 1a3eb0 c97e4 --until 46cc --wait 8` avec `--wait-at` pour chacun des neuf sites.
+- PC hexadécimaux C9706, C9714, C971A, C9720, C9726, C9732, C9738, C973E et C9744. 68 branches non prises.
+- De 113765 à 126413, 12 648 cycles, reste de 2 à 4 horloges. Aucun horodatage incompatible avec la table sur ce chemin.
+- CTest desync_m68k et desync_finder verts. Omettre une attente sur la trace synthétique provoque bien un écart.
+- Pas de trace CPU directe de BizHawk. La WRAM diverge encore à $FDF3. Suite : vérifier la phase de trame.

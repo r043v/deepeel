@@ -145,22 +145,28 @@ static int md_loop(int argc, char **argv) {
     unsigned entry;
     unsigned long offset;
     char tail;
+    unsigned sites[64], nsites = 0, branches = 0;
     unsigned wait = 0, wrap = 0, until = UINT32_MAX;
     for (int i = 6; i < argc; i += 2) {
         if (i + 1 >= argc) return 2;
         if (!strcmp(argv[i], "--wait")) {
             if (sscanf(argv[i+1], "%u%c", &wait, &tail) != 1 || wait > 65535) return 2;
+        } else if (!strcmp(argv[i], "--wait-at")) {
+            if (nsites >= sizeof sites / sizeof sites[0] ||
+                sscanf(argv[i+1], "%x%c", &sites[nsites], &tail) != 1 || sites[nsites] > 0xffffff) return 2;
+            ++nsites;
         } else if (!strcmp(argv[i], "--wrap")) {
             if (sscanf(argv[i+1], "%u%c", &wrap, &tail) != 1 || !wrap) return 2;
         } else if (!strcmp(argv[i], "--until")) {
             if (sscanf(argv[i+1], "%x%c", &until, &tail) != 1 || until > 0xffffff) return 2;
         } else return 2;
     }
-    if (argc < 6 || sscanf(argv[5], "%x%c", &entry, &tail) != 1 ||
+    if (argc < 6 || (nsites && !wait) || sscanf(argv[5], "%x%c", &entry, &tail) != 1 ||
         sscanf(argv[4], "%lx%c", &offset, &tail) != 1 || offset > 0x7fffffffUL) {
-        fprintf(stderr, "usage: cyclediff --md-loop LOG ROM TABLE_FILE HEX_OFFSET HEX_PC [--wait CLOCKS] [--wrap CYCLES] [--until HEX_PC]\n");
+        fprintf(stderr, "usage: cyclediff --md-loop LOG ROM TABLE_FILE HEX_OFFSET HEX_PC [--wait CLOCKS [--wait-at HEX_PC]...] [--wrap CYCLES] [--until HEX_PC]\n");
         return 2;
     }
+    if (wait && !nsites) sites[nsites++] = entry;
     FILE *log = fopen(argv[1], "r"), *rom = fopen(argv[2], "rb"), *table = fopen(argv[3], "rb");
     static unsigned char costs[65536];
     int status = 2;
@@ -193,8 +199,22 @@ static int md_loop(int argc, char **argv) {
                 clocks += 14 * (shift ? shift : 8);
             } else if ((op & 0xfff8) == 0x51c8) {
                 clocks += next_pc == pc + 4 ? 14 : -14;
+            } else if (op >= 0x6200 && op <= 0x6fff) {
+                /* A word displacement of two targets the fall-through PC.
+                 * The PC alone cannot distinguish the two paths there. */
+                int short_form = code[1] != 0;
+                if (next_pc == pc + (short_form ? 2 : 4) &&
+                    (short_form || code[2] != 0 || code[3] != 2)) {
+                    clocks += short_form ? -14 : 14;
+                    ++branches;
+                }
             }
-            if (pc == entry) { clocks += (int)wait; ++accesses; }
+            for (unsigned i = 0; i < nsites; ++i) {
+                if (pc != sites[i]) continue;
+                clocks += (int)wait;
+                ++accesses;
+                break;
+            }
             expected += clocks;
             total += clocks;
             /* An integer CPU timestamp truncates a common unknown initial
@@ -224,6 +244,8 @@ static int md_loop(int argc, char **argv) {
         if (visits && pc == until) break;
     }
     if (until != UINT32_MAX && pc != until) goto done;
+    if (visits && until != UINT32_MAX)
+        printf("  segment start=%u end=%u cycles=%u untaken_bcc=%u\n", first, cycle, cycle - first, branches);
     if (wait && visits) {
         printf("  accesses=%u observed=%lld expected=%lld residual=%+lld master clocks",
                accesses, 7LL * (cycle - first), total, residual);
@@ -232,9 +254,9 @@ static int md_loop(int argc, char **argv) {
     }
     printf("md-loop: visits=%u last_start=%u last_pc=%06x at=%u %s=%u\n",
            visits, start, pc, cycle, wait ? "inconsistent timestamps" : "instruction differences", differences);
-    if (visits >= 2 && !ferror(log)) status = differences ? 1 : 0;
+    if ((visits >= 2 || (visits && until != UINT32_MAX && cycle > first)) && !ferror(log)) status = differences ? 1 : 0;
 done:
-    if (status == 2) fprintf(stderr, "md-loop: need readable inputs and two visits and requested end PC\n");
+    if (status == 2) fprintf(stderr, "md-loop: need readable inputs and two visits or a complete --until segment\n");
     if (log) fclose(log);
     if (rom) fclose(rom);
     if (table) fclose(table);

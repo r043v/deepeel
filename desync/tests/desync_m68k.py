@@ -87,3 +87,17 @@ def transfer(wrap, end, status):
 assert "initial_phase=2..2 final_phase=2..2" in transfer(200, "66", 0)
 assert "initial_phase" not in transfer(201, "66", 1)
 transfer(200, "68", 2)
+
+# A single pass with two untaken branches and two distinct bus writes.
+costs[0x6604] = costs[0x6700] = 70
+table.write_bytes(costs)
+code[0x70:0x7a] = bytes.fromhex("6604 6700 0006 12d8 12d8")
+rom.write_bytes(code)
+log.write_text("PC 0 70\nPC 8 72\nPC 20 76\nPC 33 78\nPC 46 7a\n")
+segment = [sys.argv[1], "desync", "cyclediff", "--md-loop", log, rom, table,
+           "0", "70", "--until", "7a", "--wait", "8", "--wait-at", "76"]
+missing = subprocess.run(segment, capture_output=True, text=True)
+assert missing.returncode == 1 and "phase mismatch after pc=000078" in missing.stdout, missing
+result = subprocess.run(segment + ["--wait-at", "78"], capture_output=True, text=True)
+assert result.returncode == 0 and "cycles=46 untaken_bcc=2" in result.stdout, result
+assert "accesses=2" in result.stdout and "inconsistent timestamps=0" in result.stdout
