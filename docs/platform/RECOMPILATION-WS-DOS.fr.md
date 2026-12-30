@@ -405,6 +405,18 @@ portage. Les trames en retard du jeu d'origine disparaissent. Les `LODS`/`CMPS`/
 une capture fidèle et une capture portage.
 
 
+## Portage WonderSwan sur deux jeux réels — 30 décembre 2026
+
+Deux jeux hors dépôt, 600 trames sans entrée, portage contre interpréteur, `desync audible` (fenêtres de 4 trames,
+niveau 10 %, spectre 0,90, à partir de la trame 5). Image finale identique sur les deux.
+
+- La couverture compte plus que le traducteur : avec celle d'une exploration courte, le second jeu interprétait
+  2 088 689 instructions en portage ; avec celle enregistrée par l'hôte interprété (`M0_COVERAGE`), 22 057.
+- Jeu 1 : 1 513 écritures sonores concordantes à 2 trames près ; les seules hors tolérance sont les initialisations du
+  démarrage, faites 3 trames plus tôt par le portage (boot instantané).
+- Jeu 2 : 2 814 écritures concordantes à 1 trame près, mais deux canaux hors tolérance (spectre minimal 0,826 à la
+  trame 129, écart de niveau 10,5 % à la trame 501). Cause non isolée ; **pas écouté par un humain**.
+
 ## Étape 2, premier lot — 29 décembre 2026
 
 `tests/test_ws_random.py` (m0boy) produit maintenant des préfixes de segment sur opérandes mémoire, des `REP STOS/MOVS`
