@@ -811,3 +811,16 @@ traces impriment la ligne d'état qui suit un point commun, elle est comparée a
 différents.
 
 Les journaux viennent de `--sync-log` sur les hôtes SNES et PC Engine générés. Une ligne d’état après un point (les registres, côté PCE) est comparée aux points communs : un écart de données sur un chemin identique est désigné aussi.
+
+### Portage contre référence : les écritures matérielles (SNES)
+
+Un portage n'a ni les cycles ni les tours d'attente de la référence : `--sync-log` ne s'y applique pas. L'hôte SNES
+écrit avec `--io-log FICHIER` les écritures de registres du processeur principal, sans temps, dans le même format :
+
+```sh
+s_host --frames 600 --io-log port.io
+s_host --frames 600 --interp --io-log ref.io
+deepeel desync syncpoints ref.io port.io --context 6
+```
+
+Le point divergent se lit `RRRRVV` (registre, valeur).

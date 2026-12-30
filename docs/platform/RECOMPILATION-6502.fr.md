@@ -694,6 +694,6 @@ sont pas reconnus.
 - **HuCards américaines.** Lignes de données inversées et en-tête de 512 octets : m0boy et deepeel les chargent.
 - **Deux modes.** Fidèle = cycles comptés, contrôle après chaque instruction (seul mode fidèle SNES désormais) ;
   rapide = portage. Le contrôle en tête de région coûtait 25 à 47 % d'instructions hôte de plus sur trois jeux.
-- **Portage SNES, premier jeu réel.** Illusion of Time reste noir à la trame 1800 (le fidèle affiche le titre) et coûte
-  plus d'instructions hôte que le fidèle : non fonctionnel, à corriger avant toute optimisation.
+- **Portage SNES, premier jeu réel.** Illusion of Time restait noir : le raccourci d'un registre à adresse connue
+  n'écrivait que l'octet bas d'une écriture 16 bits. Corrigé ; l'écran titre est rendu comme en fidèle.
 - **Ensuite.** Un hybride fidèle (deux corps par bloc, avec et sans contrôles), sur mesures, après le portage.
