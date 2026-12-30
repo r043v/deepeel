@@ -879,3 +879,17 @@ Dans les cartouches de femto8/carts, `cstore` n'apparaît que dans deux outils q
 (`Picad.p8`, `soundlooptest.p8`) et `load` dans aucun jeu (`tests.p8` les met en commentaire). Les écrire demanderait
 une compilation de plusieurs cartouches ensemble et une copie modifiable de la cartouche en RAM (17 Kio). Reportés
 tant qu'aucun jeu ne les demande ; un appel arrête le jeu avec son nom.
+
+<a id="p04b"></a>
+## 2026-12-30 — P04 — les tampons cherchent leur trou dans les listes
+
+m0boy `6c8c5ec8`, hôte Linux. Depuis `730e5500`, les trous sont rangés en trois listes par taille, mais `alloc_buf_try` balayait encore toute la région des objets puis reparcourait les listes pour retirer le bloc. Il parcourt maintenant les seules listes utiles, avec le même choix (plus petit bloc suffisant, adresse la plus basse).
+
+Choix comparé à l’ancien balayage par une assertion temporaire sur une cartouche synthétique qui fragmente le tas (tables de tailles variées créées et abandonnées, tas de 70 000 à 120 000 octets), environ 20 000 appels : aucun écart. Celeste, Desert Drift et Train Ride prennent ce chemin moins de dix fois sur 600 trames.
+
+| Tas | instructions avant | après | collectes | écran |
+|---:|---:|---:|---:|---|
+| 80 000 | 757,9 M | 733,6 M (−3,2 %) | 1790 | identique |
+| 90 000 | 609,7 M | 592,2 M (−2,9 %) | 1104 | identique |
+
+2000 trames. Sans pression mémoire, le chemin n’est pas pris et le gain est nul. CTest `pico8_native_end_to_end` réussi (images de référence, GC forcé, états). Aucune mesure ARM.

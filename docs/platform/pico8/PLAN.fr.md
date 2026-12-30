@@ -129,7 +129,9 @@ Par défaut, 600 trames. `--frames N` règle la durée. Pour chaque triplet `dé
 - P03n, cartdata [validé sur hôte](JOURNAL.fr.md#p03n), stockage console à faire. Vérifier dget et dset en fixe, limites, partage avec la mémoire de P14, isolation par identifiant et relecture après redémarrage dans un répertoire de test. Distinguer persistance et restauration d’état.
 - P03o, langage restant à faire : `_ENV` et `_G` pris comme valeur, globales à nom calculé, `pack`, `split`, `load`/`run`. Recenser d’abord ce que le corpus de cartouches utilise. Ces constructions changent la représentation du programme et passent avant P05.
 
-### P04 — Allocateur
+### P04 — Allocateur (fait sur hôte Linux)
+
+[Trous rangés par taille et recherche des tampons dans les listes](JOURNAL.fr.md#p04b). La comparaison sur ARM (temps, taille, pile) reste à faire.
 
 Dans `p8rt.c`, vérifier les invariants de la liste imm_free après GC, découpe, réutilisation et chargement. Refaire le prototype qui cherche le plus petit bloc suffisant dans cette liste en préférant l’adresse la plus basse à taille égale. Tester liste vide, égalités, bloc exact, reste minimal, fragmentation et manque de mémoire. Comparer choix des blocs, collectes, temps, taille et pile sur hôte et ARM. Garder le parcours initial si le coût des accès chaînés annule le bénéfice.
 
