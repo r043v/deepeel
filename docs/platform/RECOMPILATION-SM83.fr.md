@@ -238,3 +238,9 @@ mesure). Chaque variante de `GblBootVariant` s’exécute ou donne sa raison (`g
 ne sont pas écrits faute d’image ou de mesure ; les programmes SameBoy sont des logiciels libres, pas un matériel.
 CTest `meta_boot_variants` (m0boy). `desync gb-boot` affiche la raison. Restent : `DMG0` et `CGB0`.
 
+
+## H3, second lot — 30 décembre 2026
+
+`DMG0` (programme DMG, registres de passation propres, durée du DMG) et `CGB0` (programme CGB1, wave RAM laissée
+comme à la mise sous tension) sont écrits d’après la documentation publique : **non vérifiés**, aucune image ni mesure
+ici. Test ciblé `meta_boot_variants` passé. Restent H1 à relire, H2, H4, H5.
