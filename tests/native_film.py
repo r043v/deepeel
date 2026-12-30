@@ -11,6 +11,11 @@ import sys
 import tempfile
 import zipfile
 
+# the m0boy tests own the Game Boy header: the HLE boot program refuses a cartridge without its logo
+sys.path.insert(0, str(pathlib.Path(os.environ.get("M0BOY_DIR") or
+                                    pathlib.Path(__file__).resolve().parents[2] / "m0boy") / "tests"))
+from gb_port_fixture import NINTENDO_LOGO  # noqa: E402
+
 DEEPEEL = str(pathlib.Path(sys.argv[1]).resolve())
 ENV = dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")
 ENV.pop("M0_COVERAGE", None)
@@ -35,6 +40,7 @@ def gb(path):
     """Poll the pad until A, then JP HL to $0400."""
     rom = bytearray(0x8000)
     rom[0x100:0x104] = bytes.fromhex("00c35001")
+    rom[0x104:0x134] = NINTENDO_LOGO
     rom[0x150:0x15E] = bytes.fromhex("3e10 e000 f000 cb47 20f6 210004 e9".replace(" ", ""))
     rom[0x400:0x406] = bytes.fromhex("3e42 e080 18fe".replace(" ", ""))
     checksum = 0

@@ -3,6 +3,10 @@
 Notes communes à plusieurs plateformes, de la plus ancienne à la plus récente. Les notes propres à une plateforme vont dans
 `platform/<plateforme>/JOURNAL.fr.md`. Les chiffres sont des observations de l'outil, pas des mesures de matériel.
 
+## 2026-12-30 — build complet réparé, `native_film` Game Boy
+
+`cmake/m0boy-tas-compat.patch` ne s’appliquait plus depuis m0boy `74f53e14` (crochet de VBlank du démarrage) : hunk régénéré. `native_film` échouait sur Game Boy parce que la cartouche synthétique n’avait pas le logo d’en-tête, que le démarrage HLE vérifie : la console restait verrouillée. La fixture reprend `NINTENDO_LOGO` des tests m0boy. `ctest -R '^native_film$'` réussi.
+
 ## Correctifs J0 (0.29.0)
 
 Les correctifs relevés par la norme (`docs/COUVERTURE.fr.md` §10.12) :
