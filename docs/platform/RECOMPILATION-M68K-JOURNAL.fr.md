@@ -1655,3 +1655,12 @@ Le vecteur 3 précède la lecture et l’écriture. Les cycles excluent les tran
 NOT.W 991/991 et NOT.L 1 029/1 029 conformes. Vecteur 3 au total 12 015/55 606, aucun écart sur les 261 894 autres cas.
 `ctest --test-dir build -j3 -R '^m68k_(runtime|forms_md|forms_ng)$' --output-on-failure` dans m0boy, 3/3 réussis.
 Suite M3 prévue sur les 1 908 lectures impaires de NEG.W/L.
+
+### 30 décembre 2026 — M3, lectures impaires de NEG.W/L
+Départ deepeel `9034d079`, m0boy `d9542420`. Correction m0boy `ac94d0cf` dans l’interpréteur et le C émis.
+Le vecteur 3 précède la lecture et l’écriture. Le test contrôle aussi le SR empilé et le post-incrément.
+`ninja -C build -j6 m68k_runtime_test m68k_vectors_test m68k_forms_md_test m68k_forms_ng_test` dans m0boy.
+`../m0boy/build/bin/m68k_vectors_test --show 4 output/m3-stream` sur SingleStepTests `64b25311` (127 fichiers).
+NEG.W 957/957 et NEG.L 951/951 conformes. Vecteur 3 au total 13 923/55 606, aucun écart sur les 261 894 autres cas.
+`ctest --test-dir build -j3 -R '^m68k_(runtime|forms_md|forms_ng)$' --output-on-failure` dans m0boy, 3/3 réussis.
+Suite M3 prévue sur les 1 920 lectures impaires de NEGX.W/L.
