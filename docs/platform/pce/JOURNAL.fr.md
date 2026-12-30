@@ -585,3 +585,17 @@ du fond, lecture de `$1402` et du VCE, bruit PSG) : voir [la contre-vérificatio
   de boucle. Référence : 14,50 instructions hôte par instruction invitée (interpréteur 58,75),
   consignée dans `bench_reference.json`, `CONVENTIONS-PLATEFORMES.fr.md` et
   `PERFORMANCES-PLATEFORMES.fr.md`. Test `bench_platforms.py ... pcecd` code 0.
+
+## Différentiel aléatoire HuC6280 (30 décembre)
+
+`m0boy/tests/test_pce_random.py` (CTest `pce_random`) : HuCards aléatoires, interpréteur contre code traduit (couverture entière et amincie, mode précis). Cinq défauts, tous corrigés dans m0boy :
+
+- `BRK` était traduit en `STA` immédiat (le groupe `STA` de la table passait l'opcode 0 pour le mode absent) ;
+- `SET` effaçait `T` aussitôt, et `PLP` effaçait le `T` qu'il venait de dépiler ;
+- `TST` prenait `N` et `V` sur l'immédiat au lieu de l'octet lu ;
+- **interpréteur** (donc aussi l'exploration deepeel) : `TRB` calculait `Z` sur `M & A` au lieu de `M & ~A` (lecture des deux cœurs mednafen) ;
+- mode rapide : un `V` encore utile était jugé mort devant un `ADC`/`SBC`, qui ne l'écrit pas en décimal.
+
+L'hôte PCE généré accepte désormais `--sync-log` : un point par instruction interprétée et par entrée native, suivi des registres ; `desync syncpoints` désigne le premier point dont le chemin ou l'état diffère.
+
+Huit graines identiques, `pce_fidelity`, bout en bout et portage PCE verts. La suite complète reste à lancer.

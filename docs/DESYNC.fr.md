@@ -809,3 +809,5 @@ de ses événements. À éclaircir : le décalage de 7 000 ticks dans le code qu
 `desync syncpoints REF CAND` cherche le premier point du candidat absent du déroulé de référence. Quand les deux
 traces impriment la ligne d'état qui suit un point commun, elle est comparée aussi : même horloge, même PC, registres
 différents.
+
+Les journaux viennent de `--sync-log` sur les hôtes SNES et PC Engine générés. Une ligne d’état après un point (les registres, côté PCE) est comparée aux points communs : un écart de données sur un chemin identique est désigné aussi.
