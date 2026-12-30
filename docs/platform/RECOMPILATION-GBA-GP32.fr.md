@@ -186,3 +186,10 @@ après correction d'un DMA perdu en port. Sorties vers l'aiguilleur sur scène j
 pour 91 en port, concentrées sur `0x08000ef4` et `0x080af6a8`–`0x080af914`. Mesures au
 [journal GBA](gba/JOURNAL.fr.md#film-port-30-decembre). Le film entier (286 444 trames) est [rejoué en port](gba/JOURNAL.fr.md#film-entier-port-30-decembre). Restent : traiter ces
 sorties, porter `--polls` au rejeu commun des commandes.
+
+## Étape 14 : profil du port GBA sur scène jouée — 30 décembre 2026
+
+Film Minish Cap, 36 000 trames, `perf record -e instructions:u` : `gba_draw_line` 46 %, composition (`cover`, déjà en
+SIMD) 6 %, fonction chaude en IWRAM 8 %, `gba_aot_run` absent du relevé (moins de 0,2 %). Les 18,5 millions de sorties
+(514 par trame) ne coûtent rien de mesurable : **aucune optimisation des sorties n'est écrite, l'étape 14 est close
+pour la GBA**. Le coût restant est le tracé logiciel, que la fenêtre Vulkan déporte.
