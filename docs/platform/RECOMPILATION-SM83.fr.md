@@ -277,3 +277,10 @@ manque. L’hôte compte les commandes ignorées et donne leurs numéros en fin 
 les jeux concernés sans inventaire préalable ; aucun jeu réel n’a été recensé ici.
 
 **30 décembre 2026 — deux modes.** La cible PC génère le mode précis par défaut, `--port` reste le mode rapide. Les consoles gardent le code budgété tant que le coût flash du précis n’est pas mesuré. Vérifié : `gb_port_end_to_end`.
+
+**30 décembre 2026 — coût flash mesuré sur META** (Super Mario Land, profil local hors dépôt, 5 884 instructions,
+arm-gcc 7.2) : 22,4 octets par instruction en budgété, environ 55 en précis (`--meta-precise`). Le précis complet
+déborde de 200 ko ; les consoles gardent donc le code budgété par défaut (décision close). L’estimation du générateur
+(runtime 40 ko, 20 octets) laissait l’édition de liens déborder de 8,7 ko : elle vaut maintenant 58 ko et 24 octets
+(60 en précis), et les deux firmwares se lient (5 034 et 2 013 instructions compilées, 94 % et 93 % de flash).
+Non vérifié sur la console.
