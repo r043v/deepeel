@@ -210,6 +210,44 @@ static void all_buttons(void) {
     }
 }
 
+/* META: the DMA copies four words at once when nothing paces it, and a byte
+ * sequence on the SPI bus lands as a pixel on the panel. */
+static void meta_dma_screen(void) {
+    static uint8_t flash[0x400] = {0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88,
+                                   0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xf0, 0x0f};
+    static uint16_t pixels[220 * 176];
+    static Samd21 meta;
+    CHECK(!samd21_init(&meta, flash, sizeof flash, 0x4000u, pixels));
+    void *m = &meta.m;
+    const uint32_t desc = 0x20000000u, dst = 0x20000100u;
+    m0_machine_write(m, desc, 1u | 2u << 8 | 3u << 10, 2);   /* valid, words, both increment */
+    m0_machine_write(m, desc + 2, 4, 2);
+    m0_machine_write(m, desc + 4, 0x4000u + 16u, 4);         /* ends, as the hardware counts */
+    m0_machine_write(m, desc + 8, dst + 16u, 4);
+    m0_machine_write(m, desc + 12, 0, 4);
+    m0_machine_write(m, 0x41004834u, desc, 4);
+    m0_machine_write(m, 0x4100483Cu, 0, 4);                  /* channel 0 */
+    m0_machine_write(m, 0x41004840u, 2u, 1);
+    for (unsigned i = 0; i < 4; ++i) {
+        uint32_t word;
+        memcpy(&word, flash + 4 * i, 4);
+        CHECK(m0_machine_read(m, dst + 4 * i, 4) == word);
+    }
+
+    m0_machine_write(m, 0x41004488u, 3u << 22, 4);           /* PB22 CS, PB23 D/C */
+    m0_machine_write(m, 0x41004494u, 3u << 22, 4);           /* selected, command */
+    static const uint8_t script[] = {0x3a, 1, 0x05, 0x2a, 4, 0, 0, 0, 159, 0x2b, 4, 0, 0, 0, 127,
+                                     0x36, 1, 0x08, 0x2c, 2, 0xf8, 0x00};
+    for (unsigned i = 0; i < sizeof script;) {
+        m0_machine_write(m, 0x41004494u, 1u << 23, 4);
+        m0_machine_write(m, 0x42001828u, script[i++], 1);
+        const unsigned n = script[i++];
+        m0_machine_write(m, 0x41004498u, 1u << 23, 4);       /* data */
+        for (unsigned j = 0; j < n; ++j) m0_machine_write(m, 0x42001828u, script[i++], 1);
+    }
+    CHECK(pixels[0] == 0xf800 && pixels[1] == 0);
+}
+
 int main(void) {
     /* 0x200: pull-down on P1_9, then reads PIN1 and counts in the banks, for ever */
     static const uint16_t code[] = {
@@ -322,6 +360,7 @@ int main(void) {
     panel_pixel();
     dma_copy();
     all_buttons();
+    meta_dma_screen();
     if (!failures) puts("m0plus machine ok");
     return failures != 0;
 }
