@@ -427,6 +427,9 @@ if(TARGET m0recomp)
   add_test(NAME dos_desync COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/dos_desync.py
     $<TARGET_FILE:deepeel> $<TARGET_FILE:dos_native_host> $<TARGET_FILE:m0recomp> ${M0BOY_DIR} ${CMAKE_CURRENT_BINARY_DIR}/dos_desync)
   set_tests_properties(dos_desync PROPERTIES TIMEOUT 600)
+  add_test(NAME m0plus_desync COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/m0plus_desync.py
+    $<TARGET_FILE:deepeel> $<TARGET_FILE:m0plus_dsy> $<TARGET_FILE:m0recomp> ${M0BOY_DIR} ${CMAKE_CURRENT_BINARY_DIR}/m0plus_desync)
+  set_tests_properties(m0plus_desync PROPERTIES TIMEOUT 600)
   add_test(NAME nes_views COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/nes_views.py
     --deepeel $<TARGET_FILE:deepeel> --recompiler $<TARGET_FILE:m0recomp> --work ${CMAKE_CURRENT_BINARY_DIR}/nes_views)
   add_test(NAME gb_cgb_ports COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/gb_cgb_ports.py

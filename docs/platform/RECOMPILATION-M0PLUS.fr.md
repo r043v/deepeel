@@ -310,7 +310,11 @@ corrigés (`e217a24e`), désormais testés ; `CBZ`/`CBNZ` reste pour l'étape 4.
 
 ## Étape 2, premier lot — 30 décembre 2026
 
-Les domaines `desync` des cartes M0+ comprennent les drapeaux et masques CPU, SysTick/NVIC, les banques SRAM1 et USB, l’état des périphériques et la mémoire non volatile. `m0plus_machine` vérifie deux exécutions identiques sur la fixture Pokitto, puis qu’une faute injectée ne change que `usbsram`. La fixture META vérifie de même une faute dans `wram`. Sur la fixture META, le même test écrit des captures DSY4 puis les compare avec `deepeel desync` : deux exécutions identiques ne diffèrent pas, la faute injectée est localisée dans `wram`. Reste : la capture par les deux hôtes de m0boy.
+Les domaines `desync` des cartes M0+ comprennent les drapeaux et masques CPU, SysTick/NVIC, les banques SRAM1 et USB, l’état des périphériques et la mémoire non volatile. `m0plus_machine` vérifie deux exécutions identiques sur la fixture Pokitto, puis qu’une faute injectée ne change que `usbsram`. La fixture META vérifie de même une faute dans `wram`. Sur la fixture META, le même test écrit des captures DSY4 puis les compare avec `deepeel desync` : deux exécutions identiques ne diffèrent pas, la faute injectée est localisée dans `wram`. La table des domaines est désormais partagée (`m0boy/targets/m0plus/runtime/m0_domains.h`).
+L’hôte natif Pokitto écrit un flux DRP1 (`--capture FICHIER [--capture-every N]`), la référence est
+`m0plus_dsy` sur la machine de deepeel, et le test `m0plus_desync` les compare avec `desync` à chaque
+instruction puis toutes les 64 (firmware synthétique à interruptions CT32B0) : identiques.
+Reste : la capture par l’hôte META.
 
 ## Étape 3, premier lot — 30 décembre 2026
 

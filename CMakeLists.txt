@@ -438,6 +438,9 @@ add_executable(deepeel src/deepeel_cli.c)
 # DOS has no recompiler: its native chain ships a host that embeds the same DOS machine as the explorer.
 add_executable(dos_native_host tools/dos_native_host.c)
 target_link_libraries(dos_native_host PRIVATE deepeel_ws deepeel_core m)
+# the reference side of a recompiled M0+ program's desync capture
+add_executable(m0plus_dsy tools/m0plus_dsy.c)
+target_link_libraries(m0plus_dsy PRIVATE deepeel_lib)
 if(WIN32)
   enable_language(RC)
   foreach(host deepeel dos_native_host)

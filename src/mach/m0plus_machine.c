@@ -13,6 +13,7 @@
 #include "lpc11u68.h"
 #include "m0_cpu.h"
 #include "m0_machine.h"
+#include "m0_domains.h"
 #include "samd21.h"
 
 enum { M0_FLASH = 0x40000 };
@@ -371,42 +372,15 @@ static void m0_set_input(DpMachine *m, uint32_t mask) {
     else samd21_buttons(&w->u.meta, pressed);
 }
 
-#define SPAN(type, first, end) offsetof(type, first), offsetof(type, end) - offsetof(type, first)
 
 static unsigned m0_domains(DpMachine *m, DpDomain *out, unsigned max) {
     M0Wrap *w = wrap_of(m);
-    M0Machine *mm = mmachine(m);
-    DpDomain all[8] = {
-        {"wram", mm->ram, mm->ram_size},
-        {"cpu_regs", (const uint8_t *)mm->cpu.r, sizeof mm->cpu.r},
-        /* n z c v primask fault exception */
-        {"cpu_flags", &mm->cpu.n, offsetof(M0Cpu, exception) + 1 - offsetof(M0Cpu, n)},
-        {"irq", (const uint8_t *)&mm->systick_ctrl,
-         offsetof(M0Machine, svcall_priority) + 1 - offsetof(M0Machine, systick_ctrl)},
-    };
-    unsigned count = 4;
-    /* the boards' device state: the spans that hold no host pointer */
-    if (w->pokitto) {
-        const uint8_t *b = (const uint8_t *)&w->u.pk;
-        const struct { const char *name; size_t at, size; } spans[] = {
-            {"sram1", offsetof(Lpc11u68, sram1), sizeof w->u.pk.sram1},
-            {"usbsram", offsetof(Lpc11u68, usbsram), sizeof w->u.pk.usbsram},
-            {"devices", SPAN(Lpc11u68, syscon, flash_rw)},
-            {"eeprom", offsetof(Lpc11u68, eeprom), sizeof w->u.pk.eeprom},
-        };
-        for (unsigned i = 0; i < sizeof spans / sizeof *spans; ++i)
-            all[count++] = (DpDomain){spans[i].name, b + spans[i].at, spans[i].size};
-    } else {
-        const uint8_t *b = (const uint8_t *)&w->u.meta;
-        const struct { const char *name; size_t at, size; } spans[] = {
-            {"devices", SPAN(Samd21, next_event, pix)},
-            {"nvm", SPAN(Samd21, page_buffer, step_hook)},
-        };
-        for (unsigned i = 0; i < sizeof spans / sizeof *spans; ++i)
-            all[count++] = (DpDomain){spans[i].name, b + spans[i].at, spans[i].size};
-    }
+    M0Domain all[M0_DOMAINS_MAX];
+    m0_machine_sync(mmachine(m));
+    const unsigned count = m0_board_domains(mmachine(m), w->pokitto ? &w->u.pk : NULL,
+                                            w->pokitto ? NULL : &w->u.meta, all);
     unsigned n = 0;
-    for (; n < count && n < max; ++n) out[n] = all[n];
+    for (; n < count && n < max; ++n) out[n] = (DpDomain){all[n].name, all[n].data, all[n].len};
     return n;
 }
 
