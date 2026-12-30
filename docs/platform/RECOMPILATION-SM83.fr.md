@@ -255,3 +255,5 @@ ici. Test ciblé `meta_boot_variants` passé. Restent H1 à relire, H2, H4, H5.
 ## H4, second lot — 30 décembre 2026
 
 `ATTR_BLK`, `ATTR_LIN`, `ATTR_DIV`, `ATTR_CHR` remplissent la carte 20×18 ; les manettes de `MLT_REQ` tournent sur le front montant de P15. Test ciblé `meta_sgb_packets` passé. Restent le branchement sur le cœur, les registres de passation, `ATTR_SET`, les transferts (`PAL_TRN`, `ATTR_TRN`, `CHR_TRN`, `PCT_TRN`) et l’affichage.
+
+**Branchement sur le cœur (30 décembre 2026).** Sous `GBL_SGB` (désactivé par défaut tant que le côté SNES n'est pas affiché), une cartouche qui se déclare SGB voit ses commandes P1 reçues et `MLT_REQ` répondu à la lecture (numéro de manette avec les deux lignes hautes, boutons sur la manette 1 seule). L'état est sauvegardé. Test `meta_sgb_core`, cartouche synthétique ; aucun jeu réel essayé. Restent : registres de passation SGB/SGB2, `ATTR_SET`, transferts, affichage, manettes 2 à 4.
