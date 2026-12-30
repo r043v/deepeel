@@ -1022,3 +1022,39 @@ Le deuxième retour, 0x41513e, en reçoit 25 puis 52. Ces proportions portent
 sur les instructions échantillonnées dans cette copie, pas sur les nombres
 d’appels. Deux fois 100 971 817 pas, zéro repli et zéro exception, médias et
 vblanks identiques. Aucun code modifié, j58 et ZPK non rejoués.
+
+### 31 décembre 2026 — Étape 14, prototype de transfert multiple
+
+Après les deux pull --ff-only, memscan `9b15e283`, m0boy `1d2424ca`.
+Dans /tmp/j59/block uniquement, copies des runtime common et gp32.
+Dans armv4t_bus.h, remplacer l’appel indirect de largeur 4 de armv4t_block
+par gp32_access avec les mêmes arguments. Dans arm920t_v4t.inc, déclarer
+cette fonction avant l’inclusion du bus et la définir en static inline
+avec always_inline. Cette liaison directe expérimentale devra rester
+optionnelle dans le cœur partagé. Aucun changement de code dans les dépôts.
+
+Depuis /tmp/j59, SDL factice, compilation séquentielle. `bash block/build`
+recompile ref/app*.c avec les définitions et options de port/runtime/CMakeFiles/m0_arm920t.dir/flags.make
+(-O1), inclut block/gp32/runtime et substitue block/arm.a à libm0_arm920t.a
+dans la commande de lien du replay. `size port/replay block/replay` donne
+5 857 705 puis 5 563 753 octets de text. La mesure porte sur tout le binaire,
+y compris les autres décisions d’intégration du compilateur.
+
+`bash block/check` avec /tmp/opencode/r6502-build-dp/deepeel car build/deepeel
+était vide. GP32_VERIFY_MEDIA=1 et DEEPEEL_EVLOG, puis desync evdiff contre
+window14/before12.ev et ref/table/irq.ev, 1 002 puis 33 506 événements identiques.
+Contre short et longref avec --no-pc --kinds frame.audio,frame.pixels, 24 puis
+800 identiques. Trames 1801–1812 puis 1801–2200, 2 512 252 puis 100 971 817 pas.
+
+`bash block/bench` se place dans window14 pour p = port, block, block, port, port, block.
+
+```sh
+GP32_PERF=1 GP32_VERIFY_MEDIA=1 perf stat --control=fifo:control,ack -D -1 -e instructions:u ../$p/replay "$J" - ../checkpoint.state ../inputs 2200
+cmp media.tsv ../longref/media.tsv
+cmp vblanks ../longport/vblanks
+```
+
+Port 15 817 816 969, 15 817 666 074, 15 819 606 807 instructions.
+Prototype 14 933 861 185, 14 933 616 045, 14 936 084 145. Médiane −5,59 %.
+Tous les passages sans repli ni exception, médias et vblanks identiques.
+j58 et les trois ZPK inchangés, non rejoués pour ce prototype.

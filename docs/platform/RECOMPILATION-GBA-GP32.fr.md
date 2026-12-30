@@ -45,7 +45,11 @@ Sur cette copie, entrée et restauration des registres réunissent 36,7 % des
 L’appel indirect de 4 octets dans `armv4t_block` représente 74,0 à 74,5 %
 des échantillons de cette copie de `gp32_access` sur deux captures avec piles.
 
-Prochaine action — mesurer hors dépôt un prototype qui spécialise l’accès bus de `armv4t_block` pour le port AOT GP32, à événements et médias identiques sur j59.
+Le prototype hors dépôt appelle directement `gp32_access` dans `armv4t_block`
+et force son intégration. Sur j59 1801–2200, la médiane passe de 15,818 à
+14,934 milliards d’instructions hôte (−5,59 %), à événements et médias identiques.
+
+Prochaine action — intégrer la spécialisation uniquement pour le port AOT GP32 et valider le gain et la parité sur j59 avec les témoins j58 et trois ZPK.
 
 ### Historique des contrôles du 28 décembre
 
