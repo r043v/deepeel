@@ -1535,3 +1535,11 @@ Dans m0boy, `ninja -C build -j6 m68k_runtime_test m68k_vectors_test m68k_forms_m
 `build/bin/m68k_vectors_test --show 0 DIR_V1` (SingleStepTests `64b2531`) élimine 1 141 écarts NEG.L, 1 152 NEGX.L et 1 066 NOT.L. Les 124 autres fichiers restent inchangés.
 Total 257 189 identiques, 4 705 inversions, 0 faux et 55 606 erreurs d’adresse à part.
 `ctest --test-dir build -j3 -R '^m68k_(runtime|forms_md|forms_ng)$' --output-on-failure` passe 3/3 en 55,19 s.
+
+## 30 décembre 2026 — M3, ADD.L, SUB.L, AND.L et OR.L vers la mémoire
+
+Départ deepeel `eec2c4f9`, m0boy `181129f0`. Correctif m0boy `72f62013`. Tests des deux sens, drapeaux et post-incrément.
+Dans m0boy, `ninja -C build -j6 m68k_runtime_test m68k_vectors_test m68k_forms_md_test m68k_forms_ng_test`.
+`build/bin/m68k_vectors_test --show 0 DIR_V1` (SingleStepTests `64b2531`) élimine 1 839 écarts avec source Dn puis 906 avec les formes immédiates et rapides. Les 123 autres fichiers restent inchangés.
+Total 259 934 identiques, 1 960 inversions (EOR 1 126, ADDX 426, SUBX 408), 0 faux et 55 606 erreurs d’adresse à part.
+`ctest --test-dir build -j3 -R '^m68k_(runtime|forms_md|forms_ng)$' --output-on-failure` passe 3/3 en 55,30 s après le second passage.
