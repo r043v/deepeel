@@ -853,3 +853,12 @@ de 20 s : **30,0 images/s** à l'écran titre puis en jeu, la cadence native de 
 le premier niveau avec le personnage. Aucune faute enregistrée. Non vérifié : son, ressenti des commandes, niveaux
 suivants (pile Lua de 72 valeurs, tas).
 
+
+<a id="p14a"></a>
+## 2026-12-30 — P14, premier lot — rrect, rrectfill, tline
+
+m0boy 240f30b7. Commande : `python3 -B tests/pico8_api.py --generator M0RECOMP` (runtime natif contre femto8, DSY4,
+domaine `screen`). Résultat : identique sur 600 trames ; contrôle négatif (rrectfill de femto8 non ajusté) :
+écart dès la trame 1. Le test demande w-1 et h-1 à femto8 pour `rrectfill`, qui y remplit un pixel de plus que
+`rrect` avec les mêmes arguments ; non vérifié sur un PICO-8 officiel. CTest `pico8_native_end_to_end` vert.
+Restent : `load`, `cstore`, l'octet nul du source (Super Oval), et le reste de P14.
