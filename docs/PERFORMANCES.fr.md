@@ -64,7 +64,9 @@ x86/instr, moins = mieux.
 | x86 (DOS, programme COM) | 232,2 | — | — | — |
 
 Depuis le 30 décembre, le mode précis des Z80 synchronise avant chaque instruction et calcule tous les drapeaux :
-il coûte environ deux fois plus que le code recompilé mesuré auparavant (13 à 17 x86/instr).
+il coûte environ deux fois plus que le code recompilé mesuré auparavant (13 à 17 x86/instr). Les références de
+`tests/bench_reference.json` de SG-1000, Master System, Game Gear et MSX suivent ce mode depuis cette date. Celle de la
+Game Boy Color (53,19) n'est pas changée : l'écart de 10 % avec la mesure n'est pas expliqué.
 
 ## Jeux
 
