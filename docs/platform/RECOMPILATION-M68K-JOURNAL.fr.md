@@ -1813,3 +1813,11 @@ Suite M3 prévue sur les 1 822 lectures impaires de SUB.W/L.
 - Sept phases, deux transferts VRAM H40 de 380 tops chacun et un transfert H32 à la limite de capacité de la ligne. Les tests déclenchent directement les commandes VDP.
 - Dans m0boy, `ninja -C build-nolto test_megadrive_full_bus` et `ctest --test-dir build-nolto -R '^megadrive_full_bus$' --output-on-failure` passent.
 - Aucun rejeu TAS. Avant de modifier les débits CRAM/VSRAM en blanking, vérifier les valeurs de la version BizHawk 2.9.1.
+
+## 30 décembre 2026 — M3, DMA CRAM et VSRAM en blanking
+- deepeel sur `082c2b8b`, m0boy `1fc906d5`. Aucun changement du cœur, aucun rejeu TAS.
+- `zstd -dc output/neogeo/bizhawk-2.9.1/dll/gpgx.wbx.zst | cmp - output/m68k-m3/gpgx.elf` confirme l’identité du binaire.
+- `objdump -d --disassemble=vdp_dma_update output/m68k-m3/gpgx.elf` et lecture de dma_timing à 0x36f001940f4 (10 12 A6 CC en hexadécimal). Aucune réduction supplémentaire pour CRAM/VSRAM.
+- 166 mots par ligne en H32, 204 en H40. Huit cas de 32 mots, deux destinations, deux largeurs, VBlank ou affichage désactivé. Durées de 659 et 536 tops et adresse finale vérifiées.
+- Dans m0boy, `ninja -C build-nolto test_megadrive_full_bus` et `ctest --test-dir build-nolto -R '^megadrive_full_bus$' --output-on-failure` passent.
+- Prochain contrôle sur l’arrondi de l’attente du FIFO plein.
