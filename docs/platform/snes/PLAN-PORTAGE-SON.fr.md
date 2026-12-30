@@ -123,7 +123,7 @@ Le portage n'est pas tenu au son identique à l'octet. Pour chaque étape, contr
 |---|---|
 | 0. instruments | **fait** (30 décembre 2026) |
 | 1. découverte | **fait** (30 décembre 2026 ; `--spx` écrit, cinq jeux vérifiés) |
-| 2. SPC700 en C | **en cours** (contrat partagé `snes_smp_gen.h` extrait côté m0boy, fidèle vérifié identique ; émetteur en écriture) |
+| 2. SPC700 en C | **fait** (30 décembre 2026 ; cinq jeux à l'octet, part interprétée 1,3–95,9 %) |
 | 3. synchronisation | à faire (contournement : 36 horloges par accès) |
 | 4. DSP par blocs | à faire |
 | 5. transferts | à faire |
@@ -203,3 +203,51 @@ zone — l'ombre d'octets portant la valeur finale, la traduction et la garde re
 Prochaine action : étape 2 côté m0boy — émetteur SPC700 lisant `--spx`, dispatch sous `SNES_SMP_NATIVE`, essais
 différentiels aléatoires contre l'interpréteur ; le fidèle reste l'oracle (la construction deepeel ne définit jamais
 `SNES_SMP_NATIVE`).
+
+### Étape 2, ce qui existe (30 décembre 2026, fait)
+
+- Côté m0boy (poussé : `6d6e8eed`). Contrat partagé `targets/snes/runtime/snes_smp_gen.h` : la couche macro de
+  l'interpréteur (`SMP_RD`/`SMP_WR`/`SMP_TICK`…), les aides arithmétiques, la table des cycles, `SNES_SMP_LOAD/SAVE`
+  et la face du dispatcher vivent une fois pour les deux moteurs. `recompiler/src/system/snes/spx_emitter.cpp`
+  (lancé par `m0recomp --spx F`) lit le `spx-driver v1` de l'étape 1 et écrit `snes_smp_gen.c` : une fonction C par
+  suite d'instructions voisines, registres en locales ; par instruction : prologue (`pc_ = étiquette+1` — le contrat
+  de l'interpréteur —, base de rendement, sinks), corps, rattrapage d'horloges, trace APU, commit des registres,
+  charge de la dette (`debt -= (2*cyc - pause2) * den/2`), marquage du point de retour, sortie (budget épuisé, chaîne
+  vers la région suivante, ou repli dynamique `dyn_`). Les branchements fermés posent leur condition dans `bcv_`,
+  retestée après le corps.
+- Dispatcher (`SNES_SMP_NATIVE` dans `snes_smp.c`, le fidèle ne le définit jamais) : entrée quand le pc tombe sur une
+  région dont les octets hachent encore juste. La garde : tout store en A-RAM passe `snes_smp_gen_touch` (préfiltre
+  sur les plages traduites), qui fait baille la région à l'instruction suivante et force un re-hachage fnv1a64
+  paresseux à l'entrée — un pilote réécrit retombe dans l'interpréteur et se re-traduit quand les octets reviennent.
+- Rendre la main : le `setjmp` de l'interpréteur sert aux deux moteurs. Les régions commettent leurs registres à
+  chaque instruction ; l'accès port qui doit rendre longjmp vers le handler du dispatcher, qui charge la dette depuis
+  `smp_yield_base2` (la position de pause au début de l'instruction qui rend — sinon elle dérive) et réessaie
+  l'instruction à son pc. `snes_smp_gen_mark` rafraîchit le point de retour avec la règle snap de l'interpréteur
+  (`!plain || debt <= (cyc+2)*den`), donc « à synchronisation égale » reste égal. Le dialogue par les ports est
+  inchangé (l'étape 3 le retravaille).
+- Essai différentiel aléatoire (`tests/test_snes_spx_random.py`, modèle `test_snes_random.py`) : sur un jeu réel, le
+  projet tout-interprété, le projet `--spx` complet et des projets éclaircis (une moitié au hasard des plages laissée
+  à l'interpréteur) doivent imprimer la même ligne `frames=` (run/image/audio_hash). PASS sur Actraiser et Dr. Mario
+  (60 trames, graine 1). Le harnais imprime la part interprétée (`s-smp: N translated steps (M region entries),
+  K interpreted (p.p %)`).
+
+Sur les cinq jeux (600 trames, pipe DRP1 contre la référence fidèle de l'étape 0, `deepeel desync audible`) :
+
+| jeu | écritures apparées | ports | part interprétée |
+|---|---|---|---|
+| Actraiser | 52 605 | 78 | 13,8 % |
+| Illusion of Time | 50 038 | 86 | 12,0 % |
+| Terranigma | 53 234 | 60 | 95,9 % |
+| Dr. Mario | 41 135 | 64 | 22,8 % |
+| Yoshi's Island | 54 089 | 22 | 14,8 % |
+
+Les cinq : niveau 0,000, spectre 1,0000, écart 0 trame — l'octet près. Lectures : Terranigma régénère du code de
+canaux en RAM (régions `$3Dxx`/`$3Fxx` sans provenance, cf. étape 1) — la garde renvoie à l'interpréteur, c'est son
+rôle ; Dr. Mario garde sa cascade BRK à travers la RAM initiale, jamais traduite. Écart de consigne : le message de
+commit `6d6e8eed` annonce 1,3 % pour Actraiser — chiffre erroné d'une mesure intermédiaire ; la part vérifiée est
+13,8 % (ligne `s-smp`, tableau ci-dessus), qui fait foi.
+
+Prochaine action : étape 3 côté m0boy — coroutine aux ports dans le mode portage : retirer le +36 horloges de
+`snes_gen_port_time`, réveiller le S-SMP sur une écriture du 65816 et le laisser répondre sur lecture, boucles
+d'attente sur port/timer reconnues ; preuve « aucune valeur perdue » (suite des lectures du pilote égale à celle du
+fidèle, doublons exclus) et transferts intacts sur les cinq jeux.

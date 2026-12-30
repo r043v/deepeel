@@ -198,3 +198,35 @@ l'ombre d'octets portant la valeur finale, rien dans la traduction n'en dépend)
 l'octet (6 129 blocs Actraiser — le rapport liste, l'émetteur de l'étape 2 décidera de son propre groupement).
 La suite (étape 2, m0boy) est dans le plan ; le fidèle reste l'oracle, la construction deepeel ne définira jamais
 `SNES_SMP_NATIVE`.
+
+## 30 décembre 2026 — SPC700 traduit en C (étape 2)
+
+m0boy `6d6e8eed`. L'émetteur (`recompiler/src/system/snes/spx_emitter.cpp`, lancé par `m0recomp --spx F`) lit le
+`spx-driver v1` de deepeel et écrit `snes_smp_gen.c` dans le projet généré : une fonction C par suite d'instructions
+voisines, la sémantique de l'interpréteur (macros et aides partagées dans `snes_smp_gen.h`), registres en locales,
+commit par instruction, sortie sur budget, chaîne, transfert non suivi ou garde. Le dispatcher (`SNES_SMP_NATIVE`
+dans `snes_smp.c`, que le fidèle ne définit jamais) entre quand le pc tombe sur une région aux octets intacts ;
+l'accès port rend la main par le `setjmp` de l'interpréteur, l'instruction rendue est retentée à son début.
+
+- Garde : `snes_smp_gen_touch` sur tout store en A-RAM (préfiltre des plages), bail par instruction, re-hachage
+  fnv1a64 paresseux — Yoshi's Island (code de canaux régénéré) retombe dans l'interpréteur et remonte seule quand le
+  jeu réécrit les octets.
+- Base de rendement `smp_yield_base2` posée à chaque étiquette : la dette du rend se charge depuis le début de
+  l'instruction qui rend (sans elle, +53 M d'horloges de dérive sur Actraiser).
+- Longueurs d'instructions auditées complètes contre les lectures d'opérandes de l'interpréteur (les formes dp 2
+  octets, `E7`/`F7`, les décalages accumulateur 1 octet, `MOVW dp,YA` idle?4:5 corrigés) ; cibles des branchements
+  3 octets (rel à pc+2) et des `3F`/`5F` calculées à la découverte.
+
+Fidélité — `m0recomp --system snes ROM --target desktop --output DIR --spx F.spx`, exécution
+`DEEPEEL_REF_PIPE=p.bin DEEPEEL_SNES_APU_TRACE=t.tr host --frames 600`, `deepeel desync ingest p.bin o.dsy
+--aligned`, `deepeel desync audible fidèle.dsy o.dsy` — les cinq jeux à l'octet (niveau 0,000, spectre 1,0000,
+écritures apparées à 0 trame) ; Actraiser de plus à trace O identique et cycles identiques (41 282 293). Part
+interprétée (`s-smp: …` du harnais) : Actraiser 13,8 %, Illusion of Time 12,0 %, Terranigma 95,9 % (code de canaux
+régénéré : la garde fait son travail), Dr. Mario 22,8 % (cascade BRK dans la RAM initiale), Yoshi's Island 14,8 %.
+
+Essai différentiel aléatoire `tests/test_snes_spx_random.py` (enregistré `snes_spx_random` dans CTest, sans jeu il
+ne fait rien) : référence sans `--spx` (tout interprété), `--spx` complet, et éclaircis (moitié au hasard des plages
+laissée à l'interpréteur) doivent imprimer la même ligne `frames=`. PASS Actraiser + Dr. Mario, 60 trames, graine 1.
+Écarts du jour : le premier passage du test a buté sur le script lui-même (driver déposé dans le dossier projet que
+m0recomp nettoie avant lecture) ; et le message de commit annonce 1,3 % pour Actraiser — c'est le chiffre faux d'une
+mesure intermédiaire, la part vérifiée est 13,8 % (cf. plan, tableau de l'étape 2).
