@@ -163,3 +163,38 @@ l'état d'amorçage, le harnais commence à la première trame émulée) — le 
 `--interp` contre portage) viennent du même producteur m0boy et s'alignent sans décalage.
 
 Le piège du plan (l'attente du pilote sur les ports) est hors de l'étape 0 : rien n'y a été touché.
+
+## 30 décembre 2026 — découverte du pilote SPC700 (étape 1)
+
+Le plan [PLAN-PORTAGE-SON](PLAN-PORTAGE-SON.fr.md) veut, pendant la couverture, les blocs transférés vers l'A-RAM,
+les adresses exécutées, les points d'entrée, les sauts indirects et les réécritures, avec une empreinte de pilote.
+
+- **m0boy** (`snes.h`, `snes_smp.c` 6de7b665 + 6d96d286) : sinks `smp_exec` (boucle à dette, boucle de commit,
+  lanceur compat, modèle IPL), `smp_store` (posé avant l'écriture, l'octet précédent lisible) et `smp_ind`
+  (`JMP (abs+X)`). Le fidèle reste bit-identique : trace DRP1 Actraiser contre la référence de l'étape 0,
+  52 605 écritures, niveau 0,000, spectre 1,0000.
+- **deepeel** (`src/mach/snes_machine.c`) : provenance par octet (anneau des écritures `$2140-$2147` avec origine =
+  dernière lecture ROM de valeur égale, repli sur un anneau des lectures ROM pour les protocoles à compteur), points
+  d'entrée (sortie d'IPL, cibles indirectes), sauts indirects, réécritures de code, hook `report_extra` sur
+  `DpMachine` appelé après le rapport générique.
+- **Empreintes** : code = fnv1a64 des octets de la ROM des plages d'origine des octets exécutés (octets seuls dans
+  le hach : la place dans la ROM, le découpage et les échantillons ne comptent pas) ; upload = fnv1a64 de l'ombre
+  des stores. **L'ombre `spx_bytes` est la leçon de l'étape** : la RAM au moment du rapport appartient à la dernière
+  fourche de l'exploration, pas au pilote — la première exportation n'a sorti que des zéros.
+- **`--spx F`** (hook `export_extra`) : empreinte, entrées, sauts indirects, et par plage exécutée contiguë une ligne
+  `code début fin fnv1a64 <octets>` (pad de 3 octets, octets de l'ombre). Format `spx-driver v1`, rien de versionné.
+
+Sur les cinq jeux (`deepeel snes explore ROM --attract-frames 1800 --attract-min 600 --attract-stall 600
+--max-total 20000000 --cov f.cov --spx f.spx`, ~2 min par jeu) : 83/84/82 % d'adresses exécutées rattachées sur les
+Quintet, 46 % (Dr. Mario) et 63 % (Yoshi's Island) — le reste est nommé et expliqué dans le rapport (IPL matériel,
+octets de protocole, écrit par le S-SMP, RAM initiale exécutée : cascade BRK de Dr. Mario à travers `$74D0-$CFFF`,
+code de canaux régénéré de Yoshi's Island). Entrées : `$0400`/`$0300` par `JMP ($0000+X)` après l'IPL sur les cinq.
+**Le pilote n'est pas partagé tel quel entre les trois Quintet** (2 888 / 3 018 / 2 965 octets de code, cinq
+empreintes différentes). Terranigma téléverse son propre boot sur `$FFC0` : ces adresses sont rattachées, le reste
+IPL ne les compte plus (correctif de comptage, 762+29+137=928).
+
+Écarts laissés ouverts : réécritures saturées (anneau de 64, 769 à 59 665 jetées selon le jeu — rapportées ;
+l'ombre d'octets portant la valeur finale, rien dans la traduction n'en dépend) ; blocs de provenance fragmentés à
+l'octet (6 129 blocs Actraiser — le rapport liste, l'émetteur de l'étape 2 décidera de son propre groupement).
+La suite (étape 2, m0boy) est dans le plan ; le fidèle reste l'oracle, la construction deepeel ne définira jamais
+`SNES_SMP_NATIVE`.

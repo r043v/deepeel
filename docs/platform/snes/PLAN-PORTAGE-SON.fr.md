@@ -122,8 +122,8 @@ Le portage n'est pas tenu au son identique à l'octet. Pour chaque étape, contr
 | Étape | État |
 |---|---|
 | 0. instruments | **fait** (30 décembre 2026) |
-| 1. découverte | à faire |
-| 2. SPC700 en C | à faire |
+| 1. découverte | **fait** (30 décembre 2026 ; `--spx` écrit, cinq jeux vérifiés) |
+| 2. SPC700 en C | **en cours** (contrat partagé `snes_smp_gen.h` extrait côté m0boy, fidèle vérifié identique ; émetteur en écriture) |
 | 3. synchronisation | à faire (contournement : 36 horloges par accès) |
 | 4. DSP par blocs | à faire |
 | 5. transferts | à faire |
@@ -148,7 +148,58 @@ Le portage n'est pas tenu au son identique à l'octet. Pour chaque étape, contr
   (l'enregistrement 1 deepeel est l'état d'amorçage) — se lire avec `--shift 1` ; les preuves des
   étapes suivantes comparent deux traces m0boy et s'alignent sans décalage.
 
-Prochaine action : étape 1, étendre la couverture deepeel aux blocs transférés vers l'A-RAM
-(origine ROM, destination) et aux adresses exécutées du SPC700 ; lire d'abord
-`docs/platform/snes/DESYNC.fr.md` (les traces audio du SPC700 y sont décrites) et la couverture
-APU existante dans `src/explore/`.
+### Étape 1, ce qui existe (30 décembre 2026, fait)
+
+- Côté m0boy (poussé : `snes.h`, `snes_smp.c` 6de7b665 + 6d96d286) : sinks `smp_exec(ctx, pc, op)` — posé dans la
+  boucle à dette bsnes, la boucle de commit, le lanceur compat et le modèle IPL —, `smp_store(ctx, addr, v)` (avant
+  l'écriture en A-RAM, pour lire l'octet précédent) et `smp_ind(ctx, table, cible)` (cas `1F`, `JMP (abs+X)`). Derrière
+  `SNES_TRACE` ; le fidèle ne les pose jamais.
+- Côté deepeel (`src/mach/snes_machine.c`, section « SPC700 driver discovery ») : provenance par octet de l'A-RAM —
+  anneau des écritures S-CPU sur `$2140-$2147` (l'origine d'une écriture est la dernière lecture de donnée ROM dont
+  l'octet égale la valeur), repli sur un anneau des lectures ROM récentes (les protocoles à compteur encodent
+  `donnée<<n|compteur` dans `$2140`, la valeur du port ne suffit pas) ; classification par store : ROM / écrit par le
+  SPC / octet de protocole ; l'ombre des ports `$F4-$F7` reste sans provenance. Chaque adresse exécutée de provenance
+  ROM signale un opcode à l'adresse ROM d'origine (schéma `exec_wram_rom` : le code copié est du code de la ROM).
+  Points d'entrée : sortie de l'IPL (`$FFC0-$FFFF` → ailleurs) et cibles de `JMP (abs+X)`. Octets de code réécrits
+  (store sur adresse exécutée). Le tout hors de l'état machine (diagnostique, une fourche ne dés-observe pas) et
+  branché seulement quand `hooks->on_rom` existe : les captures du fidèle ne voient rien.
+- Rapport : hook `report_extra(const DpMachine *, FILE *)` sur `DpMachine`, appelé par `dp_cli_report` après le rapport
+  générique — section `spc700:` : blocs téléversés (A-RAM ← ROM, exécution), rattachement, empreintes, points d'entrée,
+  sauts indirects, réécritures, restes par catégorie (ipl / écrit par le SPC / protocole / sans provenance).
+- Empreintes. **Code** : fnv1a64 des octets de la ROM couverts par les plages d'origine des octets exécutés (origines
+  rapprochées fusionnées à 1 Kio, plage bornée à 16 Kio) — **les octets seuls entrent dans le hach** (pas leur place
+  dans la ROM) : deux cartouches au pilote identique partagent l'empreinte, le découpage en plages ne la change pas,
+  les échantillons ne l'affectent pas. **Upload** : fnv1a64 des octets de l'A-RAM au fil des stores (ombre
+  `spx_bytes`), séparant deux uploads d'échantillons différents.
+- Ombre d'octets `spx_bytes` : chaque store l'actualise ; l'export et l'empreinte d'upload la lisent — jamais la RAM
+  au moment du rapport (l'exploration fourche, son état final n'est plus celui du pilote).
+- Export `--spx F` (hook `export_extra` sur `DpMachine`, écrit par `dp_cli_report`) : format texte `spx-driver v1` —
+  empreinte, points d'entrée, sauts indirects, et une ligne `code début fin fnv1a64 <octets hex>` par plage d'adresses
+  exécutées contiguës (pad de 3 octets pour l'instruction de queue entière ; les octets sont ceux de l'ombre). C'est
+  le fichier que l'émetteur de l'étape 2 lit.
+- Correction du reste IPL : les adresses `$FFC0+` de provenance ROM ne sont pas « l'IPL matériel » (Terranigma
+  téléverse son propre boot là) — elles sont rattachées.
+
+Sur les cinq jeux (1 800 trames d'attraction, arrêt sur stagnation ; `.spx` non versionnés) :
+
+| jeu | exécutées | rattachées | restes (tous expliqués) | empreinte code |
+|---|---|---|---|---|
+| Actraiser | 866 | 720 (83 %) | ipl 32, S-SMP 1, protocole 113 | `ac0a8d700d6daa3f` (2 888 B, 3 plages) |
+| Illusion of Time | 910 | 760 (84 %) | ipl 32, protocole 118 | `1407dd38c9da72ac` (3 018 B, 1 plage) |
+| Terranigma | 928 | 762 (82 %) | ipl 29, protocole 137 | `edbd5b546f050133` (2 965 B, 4 plages) |
+| Dr. Mario | 51 108 | 23 618 (46 %) | ipl 46, S-SMP 3, protocole 2 982, RAM initiale 24 459 | `2cec66b511970bdd` (31 302 B, 5 plages) |
+| Yoshi's Island | 50 810 | 31 885 (63 %) | ipl 32, protocole 6 248, RAM initiale 12 645 | `7c8cae0ebd306e7e` (40 986 B, 19 plages) |
+
+Lectures : les cinq jeux répondent au critère — chaque adresse exécutée est rattachée ou dans un reste nommé et
+expliqué. Les Quintet chargent leur pilote proprement en `$0400`/`$0300` (entrée par l'IPL puis `JMP ($0000+X)`).
+**Le pilote n'est pas partagé tel quel entre les trois Quintet** : tailles de code distinctes (2 888 / 3 018 /
+2 965 octets), empreintes toutes différentes — l'étape 6 devra traiter trois pilotes, pas un. Dr. Mario exécute une
+cascade BRK à travers la RAM initiale jamais écrite (24 459 adresses, 5 plages dont `$74D0-$CFFF`) ; Yoshi's Island
+régénère du code de canaux en RAM (régions `$3Dxx`/`$3Fxx` sans provenance) : reste interpréteur à l'étape 2, c'est
+le rôle de la garde. Les réécritures rapportées (`00->xx` sur le code) sont les stores du chargeur sur sa propre
+zone — l'ombre d'octets portant la valeur finale, la traduction et la garde restent justes ; leur saturation
+(769 à 59 665 selon le jeu) est rapportée, pas perdue silencieusement.
+
+Prochaine action : étape 2 côté m0boy — émetteur SPC700 lisant `--spx`, dispatch sous `SNES_SMP_NATIVE`, essais
+différentiels aléatoires contre l'interpréteur ; le fidèle reste l'oracle (la construction deepeel ne définit jamais
+`SNES_SMP_NATIVE`).

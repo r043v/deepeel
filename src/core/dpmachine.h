@@ -413,6 +413,12 @@ struct DpMachine {
     // optional: write the always-on hardware history (the last instructions with their registers, register accesses,
     // DMA transfers) as TSV; called with every saved state and every divergence dump.  Returns 1 on success.
     int (*history_dump)(struct DpMachine *, const char *path);
+    // optional: the machine's own section of the coverage report, printed after the generic report (the SPC700
+    // driver discovery of the SNES: uploaded blocks, executed addresses, entry points, indirect jumps)
+    void (*report_extra)(const struct DpMachine *, FILE *out);
+    // optional: the machine's driver export (--spx), the machine-readable counterpart of report_extra that the
+    // recompiler reads to translate the driver: fingerprint, entry points, code spans with their bytes
+    void (*export_extra)(const struct DpMachine *, FILE *out);
     // memory geometry
     int64_t (*rom_index)(struct DpMachine *, uint32_t addr);  // <0 when not ROM
     uint8_t (*fetch)(struct DpMachine *, uint32_t addr);      // opcode view

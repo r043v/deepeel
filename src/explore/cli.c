@@ -71,7 +71,7 @@ int dp_cli_option(DpCli *x, DpCoreConfig *c, int argc, char **argv, int *i) {
         const char *value = argv[*i + 1];
         const char **path = !strcmp(a, "--text") ? &x->text : !strcmp(a, "--summary") ? &x->summary :
                             !strcmp(a, "--map") ? &x->map : !strcmp(a, "--cov") ? &x->cov :
-                            !strcmp(a, "--rtcode") ? &x->rtcode : NULL;
+                            !strcmp(a, "--rtcode") ? &x->rtcode : !strcmp(a, "--spx") ? &x->spx : NULL;
         if (path) { *path = value; ++*i; return 1; }
         if (!strcmp(a, "--watch-dump")) {
             x->watch_dump = value; ++*i;
@@ -152,6 +152,15 @@ static void cannot(const char *path) { fprintf(stderr, "deepeel: cannot write %s
 void dp_cli_report(const DpCli *x, FILE *out, const char *id, const char *rom, const DpMachine *m,
                    const DpCoreConfig *c, const DpCoreResult *r) {
     dp_core_report(out, id, r);
+    if (m && m->report_extra) m->report_extra(m, out);
+    if (x->spx) {   // the machine-readable driver export, next to the coverage
+        FILE *f = fopen(x->spx, "w");
+        if (!f) cannot(x->spx);
+        else {
+            if (m && m->export_extra) m->export_extra(m, f);
+            fclose(f);
+        }
+    }
     if (dp_core_write_romdata(c->romdata_out, r) < 0) cannot(c->romdata_out);
     if (dp_core_write_evidence(c->evidence_out, id, r) < 0) cannot(c->evidence_out);
     dp_core_write_cov(x->cov, id, m, r);

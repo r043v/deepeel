@@ -62,9 +62,21 @@ static MovieState input;
 static int instruction_executed;
 static unsigned movie_boundary;
 static unsigned reset_master_clocks;
+/* SPC700 driver discovery (defined below, fed from bus_rom/bus_io) */
+static int spx_discovering;
+static uint32_t spx_last_rom;            /* the last ROM data byte the S-CPU side obtained */
+static int spx_last_rom_valid;
+static void spx_port_write(uint8_t v);
+static void spx_rom_read(uint32_t idx);
 
 static void bus_rom(void *user, uint32_t index, unsigned kind) {
     if (kind == SNES_ROM_SA1) return;
+    /* the driver discovery follows the ROM bytes the S-CPU side obtains as data */
+    if (kind == SNES_ROM_DATA || kind == SNES_ROM_DMA) {
+        spx_last_rom = index;
+        spx_last_rom_valid = 1;
+        spx_rom_read(index);
+    }
     observers->on_rom(user, index, kind == SNES_ROM_OPCODE ? DP_ROM_OPCODE :
                                    kind == SNES_ROM_FETCH ? DP_ROM_FETCH :
                                    kind == SNES_ROM_VRAM ? DP_ROM_VRAM : DP_ROM_READ);
@@ -141,6 +153,7 @@ static void hist_io(uint16_t addr, uint8_t value, int write);
 static void hist_dma(unsigned channel, uint32_t abus, uint32_t bytes, unsigned mode);
 static void bus_io(void *user, uint16_t addr, uint8_t value, int write) {
     hist_io(addr, value, write);
+    if (spx_discovering && write && addr >= 0x2140 && addr <= 0x2147) spx_port_write(value);
     observe_bus(user, addr, value, write);
     if (observers && observers->on_io) observers->on_io(user, addr, value, write);
     if ((!timing_watch_count && !timing_watch_all) || timing_watches(addr)) trace_bus(addr, value, write);
@@ -214,6 +227,360 @@ static const void *snd_pcm_view(void *ctx, size_t *len) {
     }
     *len = snd_audio_len;
     return snd_audio_len ? (const void *)snd_audio : NULL;
+}
+
+/* ---- SPC700 driver discovery (docs/platform/snes/PLAN-PORTAGE-SON.fr.md, step 1) ----
+ * Where the A-RAM bytes come from and which of them run.  The S-CPU's writes to
+ * $2140-$2147 carry every uploaded byte; a write's origin is the ROM data read
+ * just before (SNES_ROM_DATA / SNES_ROM_DMA).  An A-RAM store then takes its
+ * provenance from the oldest unconsumed port write with the same value (the
+ * upload protocol is a FIFO), and every executed address whose byte came from
+ * ROM reports an opcode hit at that ROM address — the exec_wram_rom pattern:
+ * copied code is ROM code.  The state is diagnostic, outside the machine (a
+ * rewound state does not unsee it) and only the explore flows wire it; the
+ * fidèle captures never see the sinks. */
+enum { SPX_NONE = 0, SPX_ROM, SPX_SMP, SPX_PORT };
+static uint8_t spx_bytes[0x10000];   /* each store as the S-SMP saw it: the translation reads these,
+                                        not the report-time RAM (the explorer forks, its final state moved) */
+static uint8_t spx_kind[0x10000];        /* per-byte provenance of the A-RAM */
+static uint32_t spx_src[0x10000];        /* the ROM index when kind == SPX_ROM */
+static uint8_t spx_exec[0x10000];
+static unsigned spx_exec_total;
+static int spx_discovering;
+enum { SPX_PORT_RING = 128, SPX_ROM_RING = 64 };
+typedef struct { uint32_t rom; uint8_t val, used; } SpxPort;
+static SpxPort spx_ports[SPX_PORT_RING]; /* the S-CPU's $2140-$2147 writes, oldest at the head */
+static unsigned spx_port_head;
+typedef struct { uint32_t idx; uint8_t val, used; } SpxRom;
+static SpxRom spx_roms[SPX_ROM_RING];    /* the S-CPU side's recent ROM data reads, same FIFO order */
+static unsigned spx_rom_head;
+typedef struct { uint16_t pc; uint8_t via_ipl; } SpxEntry;
+#define SPX_MAX_ENTRIES 32
+static SpxEntry spx_entry[SPX_MAX_ENTRIES];
+static unsigned spx_entry_n, spx_entry_lost;
+typedef struct { uint16_t table, target; } SpxInd;
+#define SPX_MAX_IND 64
+static SpxInd spx_ind[SPX_MAX_IND];
+static unsigned spx_ind_n, spx_ind_lost;
+typedef struct { uint16_t at; uint8_t old, val; } SpxRewrite;
+#define SPX_MAX_REWRITE 64
+static SpxRewrite spx_rewrite[SPX_MAX_REWRITE];
+static unsigned spx_rewrite_n, spx_rewrite_lost;
+static uint16_t spx_prev_pc;
+static int spx_prev_valid;
+
+static void spx_reset(void) {
+    memset(spx_kind, 0, sizeof spx_kind);
+    memset(spx_src, 0, sizeof spx_src);
+    memset(spx_exec, 0, sizeof spx_exec);
+    memset(spx_bytes, 0, sizeof spx_bytes);   /* A-RAM starts zeroed; $FFC0+ is never exported */
+    memset(spx_ports, 0xff, sizeof spx_ports);   /* consumed: virgin slots never match */
+    memset(spx_roms, 0xff, sizeof spx_roms);
+    spx_exec_total = spx_port_head = spx_rom_head = 0;
+    spx_last_rom_valid = 0;
+    spx_entry_n = spx_entry_lost = spx_ind_n = spx_ind_lost = 0;
+    spx_rewrite_n = spx_rewrite_lost = 0;
+    spx_prev_valid = 0;
+}
+
+static void spx_port_write(uint8_t v) {
+    const int from_rom = spx_last_rom_valid && spx_last_rom < machine.cpu.rom_bytes &&
+                         machine.cpu.rom[spx_last_rom] == v;
+    SpxPort *e = &spx_ports[spx_port_head++ % SPX_PORT_RING];
+    e->val = v;
+    e->used = 0;
+    e->rom = from_rom ? spx_last_rom : UINT32_MAX;
+}
+
+static void spx_rom_read(uint32_t idx) {
+    if (idx >= machine.cpu.rom_bytes) return;
+    SpxRom *r = &spx_roms[spx_rom_head++ % SPX_ROM_RING];
+    r->idx = idx;
+    r->val = machine.cpu.rom[idx];
+    r->used = 0;
+}
+
+static void spx_store(void *user, uint16_t at, uint8_t v) {
+    spx_bytes[at] = v;
+    (void)user;
+    const uint8_t old = machine.smp.ram[at];
+    if (spx_exec[at] && old != v) {
+        if (spx_rewrite_n < SPX_MAX_REWRITE) spx_rewrite[spx_rewrite_n++] = (SpxRewrite){at, old, v};
+        else spx_rewrite_lost++;
+    }
+    if (at >= 0xF4 && at <= 0xF7) return;   /* the comm-port shadow, not driver data */
+    for (unsigned k = 0; k < SPX_PORT_RING; k++) {
+        SpxPort *e = &spx_ports[(spx_port_head + k) % SPX_PORT_RING];
+        if (!e->used && e->val == v) {   /* the oldest unconsumed write wins (the upload is a FIFO) */
+            e->used = 1;
+            spx_kind[at] = e->rom != UINT32_MAX ? SPX_ROM : SPX_PORT;
+            spx_src[at] = e->rom;
+            return;
+        }
+    }
+    /* the counter protocols push the byte through $2140 as data<<n | counter,
+     * so the port write never equals the byte: fall back to the reads, the
+     * most recent first (an upload reads its byte right before sending it) */
+    for (unsigned k = 0; k < SPX_ROM_RING; k++) {
+        SpxRom *r = &spx_roms[(spx_rom_head + SPX_ROM_RING - 1 - k) % SPX_ROM_RING];
+        if (!r->used && r->val == v) {
+            r->used = 1;
+            spx_kind[at] = SPX_ROM;
+            spx_src[at] = r->idx;
+            return;
+        }
+    }
+    spx_kind[at] = SPX_SMP;
+}
+
+static void spx_exec_sink(void *user, uint16_t pc, uint8_t op) {
+    (void)op;
+    if (!spx_exec[pc]) { spx_exec[pc] = 1; spx_exec_total++; }
+    if (spx_prev_valid && spx_prev_pc >= 0xFFC0 && pc < 0xFFC0) {
+        unsigned i;
+        for (i = 0; i < spx_entry_n; i++)
+            if (spx_entry[i].pc == pc) break;
+        if (i == spx_entry_n) {
+            if (spx_entry_n < SPX_MAX_ENTRIES) spx_entry[spx_entry_n++] = (SpxEntry){pc, 1};
+            else spx_entry_lost++;
+        }
+    }
+    spx_prev_pc = pc;
+    spx_prev_valid = 1;
+    /* copied code is ROM code: the explorer sees the opcode where the byte lives */
+    if (spx_kind[pc] == SPX_ROM) bus_rom(user, spx_src[pc], SNES_ROM_OPCODE);
+}
+
+static void spx_ind_sink(void *user, uint16_t table, uint16_t target) {
+    (void)user;
+    unsigned i;
+    for (i = 0; i < spx_ind_n; i++)
+        if (spx_ind[i].table == table && spx_ind[i].target == target) break;
+    if (i == spx_ind_n) {
+        if (spx_ind_n < SPX_MAX_IND) spx_ind[spx_ind_n++] = (SpxInd){table, target};
+        else spx_ind_lost++;
+    }
+    if (target >= 0xFFC0) return;
+    for (i = 0; i < spx_entry_n; i++)
+        if (spx_entry[i].pc == target && !spx_entry[i].via_ipl) return;
+    if (spx_entry_n < SPX_MAX_ENTRIES) spx_entry[spx_entry_n++] = (SpxEntry){target, 0};
+    else spx_entry_lost++;
+}
+
+/* the plain-LoROM bus address of a ROM index (the inverse of snes_lorom_offset); 0: unknown */
+static uint32_t spx_rom_addr(uint32_t idx) {
+    const snes_cpu_t *c = &machine.cpu;
+    if (c->hirom || c->exhirom || machine.sa1_attached || machine.fx_attached ||
+        machine.dsp1_attached || machine.sdd1_attached || machine.spc7110_attached ||
+        machine.srtc_attached || machine.obc1_attached || machine.cx4_attached ||
+        machine.upd_attached || machine.st018_attached)
+        return 0;
+    return ((idx >> 15) << 16) | 0x8000u | (idx & 0x7FFFu);
+}
+
+/* executed ranges of one provenance kind (or the IPL page), compacted */
+static void spx_ranges(FILE *out, int kind, int ipl) {
+    unsigned runs = 0, shown = 0, addrs = 0;
+    for (unsigned a = 0; a < 0x10000; a++) {
+        /* the IPL page keeps only bytes no block covers: a cartridge may
+         * upload its own boot there (Terranigma), and those are attached */
+        const int hit = spx_exec[a] && (ipl ? a >= 0xFFC0 && spx_kind[a] != SPX_ROM
+                                            : a < 0xFFC0 && spx_kind[a] == kind);
+        if (!hit) continue;
+        unsigned end = a;
+        while (end + 1 < 0x10000 && spx_exec[end + 1] &&
+               (ipl ? end + 1 >= 0xFFC0 && spx_kind[end + 1] != SPX_ROM
+                    : end + 1 < 0xFFC0 && spx_kind[end + 1] == kind))
+            end++;
+        addrs += end - a + 1;
+        runs++;
+        if (shown < 12) {
+            fprintf(out, " %04x", a);
+            if (end != a) fprintf(out, "-%04x", end);
+            shown++;
+        }
+        a = end;
+    }
+    fprintf(out, " (%u address%s, %u run%s)", addrs, addrs == 1 ? "" : "es",
+            runs, runs == 1 ? "" : "s");
+    if (runs > shown) fprintf(out, " + %u runs not shown", runs - shown);
+    fputc('\n', out);
+}
+
+static void spx_report(const DpMachine *m, FILE *out) {
+    (void)m;
+    if (!spx_exec_total) return;
+    unsigned blocks = 0, block_bytes = 0, exec_in_blocks = 0;
+    fprintf(out, "spc700: %u A-RAM addresses executed\n", spx_exec_total);
+    fprintf(out, "  blocks uploaded from the ROM:");
+    for (unsigned a = 0; a < 0x10000; a++) {
+        if (spx_kind[a] != SPX_ROM) continue;
+        unsigned end = a;
+        while (end + 1 < 0x10000 && spx_kind[end + 1] == SPX_ROM) end++;
+        unsigned ran = 0;
+        for (unsigned x = a; x <= end; x++) ran += spx_exec[x];
+        blocks++;
+        block_bytes += end - a + 1;
+        exec_in_blocks += ran;
+        if (blocks <= 24) {
+            const uint32_t bus = spx_rom_addr(spx_src[a]);
+            fprintf(out, "\n    %04x-%04x (%u B) <- rom ", a, end, end - a + 1);
+            if (bus) fprintf(out, "%06lx", (unsigned long)bus);
+            else fprintf(out, "index %07lx", (unsigned long)spx_src[a]);
+            fprintf(out, ", exec %u", ran);
+        }
+        a = end;
+    }
+    if (!blocks) fprintf(out, " none");
+    fputc('\n', out);
+    if (blocks > 24) fprintf(out, "    (+ %u blocks not shown)\n", blocks - 24);
+    fprintf(out, "  attached: %u of %u executed addresses in %u block%s\n",
+            exec_in_blocks, spx_exec_total, blocks, blocks == 1 ? "" : "s");
+    /* identity: the driver's code fingerprint.  The plan asks for the hash of
+     * the code blocks, not of every uploaded byte (samples would separate two
+     * cartridges sharing a driver): the executed bytes' ROM origins merge into
+     * ranges (origins closer than 1 KiB belong to the same blob, a range caps
+     * at 16 KiB), and the ROM image bytes of those ranges are hashed.  Only
+     * the bytes enter the mix — not their position in the ROM — so two
+     * cartridges sharing the driver share the fingerprint whatever ran and
+     * wherever the blob sits, and the range split cannot change it. */
+    uint64_t fp = 0xcbf29ce484222325ull;
+    unsigned fp_bytes = 0, fp_runs = 0;
+    {
+        int have = 0;
+        uint32_t lo = 0, hi = 0;
+        for (unsigned a = 0; a <= 0x10000; a++) {
+            const int code = a < 0x10000 && spx_exec[a] && spx_kind[a] == SPX_ROM &&
+                             spx_src[a] < machine.cpu.rom_bytes;
+            if (code) {
+                const uint32_t at = spx_src[a];
+                const uint32_t gap = at < lo ? lo - at : at > hi ? at - hi : 0;
+                if (!have) { lo = hi = at; have = 1; }
+                else if (gap > 1024 || hi - lo >= 0x4000) {
+                    for (uint32_t r = lo; r <= hi; r++)
+                        fp = (fp ^ machine.cpu.rom[r]) * 0x100000001b3ull;
+                    fp_bytes += hi - lo + 1;
+                    fp_runs++;
+                    lo = hi = at;
+                } else {
+                    if (at < lo) lo = at;
+                    if (at > hi) hi = at;
+                }
+            } else if (have && a == 0x10000) {
+                for (uint32_t r = lo; r <= hi; r++)
+                    fp = (fp ^ machine.cpu.rom[r]) * 0x100000001b3ull;
+                fp_bytes += hi - lo + 1;
+                fp_runs++;
+            }
+        }
+    }
+    fprintf(out, "  code fingerprint fnv1a64 %016llx (ROM bytes, %u B in %u range%s)\n",
+            (unsigned long long)fp, fp_bytes, fp_runs, fp_runs == 1 ? "" : "s");
+    /* the hash of every uploaded byte as it was last stored (the report-time
+     * RAM belongs to the explorer's last fork, not to the driver): separates
+     * two uploads of the same driver with different samples */
+    uint64_t fp_up = 0xcbf29ce484222325ull;
+    unsigned fp_up_bytes = 0;
+    for (unsigned a = 0; a < 0x10000; a++)
+        if (spx_kind[a] == SPX_ROM) {
+            fp_up = (fp_up ^ ((uint64_t)a << 8 | spx_bytes[a])) * 0x100000001b3ull;
+            fp_up_bytes++;
+        }
+    fprintf(out, "  upload fingerprint fnv1a64 %016llx (%u B in blocks)\n",
+            (unsigned long long)fp_up, fp_up_bytes);
+    if (spx_entry_n) {
+        fprintf(out, "  entry points:");
+        for (unsigned i = 0; i < spx_entry_n; i++)
+            fprintf(out, " %04x%s", spx_entry[i].pc, spx_entry[i].via_ipl ? " (ipl)" : " (indirect)");
+        fputc('\n', out);
+    }
+    if (spx_ind_n) {
+        fprintf(out, "  indirect jumps (table -> target):");
+        for (unsigned i = 0; i < spx_ind_n; i++) {
+            fprintf(out, " %04x->%04x", spx_ind[i].table, spx_ind[i].target);
+            if (spx_kind[spx_ind[i].target] == SPX_ROM) {
+                const uint32_t bus = spx_rom_addr(spx_src[spx_ind[i].target]);
+                if (bus) fprintf(out, "@%06lx", (unsigned long)bus);
+            }
+        }
+        fputc('\n', out);
+    }
+    if (spx_rewrite_n) {
+        fprintf(out, "  code bytes rewritten:");
+        for (unsigned i = 0; i < spx_rewrite_n; i++)
+            fprintf(out, " %04x %02x->%02x", spx_rewrite[i].at, spx_rewrite[i].old, spx_rewrite[i].val);
+        fputc('\n', out);
+    }
+    fprintf(out, "  not attached:");
+    fprintf(out, "\n    ipl (the hardware's ROM):");
+    spx_ranges(out, SPX_NONE, 1);
+    fprintf(out, "    written by the S-SMP (echo, stack, self-modification):");
+    spx_ranges(out, SPX_SMP, 0);
+    fprintf(out, "    port transfer, origin not in the ROM (protocol bytes):");
+    spx_ranges(out, SPX_PORT, 0);
+    fprintf(out, "    no provenance (initial RAM):");
+    spx_ranges(out, SPX_NONE, 0);
+    if (spx_entry_lost || spx_ind_lost || spx_rewrite_lost)
+        fprintf(out, "  saturated: %u entries, %u indirect, %u rewrites not kept\n",
+                spx_entry_lost, spx_ind_lost, spx_rewrite_lost);
+}
+
+/* the driver export (--spx): the machine-readable counterpart of the report,
+ * what the recompiler reads to translate the driver.  One code span per
+ * executed run, padded by three bytes so the run's last instruction is whole
+ * (operand bytes carry no execution mark); the span's bytes are the A-RAM's
+ * at report time and their fnv1a64 is the guard the translated code checks. */
+static void spx_export(const DpMachine *m, FILE *out) {
+    (void)m;
+    if (!spx_exec_total) return;
+    fprintf(out, "spx-driver v1\n");
+    /* the fingerprints again, exactly as the report holds them */
+    uint64_t fp = 0xcbf29ce484222325ull;
+    unsigned fp_bytes = 0;
+    {
+        int have = 0;
+        uint32_t lo = 0, hi = 0;
+        for (unsigned a = 0; a <= 0x10000; a++) {
+            const int code = a < 0x10000 && spx_exec[a] && spx_kind[a] == SPX_ROM &&
+                             spx_src[a] < machine.cpu.rom_bytes;
+            if (code) {
+                const uint32_t at = spx_src[a];
+                const uint32_t gap = at < lo ? lo - at : at > hi ? at - hi : 0;
+                if (!have) { lo = hi = at; have = 1; }
+                else if (gap > 1024 || hi - lo >= 0x4000) {
+                    for (uint32_t r = lo; r <= hi; r++)
+                        fp = (fp ^ machine.cpu.rom[r]) * 0x100000001b3ull;
+                    fp_bytes += hi - lo + 1;
+                    lo = hi = at;
+                } else {
+                    if (at < lo) lo = at;
+                    if (at > hi) hi = at;
+                }
+            } else if (have && a == 0x10000) {
+                for (uint32_t r = lo; r <= hi; r++)
+                    fp = (fp ^ machine.cpu.rom[r]) * 0x100000001b3ull;
+                fp_bytes += hi - lo + 1;
+            }
+        }
+    }
+    fprintf(out, "fingerprint %016llx %u\n", (unsigned long long)fp, fp_bytes);
+    for (unsigned i = 0; i < spx_entry_n; i++)
+        fprintf(out, "entry %04x %s\n", spx_entry[i].pc, spx_entry[i].via_ipl ? "ipl" : "ind");
+    for (unsigned i = 0; i < spx_ind_n; i++)
+        fprintf(out, "indirect %04x %04x\n", spx_ind[i].table, spx_ind[i].target);
+    for (unsigned a = 0; a < 0x10000; a++) {
+        if (!spx_exec[a] || a >= 0xFFC0) continue;
+        unsigned end = a;
+        while (end + 1 < 0xFFC0 && spx_exec[end + 1]) end++;
+        unsigned last = end + 3 < 0x10000 ? end + 3 : 0xFFFF;   /* the tail instruction whole */
+        uint64_t ck = 0xcbf29ce484222325ull;
+        for (unsigned x = a; x <= last; x++)
+            ck = (ck ^ spx_bytes[x]) * 0x100000001b3ull;
+        fprintf(out, "code %04x %04x %016llx ", a, last, (unsigned long long)ck);
+        for (unsigned x = a; x <= last; x++) fprintf(out, "%02x", spx_bytes[x]);
+        fputc('\n', out);
+        a = end;
+    }
 }
 
 /* Always-on hardware history: the last instructions (with registers), register accesses and DMA
@@ -344,11 +711,19 @@ static void observe(DpMachine *m, const DpObservers *hooks, void *user) {
     trace_cpu_rows = trace_instructions;
     observers = hooks;
     observer_user = user;
+    /* the driver discovery rides the explore flows only (it reports opcode
+     * hits to the core); the fidèle capture paths never wire it */
+    const int discover = hooks && hooks->on_rom;
+    spx_discovering = discover;
+    if (discover) spx_reset();
     snes_sinks = (snes_sinks_t){.ctx = user, .rom = hooks && hooks->on_rom ? bus_rom : NULL,
                                .wram = hooks || timing_watch_count || timing_watch_all ? bus_memory : NULL, .io = bus_io,
                                .dma = bus_dma,
                                .dsp_write = snd_dsp_write,
                                .frame_flip = snd_flip,
+                               .smp_exec = discover ? spx_exec_sink : NULL,
+                               .smp_store = discover ? spx_store : NULL,
+                               .smp_ind = discover ? spx_ind_sink : NULL,
                                .cpu_timing = hist || trace_instructions ? cpu_sink : NULL,
                                .smp_timing = trace_instructions ? smp_timing : NULL};
     snes_sa1_sinks = (snes_sa1_sinks_t){.ctx = user, .access = hooks && hooks->on_rom ? sa1_access : NULL};
@@ -850,7 +1225,7 @@ DpMachine *dp_machine_snes(const uint8_t *rom, uint32_t size, const DpMovie *mov
         .set_input = set_input, .frame = frame, .advance_frame = advance_frame, .render = render, .observe = observe, .observed_fetch = 1,
         .input_bits = 0xff, .input_bits_ext = DP_IN_C | DP_IN_X | DP_IN_Y | DP_IN_Z,
         .data_dest = data_dest, .copy_dest = copy_dest, .ram_index = ram_index, .ram_addr = ram_addr, .ram_view = ram_view, .ram_view_len = 0x20000,
-        .history_dump = history_dump, .cut_pc = cut_pc, .cut_sp = cut_sp, .ram_size = 0x20000, .work_ram_base = 0x7e0000, .work_ram_len = 0x20000,
+        .history_dump = history_dump, .report_extra = spx_report, .export_extra = spx_export, .cut_pc = cut_pc, .cut_sp = cut_sp, .ram_size = 0x20000, .work_ram_base = 0x7e0000, .work_ram_len = 0x20000,
         .cov_context = snes_cov_context, .cov_ctx_digits = 10
     };
     const int map = snes_header_map(rom, size);

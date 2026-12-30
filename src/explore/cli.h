@@ -11,6 +11,7 @@ typedef struct {
     const char *tas[DP_CLI_TAS_MAX];   // --tas, in order
     int tas_n;
     const char *text, *summary, *map, *cov, *rtcode;   // outputs (--evidence and --romdata live in the config)
+    const char *spx;                   // --spx: the machine's driver export (the SPC700 file the recompiler reads)
     const char *watch_dump;            // --watch-dump: the last published frame as a PPM, no window
     int watch;                         // --watch [FPS]: the game screen in a window
     unsigned time_limit;               // --time-limit: seconds before a clean stop
