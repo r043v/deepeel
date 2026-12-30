@@ -8,6 +8,8 @@
 typedef struct { uint64_t key; uint32_t hits; int32_t src, prod; uint32_t pc; uint8_t len, b[10]; } DpRamEntry;
 typedef struct { DpRamEntry *e; uint32_t cap, n, poly, attached, derived; } DpRamArch;
 // src: ROM index the bytes were copied from, -1 when unknown
+void dp_ramarch_write_cov(const DpRamArch *a, FILE *out);   // coverage comments: "#ram address rom_index"
+void dp_ramarch_append_lines(const char *lines, const char *cov);   // the distinct "#ram" lines of one file, appended to the other
 void dp_ramarch_add(DpRamArch *a, uint32_t pc, const uint8_t *b, int len, int32_t src);
 // prod: approximate producer (last ROM cell read before the byte was stored), -1 when none; only
 // meaningful when src is -1 (generated code)

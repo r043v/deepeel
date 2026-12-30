@@ -59,6 +59,41 @@ static int cmp(const void *x, const void *y) {
     if (a->pc != b->pc) return a->pc < b->pc ? -1 : 1;
     return memcmp(a->b, b->b, 10);
 }
+void dp_ramarch_write_cov(const DpRamArch *a, FILE *out) {
+    DpRamEntry *o = malloc(sizeof *o * (a->n ? a->n : 1));
+    if (!o) return;
+    uint32_t k = 0;
+    for (uint32_t i = 0; i < a->cap; i++)
+        if (a->e[i].key && a->e[i].len && a->e[i].src >= 0 && a->e[i].pc > 0xFFFFu) o[k++] = a->e[i];
+    qsort(o, k, sizeof *o, cmp);
+    for (uint32_t i = 0; i < k; i++) fprintf(out, "#ram %08x %06x\n", o[i].pc, (unsigned)o[i].src);
+    free(o);
+}
+static int cmp_line(const void *x, const void *y) { return strcmp(x, y); }
+void dp_ramarch_append_lines(const char *lines, const char *cov) {
+    FILE *in = fopen(lines, "r");
+    if (!in) return;
+    char (*v)[32] = NULL, row[32];
+    size_t n = 0, cap = 0;
+    while (fgets(row, sizeof row, in)) {
+        if (strncmp(row, "#ram ", 5) || !strchr(row, '\n')) continue;   // a torn line
+        if (n == cap) {
+            void *grown = realloc(v, (cap = cap ? cap * 2 : 1024) * sizeof *v);
+            if (!grown) break;
+            v = grown;
+        }
+        memcpy(v[n++], row, sizeof row);
+    }
+    fclose(in);
+    FILE *out = n ? fopen(cov, "a") : NULL;
+    if (out) {
+        qsort(v, n, sizeof *v, cmp_line);
+        for (size_t i = 0; i < n; i++)
+            if (!i || strcmp(v[i], v[i - 1])) fputs(v[i], out);
+        fclose(out);
+    }
+    free(v);
+}
 void dp_ramarch_write(const DpRamArch *a, FILE *out, const char *platform) {
     DpRamEntry *o = malloc(sizeof *o * (a->n ? a->n : 1));
     if (!o) return;

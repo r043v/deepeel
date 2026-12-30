@@ -293,6 +293,7 @@ void dp_core_write_cov(const char *path, const char *id, const DpMachine *m, con
         for (unsigned j = 0; j < e->len; ++j) fprintf(cf, "%02x", e->b[j]);
         fputc(10, cf);
     }
+    dp_ramarch_write_cov(&r->ra, cf);
     free(tok_head); free(tok_next);
     fclose(cf);
 }

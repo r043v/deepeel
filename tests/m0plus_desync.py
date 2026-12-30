@@ -105,7 +105,10 @@ def shapes(deepeel, reference, m0recomp, work):
     firmware, coverage = work / "shapes.bin", work / "shapes.cov"
     firmware.write_bytes(image)
     coverage.write_text("".join(["# deepeel pokitto coverage v1: bank offset flags hits @address ~context\n"] +
-                                [f"00 {off:04x} 21 1 @{off:08x} ~0\n" for off in covered]))
+                                [f"00 {off:04x} 21 1 @{off:08x} ~0\n" for off in covered] +
+                                # the copy in RAM: its first instruction, then one that claims the
+                                # wrong flash bytes and must therefore stay with the interpreter
+                                ["#ram 10000100 000460\n", "#ram 10000102 000420\n"]))
     project, build = work / "shapes", work / "shapes_build"
     run(m0recomp, firmware, "--system", "pokitto", "--target", "pc", "--coverage", coverage, "-o", project)
     run("cmake", "-S", project, "-B", build, "-DCMAKE_BUILD_TYPE=Release", "-DM0BOY_LTO=OFF")

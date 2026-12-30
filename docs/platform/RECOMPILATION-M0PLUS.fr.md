@@ -328,5 +328,12 @@ vers une fonction absente de la couverture et une fonction copiée en RAM puis a
 instruction et toutes les 7 (544 des 700 pas en natif). Avec la fixture à interruptions, branches, IRQ,
 appels indirects et code en RAM sont couverts. L’hôte Pokitto
 compte les replis par cause (`fallback_ram`, `fallback_rewritten`, `fallback_unknown`, `fallback_budget`) ;
-le test exige RAM et inconnu non nuls (78 chacun). Restent : rattacher les copies verbatim aux offsets flash
-pour les traduire et exercer la flash réécrite.
+le test exige RAM et inconnu non nuls.
+
+**Copies en RAM traduites (30 décembre).** La couverture porte une ligne `#ram adresse offset` par instruction
+exécutée en RAM dont les octets viennent d’une copie verbatim de la flash. En campagne, les explorateurs
+les déposent dans `<sortie>/<rom>.ram.lines` et la couverture publiée les reprend. Sur Pokitto, `m0recomp`
+traduit ces instructions à leur adresse RAM ; chacune compare ses octets avant de s’exécuter, ce qui couvre la
+réécriture sans invalidation. La fixture de `m0plus_desync` exige une instruction traduite et une autre
+refusée (octets différents) ; une exploration réelle d’une fonction copiée donne 200 pas natifs sur 200.
+META n’est pas traité. Reste : exercer la flash réécrite.

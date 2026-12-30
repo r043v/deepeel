@@ -155,6 +155,14 @@ void dp_cli_report(const DpCli *x, FILE *out, const char *id, const char *rom, c
     if (dp_core_write_romdata(c->romdata_out, r) < 0) cannot(c->romdata_out);
     if (dp_core_write_evidence(c->evidence_out, id, r) < 0) cannot(c->evidence_out);
     dp_core_write_cov(x->cov, id, m, r);
+    const char *ram = getenv("DEEPEEL_RAM_LINES");
+    if (ram && *ram) {
+        if (r->ra.n) {
+            FILE *f = fopen(ram, "a");
+            if (f) { dp_ramarch_write_cov(&r->ra, f); fclose(f); } else cannot(ram);
+        }
+        if (x->cov && x->cov[0]) dp_ramarch_append_lines(ram, x->cov);
+    }
     if (x->rtcode && r->ra.n) {
         FILE *f = fopen(x->rtcode, "w");
         if (f) { dp_ramarch_write(&r->ra, f, id); fclose(f); } else cannot(x->rtcode);

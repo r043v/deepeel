@@ -3277,3 +3277,7 @@ domaines comparés et tient compte des exclusions, même si l’écart est trans
 
 Les archives de code exécuté en RAM et les sorties `--rtcode` conservent les adresses CPU sur 32 bits.
 Deux instructions à des adresses distinctes ayant les mêmes 16 bits bas restent séparées.
+
+## Couverture : instructions copiées en RAM (30 décembre 2026)
+
+Sur les processeurs 32 bits, la couverture ajoute des lignes `#ram adresse offset` (commentaires pour les autres lecteurs) pour les instructions exécutées en RAM depuis une copie de la ROM ; une campagne les conserve jusqu’à la couverture publiée. Voir `platform/RECOMPILATION-M0PLUS.fr.md`.

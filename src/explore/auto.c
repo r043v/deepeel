@@ -2251,6 +2251,11 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             snprintf(ctx, sizeof ctx, "%s/%s.ctx.cov", dir, name);
             setenv("M0_COVERAGE", ctx, 1);
         }
+        // the children's RAM-copy records, which the merged union does not carry: the published coverage gets them back
+        if (!getenv("DEEPEEL_RAM_LINES") && realpath(outdir, dir)) {
+            snprintf(ctx, sizeof ctx, "%s/%s.ram.lines", dir, name);
+            setenv("DEEPEEL_RAM_LINES", ctx, 1);
+        }
     }
     if (plat->profile_opt) { char pp[1300]; g_prof = dp_profile_new(); prof_merge(outdir, "coverage"); snprintf(pp, sizeof pp, "%s/found", outdir); mkdirs(pp); prof_merge_found(outdir); }
     note("%s | %ld cpu (%ld per worker) -> up to %ld workers | RAM %llu MiB available | swap in use %llu MiB (never grown) | disk local %llu GiB free%s%s\n",
