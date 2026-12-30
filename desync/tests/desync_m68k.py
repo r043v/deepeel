@@ -88,6 +88,24 @@ assert "initial_phase=2..2 final_phase=2..2" in transfer(200, "66", 0)
 assert "initial_phase" not in transfer(201, "66", 1)
 transfer(200, "68", 2)
 
+# Non-integral frame periods: two wraps, including a partial first frame.
+ticks = 80 * 7 + 2
+rows = []
+for i in range(7):
+    rows.append(f"PC {ticks % 605 // 7} 000060\n")
+    ticks += 92
+    rows.append(f"PC {ticks % 605 // 7} 000062\n")
+    ticks += 70 if i < 6 else 98
+rows.append(f"PC {ticks % 605 // 7} 000066\n")
+log.write_text("".join(rows))
+master = [sys.argv[1], "desync", "cyclediff", "--md-loop", log, rom, table,
+          "0", "60", "--wait", "8", "--until", "66", "--wrap-master", "605"]
+result = subprocess.run(master, capture_output=True, text=True)
+assert result.returncode == 0 and "expected=1162" in result.stdout, result
+assert "inconsistent timestamps=0" in result.stdout, result
+assert subprocess.run(master + ["--wrap", "86"], capture_output=True).returncode == 2
+transfer(86, "66", 1)
+
 # A single pass with two untaken branches and two distinct bus writes.
 costs[0x6604] = costs[0x6700] = 70
 table.write_bytes(costs)

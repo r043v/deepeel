@@ -3284,3 +3284,6 @@ Sur les processeurs 32 bits, la couverture ajoute des lignes `#ram adresse offse
 
 ### 30 décembre 2026 — Comptage des écarts DSY4
 `desync hashdiff` indique le nombre d’enregistrements différents de chaque plage, y compris la dernière. Les trames non échantillonnées sont exclues.
+
+### 30 décembre 2026 — Horloge de trame Mega Drive
+`desync cyclediff --md-loop --wrap-master N` conserve les fractions de cycle 68000 aux changements de trame et situe la première incompatibilité de phase.

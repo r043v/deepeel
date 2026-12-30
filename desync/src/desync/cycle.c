@@ -146,7 +146,7 @@ static int md_loop(int argc, char **argv) {
     unsigned long offset;
     char tail;
     unsigned sites[64], nsites = 0, branches = 0;
-    unsigned wait = 0, wrap = 0, until = UINT32_MAX;
+    unsigned wait = 0, wrap = 0, scale = 1, until = UINT32_MAX;
     for (int i = 6; i < argc; i += 2) {
         if (i + 1 >= argc) return 2;
         if (!strcmp(argv[i], "--wait")) {
@@ -155,7 +155,9 @@ static int md_loop(int argc, char **argv) {
             if (nsites >= sizeof sites / sizeof sites[0] ||
                 sscanf(argv[i+1], "%x%c", &sites[nsites], &tail) != 1 || sites[nsites] > 0xffffff) return 2;
             ++nsites;
-        } else if (!strcmp(argv[i], "--wrap")) {
+        } else if (!strcmp(argv[i], "--wrap") || !strcmp(argv[i], "--wrap-master")) {
+            if (wrap || argv[i+1][0] == '-') return 2;
+            if (!strcmp(argv[i], "--wrap-master")) scale = 7;
             if (sscanf(argv[i+1], "%u%c", &wrap, &tail) != 1 || !wrap) return 2;
         } else if (!strcmp(argv[i], "--until")) {
             if (sscanf(argv[i+1], "%x%c", &until, &tail) != 1 || until > 0xffffff) return 2;
@@ -163,7 +165,7 @@ static int md_loop(int argc, char **argv) {
     }
     if (argc < 6 || (nsites && !wait) || sscanf(argv[5], "%x%c", &entry, &tail) != 1 ||
         sscanf(argv[4], "%lx%c", &offset, &tail) != 1 || offset > 0x7fffffffUL) {
-        fprintf(stderr, "usage: cyclediff --md-loop LOG ROM TABLE_FILE HEX_OFFSET HEX_PC [--wait CLOCKS [--wait-at HEX_PC]...] [--wrap CYCLES] [--until HEX_PC]\n");
+        fprintf(stderr, "usage: cyclediff --md-loop LOG ROM TABLE_FILE HEX_OFFSET HEX_PC [--wait CLOCKS [--wait-at HEX_PC]...] [--wrap CYCLES | --wrap-master CLOCKS] [--until HEX_PC]\n");
         return 2;
     }
     if (wait && !nsites) sites[nsites++] = entry;
@@ -173,17 +175,23 @@ static int md_loop(int argc, char **argv) {
     if (!log || !rom || !table || fseek(table, offset, SEEK_SET) ||
         fread(costs, 1, sizeof costs, table) != sizeof costs) goto done;
     char line[512];
-    unsigned pc = 0, cycle = 0, start = 0, next_pc, now, visits = 0, differences = 0;
+    unsigned pc = 0, next_pc, raw, visits = 0, differences = 0;
     long long expected = 0, total = 0, residual = 0;
-    unsigned base = 0, first = 0, accesses = 0;
+    unsigned accesses = 0;
+    /* Keep all timestamps in the same units as the requested frame period. */
+    long long base = 0, first = 0, cycle = 0, start = 0;
+    const int check_phase = wait || (scale == 7 && wrap % 7);
+    const int clocks_per_unit = 7 / scale;
+    const char *unit = scale == 7 ? "master_clocks" : "cycles";
     int low = 0, high = 6;
     while (fgets(line, sizeof line, log)) {
-        if (sscanf(line, "PC %u %x", &now, &next_pc) != 2) continue;
+        if (sscanf(line, "PC %u %x", &raw, &next_pc) != 2) continue;
+        long long now = (long long)raw * scale;
         if (now < cycle - base) {
-            if (!wrap || cycle - base >= wrap || base > UINT32_MAX - wrap) goto done;
+            if (!wrap || cycle - base >= wrap || base > INT64_MAX / 7 - wrap) goto done;
             base += wrap;
         }
-        if (now > UINT32_MAX - base) goto done;
+        if (now > INT64_MAX / 7 - base) goto done;
         now += base;
         if (visits) {
             unsigned char code[4];
@@ -219,22 +227,22 @@ static int md_loop(int argc, char **argv) {
             total += clocks;
             /* An integer CPU timestamp truncates a common unknown initial
              * phase. Intersect the possible phases at every instruction. */
-            residual = 7LL * (now - first) - total;
-            if (wait && residual <= high && residual + 6 >= low) {
+            residual = clocks_per_unit * (now - first) - total;
+            if (check_phase && residual <= high && residual + 6 >= low) {
                 if (residual > low) low = (int)residual;
                 if (residual + 6 < high) high = (int)residual + 6;
-            } else if (wait) {
+            } else if (check_phase) {
                 if (!differences++)
-                    printf("  first phase mismatch after pc=%06x op=%04x residual=%+lld master clocks\n",
-                           pc, op, residual);
-            } else if (7LL * (now - cycle) != clocks && differences++ < 10)
+                    printf("  first phase mismatch after pc=%06x op=%04x residual=%+lld master clocks at=%lld %s\n",
+                           pc, op, residual, now, unit);
+            } else if (clocks_per_unit * (now - cycle) != clocks && differences++ < 10)
                 printf("  pc=%06x op=%04x observed=%lld table=%d master clocks\n",
-                       pc, op, 7LL * (now - cycle), clocks);
+                       pc, op, clocks_per_unit * (now - cycle), clocks);
         }
         if (next_pc == entry) {
             if (!visits) first = now;
-            if (visits && (!wait || visits <= 3)) printf("  loop %u start=%u observed=%u table=%lld/7 cycles\n",
-                               visits, start, now - start, expected);
+            if (visits && (!wait || visits <= 3)) printf("  loop %u start=%lld observed=%lld table=%lld/%d %s\n",
+                               visits, start, now - start, expected, clocks_per_unit, unit);
             ++visits;
             start = now;
             expected = 0;
@@ -245,15 +253,15 @@ static int md_loop(int argc, char **argv) {
     }
     if (until != UINT32_MAX && pc != until) goto done;
     if (visits && until != UINT32_MAX)
-        printf("  segment start=%u end=%u cycles=%u untaken_bcc=%u\n", first, cycle, cycle - first, branches);
-    if (wait && visits) {
+        printf("  segment start=%lld end=%lld %s=%lld untaken_bcc=%u\n", first, cycle, unit, cycle - first, branches);
+    if (check_phase && visits) {
         printf("  accesses=%u observed=%lld expected=%lld residual=%+lld master clocks",
-               accesses, 7LL * (cycle - first), total, residual);
+               accesses, clocks_per_unit * (cycle - first), total, residual);
         if (!differences) printf(" initial_phase=%d..%d final_phase=%lld..%lld", low, high, low-residual, high-residual);
         putchar('\n');
     }
-    printf("md-loop: visits=%u last_start=%u last_pc=%06x at=%u %s=%u\n",
-           visits, start, pc, cycle, wait ? "inconsistent timestamps" : "instruction differences", differences);
+    printf("md-loop: visits=%u last_start=%lld last_pc=%06x at=%lld %s=%u\n",
+           visits, start, pc, cycle, check_phase ? "inconsistent timestamps" : "instruction differences", differences);
     if ((visits >= 2 || (visits && until != UINT32_MAX && cycle > first)) && !ferror(log)) status = differences ? 1 : 0;
 done:
     if (status == 2) fprintf(stderr, "md-loop: need readable inputs and two visits or a complete --until segment\n");

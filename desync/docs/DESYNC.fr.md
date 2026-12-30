@@ -96,7 +96,11 @@ Pour vérifier une attente fixe à chaque exécution du PC choisi, ajouter
 `--wait N` (horloges maîtresses décimales) et `--until PC` (premier PC de sortie
 en hexadécimal, exclu). Pour plusieurs traces consécutives concaténées, préciser
 `--wrap C`, durée entière en cycles 68000 ajoutée à chaque recul du compteur.
-Ce mode suppose une durée constante et un recul visible entre les trames.
+Si la durée comporte une fraction de cycle, utiliser à la place `--wrap-master 896040`
+pour une trame NTSC GPGX de 262 lignes de 3 420 horloges maîtresses. Dans ce mode,
+les positions et durées sont en horloges maîtresses. Une durée non divisible par sept
+active la vérification de phase même sans attente. Les deux options supposent une
+durée constante et un recul visible entre les trames.
 
 L’outil cherche un reste initial de 0 à 6 horloges qui explique tous les
 horodatages tronqués en cycles 68000. Un résidu cumulé de +3 est compatible

@@ -1965,3 +1965,12 @@ Aucune modification de m0boy ni conclusion matérielle. Aucun rejeu TAS, effet s
 - `desync hashdiff --domain m68k_d` indiquait zéro enregistrement de 1 à 155. Comptage corrigé, 155 puis 8 de 158 à 165.
 - Test synthétique des trames espacées dans desync_align.py. Prochaine vérification sur les boucles des trames 161 et 164.
 - Validation finale réussie avec ninja -C build-nolto desync/desync et desync_align.py. Compilation globale bloquée dans snes.h:768, hors périmètre.
+
+### 30 décembre 2026 — Ristar 5863M, phase intertrame
+- Rejeu TASVideos BizHawk 2.9.1 en --dsy-free, DP_MD_PCLOG de 160 à 164, traces concaténées dans ristar20/combined.log.
+- `desync cyclediff --md-loop`, table gpgx.elf à 1a3eb0, --wrap-master 896040, --wait 8 aux sites ZRAM. Le calcul suit le chemin du candidat.
+- $64EE à $0C97C8, 8 192 écritures à $64F0, résidu −8 horloges. Première phase incompatible après $64F0 à 896 824, après la première frontière.
+- $0C97C8 à $46CC, 5 732 écritures, résidu +6. La conformité avec --wrap 128005 dépendait de l’arrondi.
+- Ensemble, 4 179 216 horloges observées pour 4 179 218 attendues. Les écarts de phase ne suffisent pas à attribuer l’avance de D0 à la ZRAM.
+- En amont, 368 intervalles divergent de la table entre $497C et $64EE. Examiner les attentes vidéo $4970–$497E.
+- `ninja -C build-nolto -j6 deepeel` et `ctest --test-dir build-nolto -R '^desync_m68k$'` réussis, deux frontières synthétiques.
