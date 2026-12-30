@@ -4,6 +4,7 @@
  *   m0plus_dsy FIRMWARE.bin OUT.dsy --steps N [--capture-every N] */
 #include "core/dpmachine.h"
 #include "core/dsy_capture.h"
+#include "lpc11u68.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -28,6 +29,12 @@ int main(int argc, char **argv) {
     fclose(f);
     DpMachine *m = dp_machine_m0plus(1, image, size);
     if (!m) { fputs("cannot start the machine\n", stderr); return 1; }
+    /* a linear run: the flash is writable through IAP, erased past the image, as
+     * on the recompiled host.  The board is the first member of the machine. */
+    static uint8_t flash[sizeof image];
+    memset(flash, 0xff, sizeof flash);
+    memcpy(flash, image, size);
+    lpc11u68_flash((Lpc11u68 *)m->impl, flash, sizeof flash);
     DpDsyWriter w;
     if (!dp_dsy_open(&w, out)) { perror(out); return 2; }
     int ok = 1;

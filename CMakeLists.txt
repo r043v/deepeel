@@ -441,6 +441,7 @@ target_link_libraries(dos_native_host PRIVATE deepeel_ws deepeel_core m)
 # the reference side of a recompiled M0+ program's desync capture
 add_executable(m0plus_dsy tools/m0plus_dsy.c)
 target_link_libraries(m0plus_dsy PRIVATE deepeel_lib)
+target_include_directories(m0plus_dsy PRIVATE ${M0BOY_DIR}/targets/m0plus/runtime)
 if(WIN32)
   enable_language(RC)
   foreach(host deepeel dos_native_host)

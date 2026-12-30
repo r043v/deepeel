@@ -50,6 +50,7 @@ def main():
         assert "identical over" in report, report
 
     shapes(deepeel, reference, m0recomp, work)
+    rewrite(deepeel, reference, m0recomp, work)
     meta(deepeel, m0recomp, work)
 
 
@@ -127,6 +128,67 @@ def shapes(deepeel, reference, m0recomp, work):
         report = run(deepeel, "desync", a, b)
         print(f"shapes every {every}: {report.strip().splitlines()[-1]} | {out.strip()}")
         assert "identical over" in report, report
+
+
+def rewrite(deepeel, reference, m0recomp, work):
+    """A function in flash that the firmware rewrites through IAP between two
+    calls: the second one must leave the translation and still agree."""
+    image = bytearray(0x1100)
+    covered = []
+    at = 0x200
+    literals = {}
+
+    def put(value):
+        nonlocal at
+        struct.pack_into("<H", image, at, value)
+        covered.append(at)
+        at += 2
+
+    def load(register, value):
+        slot = literals.setdefault(value, 0x300 + 4 * len(literals))
+        struct.pack_into("<I", image, slot, value)
+        put(0x4800 | register << 8 | (slot - ((at + 4) & ~3)) // 4)
+
+    def call(command):
+        load(0, 0x10000200)
+        for index, value in enumerate(command):
+            load(1, value)
+            put(0x6001 | index << 6)          # str r1,[r0,#4*index]
+        load(1, 0x10000240)
+        put(0x47A0)                          # blx r4: IAP
+
+    load(4, 0x1FFF1FF1)
+    load(5, 0x1001)
+    put(0x47A8)                              # blx r5: translated
+    load(2, 0x10000100)
+    load(1, 0x47703602)                      # adds r6,#2 ; bx lr
+    put(0x6011)                              # str r1,[r2]
+    call((50, 1, 1))                         # prepare sector 1
+    call((51, 0x1000, 0x10000100, 256, 48000))
+    put(0x47A8)                              # blx r5: rewritten
+    put(0xE7FE)
+    for offset, value in ((0x1000, 0x3601), (0x1002, 0x4770)):
+        struct.pack_into("<H", image, offset, value)
+        covered.append(offset)
+    struct.pack_into("<II", image, 0, 0x10008000, 0x201)
+    firmware, coverage = work / "rewrite.bin", work / "rewrite.cov"
+    firmware.write_bytes(image)
+    coverage.write_text("".join(["# deepeel pokitto coverage v1: bank offset flags hits @address ~context\n"] +
+                                [f"{off >> 14:02x} {off & 0x3fff:04x} 21 1 @{off:08x} ~0\n" for off in covered]))
+    project, build = work / "rewrite", work / "rewrite_build"
+    run(m0recomp, firmware, "--system", "pokitto", "--target", "pc", "--coverage", coverage, "-o", project)
+    run("cmake", "-S", project, "-B", build, "-DCMAKE_BUILD_TYPE=Release", "-DM0BOY_LTO=OFF")
+    run("cmake", "--build", build, "--parallel", "1", "--target", "m0_native_pc")
+    host = next(p for p in build.rglob("m0_native_pc*") if p.is_file())
+    stream, a, b = work / "r.drp", work / "ra.dsy", work / "rb.dsy"
+    out = run(host, "--steps", 60, "--capture", stream)
+    causes = dict(part.split("=") for part in out.split() if part.startswith("fallback_"))
+    assert int(causes["fallback_rewritten"]) and "fault=0 bus_fault=0" in out, out
+    run(reference, firmware, a, "--steps", 60)
+    run(deepeel, "desync", "ingest", stream, b, "--aligned")
+    report = run(deepeel, "desync", a, b)
+    print(f"rewrite: {report.strip().splitlines()[-1]} | {out.strip()}")
+    assert "identical over" in report, report
 
 
 def meta(deepeel, m0recomp, work):
