@@ -1829,3 +1829,10 @@ Suite M3 prévue sur les 1 822 lectures impaires de SUB.W/L.
 - Sept phases H32, cinquième et sixième écritures VSRAM aux tops 3 650 puis 3 930, ou 3 930 puis 4 230 selon le départ.
 - Dans m0boy, `ninja -C build-nolto test_megadrive_full_bus` et `ctest --test-dir build-nolto -R '^megadrive_full_bus$' --output-on-failure` passent.
 - Prochain contrôle sur les bits plein et vide du statut VDP. Effet sur Ristar inconnu.
+
+### 30 décembre 2026 — M3, statut FIFO GPGX
+Dans BizHawk 2.9.1, `vdp_68k_ctrl_r` efface $0100 à la première sortie et pose $0200 à la dernière.
+m0boy `88199fae` déduit ces bits des échéances de la FIFO dans `vdp_status`.
+`ninja -C build-nolto test_megadrive_full_bus` puis `ctest --test-dir build-nolto -R '^megadrive_full_bus$' --output-on-failure` réussis.
+Sept phases H32 en VSRAM, remplissage, attente et vidage vérifiés aux limites des créneaux.
+Aucun rejeu TAS. Effet sur D3 à la trame 165 de Ristar inconnu.
