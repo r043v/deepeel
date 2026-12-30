@@ -180,7 +180,7 @@ void dp_ng_declare(DpNeoGeo *d)
         snprintf(nm, sizeof nm, "ch%u.active", i);
         F(dm, nm, ch->active, 1);
     }
-    dp_dm_bytes(dp_dm_domain(map, "ym2610_regs"), "regs", s->ym_regs, sizeof s->ym_regs);
+    dp_dm_bytes(dp_dm_domain(map, "ym2610_regs"), "regs", s->audio.regs, sizeof s->audio.regs);
     dm = dp_dm_domain(map, "input");
     F(dm, "p1", s->input.p1, 1); F(dm, "p2", s->input.p2, 1); F(dm, "starts", s->input.starts, 1);
     F(dm, "coins", s->input.coins, 1); F(dm, "dips", s->input.dips, 1); F(dm, "test", s->input.test, 1);

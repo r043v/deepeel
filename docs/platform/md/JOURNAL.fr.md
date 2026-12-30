@@ -1113,3 +1113,36 @@ la première différence WRAM passe de la trame 158 à 165. La synchronisation r
   `tools/megadrive/bench_host.sh` : `ABLATION=1` ajoute les cinq passes ; `BENCH_TASKSET` épingle.
 - deepeel : `mdmach.c` conserve `snd_log` au chargement d'état comme `ym_log`. Reste : étape 1
   (interface `chip_write/chip_status/chip_render`).
+
+## 30 décembre 2026 — Son Mega Drive/Neo Geo : les puces derrière l'interface `chip_write/chip_status/chip_render` (étape 1 du [plan](PLAN-PORTAGE-SON.fr.md))
+
+- `md_chip.h` (en-tête seul, copié par le générateur) : `MdChip` — l'état YM2612, une file d'écritures datées à
+  l'échantillon FM et `count` (échantillons rendus) ; `md_chip_write` (rend les échantillons précédant la date puis
+  met en file), `md_chip_render` (un bloc, écritures appliquées à leur échantillon), `md_chip_status` (rend avant la
+  date, applique les écritures datées d'elle, rend le status), `md_chip_flush`/`md_chip_skip` (ablation MD_PERF).
+  `md_ym_write` ne lisant aucune horloge, appliquer une écriture datée juste avant son échantillon — au lieu de à
+  l'émission, après le rattrapage que la machine a déjà fait — donne les mêmes registres à chaque échantillon et à
+  chaque lecture.
+- Mega Drive : `MdFull` embarque `MdChip chip` (`ym` premier membre, décalage de layout sans effet sur l'état io
+  plat) ; `sound_store` passe par `md_chip_write` (le busy, horloge maître qu'une date d'échantillon ne porte pas,
+  reste posé à l'émission), `sound_load` par `md_chip_status` (le bit busy reste du côté machine), `audio_run` rend
+  par blocs de 256 et nourrit le tuyau échantillon par échantillon comme avant ; le reset Z80 purge la file avant
+  `md_ym_reset`. Le rejoueur (`md_audio_replay.h`) écrit ses évènements YM via `md_chip_write` et rend via
+  `md_chip_render` — un seul chemin d'écriture datée pour la machine et le rejoueur.
+- Neo Geo : `NgAudioState` est devenue la puce — le fichier de registres (`regs`, ex-`NgState.ym_regs`) et une
+  écriture datée en vol (`ng_chip_write`, date = échantillon que `next` ouvre ; l'écriture plus ancienne est appliquée
+  d'abord, l'ordre d'émission reste donc visible pour les fronts de 0x27). `busy_until` (288 horloges de carte après
+  l'écriture) et l'armement des minuteries (`ym_at`, phase exacte de l'écriture) restent posés à l'émission côté
+  carte — une date d'échantillon ne les porte pas encore (étape 2). Les lectures qui voient les registres (port $5,
+  feu de minuterie, eos) purgent l'écriture en vol ; `ng_ym_sample` l'applique avant l'échantillon daté.
+- Identité vérifiée : tests différentiels aléatoires (empreintes identiques à l'étape 0 : `f0b196c1`, `1a4cee61`,
+  `ebac0b51`), `megadrive_ym2612_matches_ymfm`, journal réel de Sonic rejoué (`2a20a82e`), banc réel Sonic
+  régénéré (`audio_hash=8042815b`, `native_hits=878768` identiques, y compris passes `MDPERF_NO*`), `megadrive_m68k_
+  end_to_end` (audio natif == interpréteur), NG `neogeo_hardware_behaviour`, `neogeo_native_parity`,
+  `neogeo_z80_random`. `megadrive_sonic_pc_native` garde son échec natif pré-existant (audité sur main vierge à
+  l'étape 0) ; l'assertion de rejeu du journal, elle, passe.
+- Mesures re-prises machine au repos (le tableau de l'étape 0 du plan est actualisé) : la passe Sonic initiale
+  portait la charge d'un chantier parallèle (0,636 puis 0,405 ms/trame sur le même binaire, empreintes identiques) ;
+  bruit ±0,04 entre deux runs. Son total ~0,21-0,24 ms/trame sur les trois jeux, dominé par la synthèse YM2612.
+- deepeel : `mdmach.c` (`m->chip.ym.addr`), `neogeo_dsy.c` (`s->audio.regs`) ; build propre. Reste : étape 2 (état
+  sans synthèse : minuteries, drapeaux, busy calculés aux dates, CSM en évènement daté).

@@ -59,6 +59,13 @@ cœur actuel. Le natif change la façon de calculer, pas le résultat. Aucune to
 - Sortir la synthèse de `MdFull` : état des puces, file d'écritures datées, rendu par bloc (d'abord en appelant le cœur
   actuel échantillon par échantillon).
 - **Fini quand** : la Mega Drive et la Neo Geo passent par cette interface, `audio_hash` inchangés.
+- **Fait (30/12)** : `md_chip.h` — `MdChip` (état YM2612, file d'écritures datées à l'échantillon, `count`),
+  `md_chip_write/render/status/flush` ; la machine écrit via la file (`audio_run` rend par blocs de 256 et nourrit le
+  tuyau), le busy reste côté machine (horloge maître) ; `NgAudioState` est devenue la puce (fichier de registres
+  dedans, une écriture datée en vol, `busy_until` et l'armement des minuteries restés à l'émission, horloges de
+  carte) ; le rejoueur passe par `md_chip_write/render`. Empreintes identiques à l'octet : tests différentiels,
+  journal réel de Sonic (`2a20a82e`), banc réel Sonic (`8042815b`, `native_hits` identiques), NG `native_parity` et
+  `z80_random`. Le 68000 et le Z80 exécutent le même journal — l'interface ne change rien à leurs dates.
 
 ### 2. État sans synthèse
 - Minuteries A et B, drapeaux, busy : calculés à partir des dates. Une lecture d'état ne force plus de rendu.
@@ -96,18 +103,19 @@ cœur actuel. Le natif change la façon de calculer, pas le résultat. Aucune to
 - PAL et NTSC (887 échantillons par image en PAL).
 - Puce discrète contre ASIC : le comportement actuel est la référence, ne rien « corriger » ici.
 
-## Mesures (étape 0, 30 décembre 2026)
+## Mesures (étape 0, re-mesurées après l'étape 1, 30 décembre 2026)
 
 Portage PC (hôte x86-64, build `MD_PERF`), 1 800 trames, toutes les passes sur le même binaire généré avec
-`--coverage`, épinglées sur un cœur (`BENCH_TASKSET`, la machine portait d'autres compilations). Pour chaque part, le
-delta `bench_ms_avg` entre la passe native et la même passée avec la part court-circuitée (`MDPERF_NOZ80/NOYM/NOPSG/
-NOMIX/NOAUDIO`) ; en ms par trame.
+`--coverage`, épinglées sur un cœur (`BENCH_TASKSET`). Pour chaque part, le delta `bench_ms_avg` entre la passe native
+et la même passée avec la part court-circuitée (`MDPERF_NOZ80/NOYM/NOPSG/NOMIX/NOAUDIO`) ; en ms par trame.
+Les trois jeux mesurés à la suite, machine au repos. (La passe Sonic de la première mesure portait la charge d'un
+chantier parallèle : ligne re-mesurée, `audio_hash` et `native_hits` identiques entre les deux mesures.)
 
 | jeu | natif | reste (NOAUDIO) | Z80 | YM2612 | PSG | mélange | son total | interpréteur |
 |---|---|---|---|---|---|---|---|---|
-| Sonic The Hedgehog | 0,636 | 0,341 | 0,386 | 0,240 | 0,077 | 0,110 | 0,295 | 0,557 |
-| Streets of Rage | 0,424 | 0,186 | 0,273 | 0,210 | 0,130 | 0,107 | 0,238 | 0,587 |
-| Ristar | 0,383 | 0,222 | 0,152 | 0,159 | 0,027 | 0,019 | 0,161 | 0,368 |
+| Sonic The Hedgehog | 0,405 | 0,197 | 0,211 | 0,170 | 0,059 | 0,065 | 0,208 | 0,399 |
+| Streets of Rage | 0,424 | 0,183 | 0,263 | 0,197 | 0,123 | 0,102 | 0,241 | 0,322 |
+| Ristar | 0,417 | 0,183 | 0,183 | 0,191 | 0,064 | 0,051 | 0,234 | 0,392 |
 
 Compteurs par trame (mêmes passes) : ~5 950 à 6 930 accès son du Z80, 889 échantillons FM (fM/144), 3 734 fronts PSG
 (fM/16), 736 trames 44,1 kHz.
@@ -116,19 +124,21 @@ Réserves de lecture :
 
 - Ce sont les instructions et le temps d'un hôte x86-64, pas d'un Xtensa ni de matériel console ; observations de
   l'outil, pas des mesures de matériel.
+- Bruit de mesure ±0,04 ms/trame entre deux runs identiques (0,363 et 0,405 sur le même binaire Sonic) : ne pas
+  comparer deux colonnes à moins de 0,05 près.
 - Les deltas se chevauchent : la somme d'une colonne dépasse le natif, car retirer une part change ce que font les
   autres (sans Z80, l'YM2612 rejoue ses derniers registres ; sans YM2612, le Z80 sonde toujours). Les passes sans Z80
   divergent d'ailleurs en `run_hash`/`audio_hash` — attendu.
 - La passe NOMIX garde le calendrier du rééchantillonneur mais jette les trames (son `audio_hash` est la base FNV vide).
-- Interpréteur ≈ natif sur Ristar et plus rapide sur Sonic : l'état de l'émetteur 68000 (autre agent, chantier en
-  cours) pèse sur la colonne natif ; ne pas en tirer de conclusion sur le son.
+- Le coût du son (~0,21 à 0,24 ms/trame) est dominé par la synthèse YM2612 (0,17 à 0,20), devant le Z80 sonore
+  (0,18 à 0,26), le PSG (0,06 à 0,12) et le mélange+rééchantillonnage (0,05 à 0,10).
 
 ## État
 
 | Étape | État |
 |---|---|
 | 0. instruments et mesure | **fait** (journal PSG+YM, rejoueur, table ci-dessus) |
-| 1. interface | à faire — prémices : `md_audio_core.h` (PSG + tuyau partagés machine/rejoueur, en-tête seul) |
+| 1. interface | **fait** (`md_chip.h`, Mega Drive et Neo Geo derrière, empreintes inchangées) |
 | 2. état sans synthèse | à faire |
 | 3. YM2612 par blocs | à faire |
 | 4. PSG par blocs | à faire |
@@ -136,6 +146,6 @@ Réserves de lecture :
 | 6. portage | à faire |
 | 7. vitesse | à faire |
 
-Prochaine action : étape 1, interface `chip_write/chip_status/chip_render` — sortir l'état des puces et la file
-d'écritures datées de `MdFull`, d'abord en appelant le cœur actuel échantillon par échantillon, Mega Drive et Neo Geo
-derrière la même interface, `audio_hash` inchangés.
+Prochaine action : étape 2, état sans synthèse — minuteries A et B, drapeaux et busy calculés à partir des dates
+(une lecture d'état ne force plus de rendu), le CSM devenant un évènement daté de la file ; essais différentiels
+aléatoires d'écritures **et de lectures** identiques à l'ancien cœur.

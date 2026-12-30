@@ -90,7 +90,7 @@ void md_trace_z80_rom_read(MdFull *m, uint32_t a) {
 void md_trace_sound_store(MdFull *m, uint16_t addr, uint8_t value) {
     if (!cur || cur->m != m || !cur->h.on_sound_store) return;
     int ymreg = -1;
-    if (addr >= 0x4000u && addr < 0x6000u && (addr & 1u)) ymreg = m->ym.addr[(addr >> 1) & 1u];
+    if (addr >= 0x4000u && addr < 0x6000u && (addr & 1u)) ymreg = m->chip.ym.addr[(addr >> 1) & 1u];
     else if ((addr & 0xfff9u) == 0x7f11u) ymreg = -2;
     cur->h.on_sound_store(cur->h.user, addr, value, ymreg);
 }
@@ -380,7 +380,7 @@ void dp_mdmach_state_set_irq(void *buf, int vint, int hint) {
 int dp_mdmach_vdp_pending(const DpMdMach *d) { return d->m->vdp_pending; }
 uint16_t dp_mdmach_vdp_first(const DpMdMach *d) { return (uint16_t)d->m->vdp_first; }
 uint8_t dp_mdmach_vdp_code(const DpMdMach *d) { return d->m->vdp_code; }
-int dp_mdmach_ym_dac(const DpMdMach *d, unsigned part) { return !part && d->m->ym.addr[0] == 0x2A; }
+int dp_mdmach_ym_dac(const DpMdMach *d, unsigned part) { return !part && d->m->chip.ym.addr[0] == 0x2A; }
 int dp_mdmach_rom_visible(const DpMdMach *d, uint32_t addr) {
     return addr < 0x400000u && !(d->m->sram_enable && addr >= 0x200000u && addr < 0x210000u);
 }
