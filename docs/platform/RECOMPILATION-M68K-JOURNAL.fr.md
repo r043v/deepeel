@@ -1888,3 +1888,10 @@ Aucune modification de m0boy ni conclusion matérielle. Aucun rejeu TAS, effet s
 - `build-nolto/deepeel desync output/m68k-m3/ristar6/{no_status,status_on}.dsy --show 1` donne 200 trames identiques. Même résultat entre current et status_on.
 - Contre `ristar5/t0-source.dsy`, les deux variantes divergent à 158 sur cinq octets, premier $FDF6 ($00 contre $64).
 - Code rétabli, `ninja -C build-nolto deepeel test_md` et CTest `md` réussis. Vérifier ensuite l’effet des réglages de capture écran de ristar5.
+
+### 30 décembre 2026 — M3, effet de la capture écran
+- deepeel `b7bcda84`, m0boy `86e06446`. Film 5863M résolu par tasmeta (BizHawk 2.9.1), empreintes du manifeste ristar5 vérifiées.
+- Commande et paramètres du manifeste ristar5, sorties redirigées, avec et sans DEEPEEL_SCREEN_OUT et DEEPEEL_SCREEN_EVERY=1. Fichier écran non vide vérifié.
+- `build-nolto/deepeel desync output/m68k-m3/ristar8/{plain,screen}.dsy --show 1` confirme 1 600 trames WRAM identiques. Même résultat sur 200 trames (ristar7), conformes à ristar6/current.
+- Contre ristar5/t0-source et ristar5/t0-m0boy, ristar8/screen diverge à 158, cinq octets dès $FDF6 ($00 contre $64). Les deux captures ristar5 divergent entre elles à 165, $FDF3.
+- Ni la capture écran ni la durée ne reproduisent le décalage. Prochain témoin avec DP_MD_GPGX_BUS=0.
