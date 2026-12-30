@@ -137,3 +137,11 @@ portage et précis, même `state_hash=0e20227a02d54c28`. Restent interprétées 
 BIOS que le générateur ne traduit pas (la construction vise le BIOS HLE, avec lequel Top Hunter diverge encore) :
 non vérifié par un profil d'adresses. Côté deepeel, à faire : que l'exploration émette aussi le code Z80 (mode
 `--cpu z80`) dans la couverture du jeu.
+
+## 30 décembre 2026 — numérotation des banques et `EI`
+
+Le générateur Neo Geo ne chargeait que la cartouche : les banques de la couverture (P, BIOS, M1, SM1) étaient décalées,
+des lignes 68000 du BIOS passaient pour du Z80 et les lignes son étaient perdues. Il charge désormais `--bios` ou le
+`neogeo.zip` voisin. `EI` est traduit (la boucle d'attente de la M1 commence par lui). Top Hunter, 1 800 trames, sans
+rendu : 11,36 → 9,28 G instructions hôte, Z80 interprété 5,0 M → 72 000, même `state_hash=0e20227a02d54c28`.
+Tests Neo Geo 7/7. Reste : 7,7 M instructions 68000 interprétées.
