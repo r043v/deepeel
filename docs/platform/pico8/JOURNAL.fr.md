@@ -945,7 +945,20 @@ passent sur le runtime compilé avec un grand tas ; la première entrée d'un ni
 Sur console, le TAS s'est rejoué puis a fortement ralenti avant `out of memory`, comme sur PC (image 443, niveau 4).
 Mesures PC 32 bits sur ce passage, nœuds compacts, collecte à chaque image : pic vivant 17 788 octets ; échec à 20 480,
 réussite à 21 504. Au pic : tables 3 040 (190 blocs), fermetures 2 584 (161), nœuds 10 556, tableaux 1 240. À l'échec,
-il reste 1 mot entre les deux régions : la région immuable garde des trous de 20 octets trop morcelés pour les tampons.
+il reste 1 mot entre les deux régions : la région immuable garde des trous de 16 octets trop morcelés pour les tampons.
 
 Il manque environ 4 Ko au tas de 17 408 octets. Aucun réglage ne les donne : il faut réduire la représentation des
 objets (références de 16 bits pour `Tab`, `Clo`, `UpV` ; nœuds de 8 octets ; clés partagées entre tables de même forme).
+
+## 2026-12-31 — PICO-8 : compactage des objets entre deux images
+
+Après un GC, si les trous de la région immuable dépassent 1/32 du tas, les objets d'une taille montent dans les trous
+à la fin de l'image (aucun pointeur C vivant) ; les tables et fonctions utilisées comme clés ne bougent pas. Un bloc
+libre d'une seule unité écrasait l'en-tête voisin dans le premier essai : jamais créé désormais. Mesures PC 32 bits,
+TAS des niveaux 1 à 4 : tas 17 408, échec à l'image 452 (443 avant) ; 18 432, 456 ; 20 480, passe (échec à 456 avant),
+`screen_hash=884b85bd`. Sous `P8_GC_STRESS` (compactage à chaque image) et `P8_HEAP_DEBUG`, même empreinte ;
+`ctest -R pico8` : 1/1. Pas rejoué sur la console.
+
+**Écart** : le pic vivant mesuré est de 17 792 octets, au-dessus des 17 408 de la META : le compactage seul ne suffit
+pas. Leviers chiffrés au pic : fermetures de 12 octets au lieu de 16 (161 blocs, environ 640 octets), nœuds de 8 octets
+au lieu de 10 (395 nœuds, environ 790 octets).
