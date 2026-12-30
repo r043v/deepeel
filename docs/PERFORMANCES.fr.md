@@ -91,9 +91,9 @@ interprété ; le portage saute les attentes, son chiffre est donc un coût par 
 
 | Plateforme (jeu) | Instr. d'origine | Interprété x86/instr | Précis x86/instr | Portage x86/instr | Interprété M/trame | Précis M/trame | Portage M/trame |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| MSX (Gradius 2) | 8,10 M | 102,8 | 15,8 | 9,2 | 0,462 | 0,071 | 0,041 |
-| Master System (Action Fighter) | 11,18 M | 93,7 | 15,1 | 9,4 | 0,582 | 0,094 | 0,059 |
-| Game Gear (Aerial Assault) | 10,54 M | 95,6 | 17,7 | 13,7 | 0,560 | 0,104 | 0,080 |
+| MSX (Gradius 2) | 8,10 M | 102,8 | 15,8 | 8,7 | 0,462 | 0,071 | 0,039 |
+| Master System (Action Fighter) | 11,18 M | 93,7 | 15,1 | 9,1 | 0,582 | 0,094 | 0,057 |
+| Game Gear (Aerial Assault) | 10,54 M | 95,6 | 17,7 | 12,8 | 0,560 | 0,104 | 0,075 |
 | NES (Super Mario Bros) | — | — | — | — | 0,756 | 0,124 | 0,036 |
 
 ### Avec rendu logiciel
@@ -105,9 +105,9 @@ M/trame : millions d'instructions x86 par trame. Le rendu, commun aux trois mode
 |---|---:|---:|---:|---:|---|
 | Game Boy (Zelda) | 0,98 | 0,51 | 0,48 | 2,0 | |
 | Game Boy Color (Crystal) | 1,29 | 0,88 | 0,90 | 1,4 | portage un peu plus cher, phase décalée |
-| SG-1000 (Bomb Jack) | 1,86 | 1,53 | 1,56 | 1,2 | phase différente |
-| Master System (Action Fighter) | 1,19 | 0,71 | 0,77 | 1,5 | portage plus cher que précis |
-| Game Gear (Aerial Assault) | 0,77 | 0,32 | 0,30 | 2,6 | |
+| SG-1000 (Bomb Jack) | 1,86 | 1,53 | 1,53 | 1,2 | phase différente |
+| Master System (Action Fighter) | 1,19 | 0,71 | 0,71 | 1,7 | phase différente |
+| Game Gear (Aerial Assault) | 0,77 | 0,32 | 0,29 | 2,7 | |
 | MSX (Gradius 2) | 1,94 | 1,56 | 1,53 | 1,3 | images identiques |
 | NES (Super Mario Bros) | 2,40 | 1,77 | 1,71 | 1,4 | portage légèrement différent |
 | PC Engine (Bonk III) | 3,33 | 1,36 | 1,34 | 2,5 | images visuellement identiques |
