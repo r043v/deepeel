@@ -210,6 +210,10 @@ int main(int argc, char **argv) {
         for (unsigned i = 0; i < 16; ++i) row[4 + i] = s->cpu.r[i];
     }
     control("disable");
+#ifdef GP32_PROFILE_RETURNS
+    extern void gp32_report_returns(void);
+    gp32_report_returns();
+#endif
     s3c2400_irq_observer = NULL;
     dp_evlog_close(events);
     if (media) {

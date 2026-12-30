@@ -607,3 +607,36 @@ ne permettent donc pas d’isoler le coût des passages IRQ/FIQ à une instructi
 Les pourcentages varient avec la période d’échantillonnage. Les deux rejeux
 donnent 100 971 817 pas, zéro repli, zéro exception et un fichier media.tsv
 identique à la référence sur 400 trames. Aucun changement de runtime.
+
+### Étape 14 — retours AOT du port, 30 décembre 2026
+
+Bases memscan `83d1b572`, m0boy `d1b9a4aa` à jour en arbre séparé.
+Nouvelle option de profilage désactivée par défaut, éditeur de liens compatible
+GNU, sans modifier le C généré. Depuis /tmp/j59 avec l’environnement précédent
+et le port -O1 de l’étape 10, pilotes SDL factices.
+
+```sh
+cmake -S "$P" -B port -DGP32_PROFILE_RETURNS=ON
+cmake --build port --target replay -j2
+cd window14
+GP32_VERIFY_MEDIA=1 DEEPEEL_EVLOG=count.ev ../port/replay "$J" - ../checkpoint.state ../inputs 2200
+cmp media.tsv ../longref/media.tsv
+"$DP" desync evdiff ../longport/irq.ev count.ev
+"$DP" desync evdiff ../longref/irq.ev count.ev --no-pc --kinds frame.audio,frame.pixels
+```
+
+Le mode est celui de l’entrée. Les indicateurs regroupent les conditions
+observables au retour, qui peuvent coïncider. Le dernier pas est compté par
+l’appelant. Sur 31 028 003 appels et 100 971 817 pas, aucun repli.
+
+- IRQ (0x12) — 30 461 749 appels et autant de pas, tous avec un seul pas
+  accordé. Aucun appel en FIQ. La fréquence des retours ne mesure pas leur coût.
+- Superviseur (0x13) — 566 254 appels, dont 493 528 avec attente demandée
+  (137 869 aussi en limite de budget), 51 265 en limite sans attente,
+  16 114 résultats ARM920T_EXCEPTION tous avec passage en IRQ et 5 347
+  sans indicateur (motif interne indéterminé). Le rejeu signale zéro exception
+  non traitée.
+
+Les 33 506 événements du port sont inchangés. Les 800 événements média et
+media.tsv concordent avec l’interpréteur. Port reconstruit avec l’option OFF
+après mesure pour les prochains profils.

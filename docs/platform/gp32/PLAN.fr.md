@@ -15,7 +15,9 @@ Voir le journal GP32 du 30 décembre 2026.
 
 Deux profils attribuent 3,1 à 4,2 % des échantillons à l’aiguilleur AOT et 14,2 à 16,2 % à `s3c2400_run`.
 
-Prochaine action — compter sur j59 1801–2200 les retours de l’AOT vers `s3c2400_run` par mode CPU et par motif de sortie.
+Sur j59, 30 461 749 des 31 028 003 retours AOT (98,18 %) commencent en IRQ avec un budget d’une instruction.
+
+Prochaine action — essayer sur j59 1801–1812 une boucle interne pour les passages IRQ sous IIS qui conserve les contrôles périphériques à chaque instruction, puis vérifier les événements avec `deepeel desync`.
 
 <a id="contexte-permanent"></a>
 ## Contexte permanent — audit GBA/GP32 du 28 décembre 2026
