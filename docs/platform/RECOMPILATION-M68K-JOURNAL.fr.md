@@ -1559,3 +1559,11 @@ Dans m0boy, `ninja -C build -j6 m68k_runtime_test m68k_vectors_test m68k_forms_m
 `build/bin/m68k_vectors_test --show 0 DIR_V1` (SingleStepTests `64b2531`) élimine 426 écarts ADDX.L et 408 SUBX.L. Les 125 autres fichiers restent inchangés.
 Sur 317 500 vecteurs, 261 894 identiques, 0 inversion, 0 faux et 55 606 erreurs d’adresse à part. Les inversions font désormais échouer le test.
 `ctest --test-dir build -j3 -R '^m68k_(runtime|forms_md|forms_ng)$' --output-on-failure` passe 3/3 en 55,49 s.
+
+### 30 décembre 2026 — M3, premier accès fautif
+- Départ deepeel `ec109f3f`, m0boy `5f97f37f`. Test et documentation m0boy `dc95e245`.
+- `ninja -C build -j6 m68k_vectors_test` dans m0boy puis `../m0boy/build/bin/m68k_vectors_test --show 0 output/m3-stream`.
+- SingleStepTests `64b253116a3de04aaac4346c43680960dc9b67e5`, 127 fichiers en mémoire, bilan dans `output/m3-access.log`.
+- Sur 9 064 lectures en espace programme, l’opcode distingue 1 038 opérandes relatifs au PC et 8 026 lectures d’instruction.
+- Total du vecteur 3 avec les opérandes inclus dans les 45 134 lectures de données et 2 446 écritures, aucun accès inconnu.
+- 0/55 606 conformes pour le vecteur 3 encore à implémenter. Les 261 894 autres concordent, ordre compris.
