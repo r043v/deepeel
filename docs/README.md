@@ -12,6 +12,7 @@
 | `README.fr.md` | point d'entrée : état actuel, reprise, index |
 | `MATERIEL.fr.md` | faits matériels et registres |
 | `COUVERTURE.fr.md` | exploration : ce qui est découvert, commandes, limites |
+| `PERFORMANCES.fr.md` | interprété, précis, portage : instructions x86 par plateforme, processeur et jeu |
 | `SYNC.fr.md` | synchronisation des films : recettes, écarts, mesures |
 | `HLE.fr.md` | services ou boot simulés |
 | `RECOMPILATION.fr.md` | recompilation et portage natif |

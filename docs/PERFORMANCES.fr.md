@@ -1,0 +1,100 @@
+# Performances : interprété, précis, portage
+
+Relevé du 30 décembre 2026, en cours de remplissage. Ce sont des observations des outils sur un PC x86-64, pas des
+mesures de matériel.
+
+- **Interprété** : interpréteur du projet généré (`--interp`), la référence.
+- **Précis** : code recompilé, cycles comptés (mode par défaut).
+- **Portage** : `--port`, portage natif sans comptage de cycles (voir
+  [RECOMPILATION-PORTAGE](RECOMPILATION-PORTAGE.fr.md)).
+- **x86/instr** : instructions x86 (`perf stat -e instructions:u`) par instruction du programme d'origine.
+- « — » : non mesuré.
+
+Détail par poste et ancienne campagne : [PERFORMANCES-PLATEFORMES](PERFORMANCES-PLATEFORMES.fr.md).
+
+## Plateformes
+
+| Plateforme | CPU émulé | Option de portage |
+|---|---|---|
+| Game Boy, Game Boy Color | SM83 | `--gb-port` |
+| SG-1000, Master System, Game Gear, MSX | Z80 | `--sg1000-port`, `--sms-port`, `--gg-port`, `--msx-port` |
+| NES | 6502 (2A03) | `--nes-port` |
+| PC Engine | HuC6280 | `--pce-port` |
+| SNES | 65C816 (+ SPC700) | `--snes-port` |
+| Mega Drive | 68000 (+ Z80) | `--md-port` |
+| Neo Geo | 68000 (+ Z80) | `--neogeo-port` |
+| Neo Geo Pocket | TLCS-900 (+ Z80) | `--ngp-port` |
+| WonderSwan | V30MZ | `--ws-port` |
+| Game Boy Advance | ARM7TDMI | `--gba-port` |
+| GP32 | ARM920T | `--gp32-port` |
+| Saturn | SH-2 (+ 68000) | port natif à part, voir `docs/platform/saturn/` |
+| Vectrex | 6809 | — |
+| DOS | x86 16/32 bits | — |
+| Cortex-M0+ (META, Pokitto) | ARMv6-M | — |
+| PICO-8 | Lua | — |
+
+## Processeurs : bancs synthétiques
+
+Petites boucles de test (`tests/bench_platforms.py`), sans jeu, coût du processeur et de son ordonnancement.
+x86/instr, moins = mieux.
+
+| CPU (machine du banc) | Interprété | Précis | Portage | Interprété / précis |
+|---|---:|---:|---:|---:|
+| SM83 (Game Boy) | 88,4 | 12,9 | — | 6,8 |
+| SM83 (Game Boy Color, code en WRAM) | 159,7 | 58,7 | — | 2,7 |
+| Z80 (SG-1000) | 79,6 | 27,5 | — | 2,9 |
+| Z80 (Master System) | 86,5 | 29,8 | — | 2,9 |
+| Z80 (Game Gear) | 87,4 | 29,6 | — | 3,0 |
+| Z80 (MSX) | 85,6 | 32,6 | — | 2,6 |
+| Z80 (Neo Geo, son) | 116,7 | 21,2 | — | 5,5 |
+| 6502 (NES) | 61,8 | 8,4 | — | 7,4 |
+| HuC6280 (PC Engine) | 55,5 | 21,3 | — | 2,6 |
+| HuC6280 (PC Engine CD) | 58,7 | 14,5 | — | 4,0 |
+| 65C816 (SNES) | 834,6 | 66,1 | — | 12,6 |
+| 68000 (Mega Drive) | 285,8 | 30,2 | 29,2 | 9,5 |
+| 68000 (Neo Geo) | 496,9 | 21,5 | 22,8 | 23,1 |
+| TLCS-900 (Neo Geo Pocket) | 292,8 | 26,2 | — | 11,2 |
+| V30MZ (WonderSwan) | 283,3 | 47,3 | 26,4 | 6,0 |
+| 6809 (Vectrex) | 143,4 | 18,2 | — | 7,9 |
+| ARM7TDMI (GBA) | 393,0 | 32,2 | — | 12,2 |
+| ARM920T (GP32) | 453,1 | 33,3 | — | 13,6 |
+| SH-2 (Saturn) | 353,4 | 103,9 | — | 3,4 |
+| ARMv6-M (META) | 218,4 | 12,4 | — | 17,6 |
+| ARMv6-M (Pokitto) | 273,2 | 19,2 | — | 14,2 |
+| x86 (DOS, programme COM) | 232,2 | — | — | — |
+
+Depuis le 30 décembre, le mode précis des Z80 synchronise avant chaque instruction et calcule tous les drapeaux :
+il coûte environ deux fois plus que le code recompilé mesuré auparavant (13 à 17 x86/instr).
+
+## Jeux
+
+1800 trames sans entrée (démarrage, titre, démonstration), harnais sans fenêtre, sans Vulkan.
+
+### Sans rendu vidéo (`--no-render`)
+
+Circuits vidéo et son compris, sans le dessin de l'image. Le nombre d'instructions d'origine est celui du passage
+interprété ; le portage saute les attentes, son chiffre est donc un coût par instruction du jeu d'origine.
+
+| Plateforme (jeu) | Instr. d'origine | Interprété x86/instr | Précis x86/instr | Portage x86/instr | Interprété M/trame | Précis M/trame | Portage M/trame |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| MSX (Gradius 2) | 8,10 M | 102,8 | 15,8 | 9,2 | 0,462 | 0,071 | 0,041 |
+| Master System (Action Fighter) | 11,18 M | 93,7 | 15,1 | 9,4 | 0,582 | 0,094 | 0,059 |
+| Game Gear (Aerial Assault) | 10,54 M | 95,6 | 17,7 | 24,1 ¹ | 0,560 | 0,104 | 0,141 ¹ |
+| NES (Super Mario Bros) | — | — | — | — | 0,756 | 0,124 | 0,036 |
+
+¹ Défaut connu : le portage attend une ligne d'écran en avançant ligne par ligne, en repassant par tout
+l'ordonnanceur (environ la moitié du coût au profil).
+
+### Avec rendu logiciel
+
+M/trame : millions d'instructions x86 par trame. Le rendu, commun aux trois modes, domine (environ 90 % sur MSX,
+86 % sur Master System) : ces colonnes mesurent surtout l'image.
+
+| Plateforme (jeu) | Interprété | Précis | Portage |
+|---|---:|---:|---:|
+| NES (Super Mario Bros) | 2,40 | 1,77 | 1,60 |
+| MSX (Gradius 2) | 1,95 | 1,56 | 1,53 |
+| SG-1000 (Bomb Jack) | 1,86 | 1,53 | — |
+| Master System (Action Fighter) | 1,19 | 0,71 | 0,75 |
+| Game Gear (Aerial Assault) | 0,77 | 0,32 | 0,36 |
+| PC Engine (Bonk III) | 3,33 | 1,36 | bloqué |
