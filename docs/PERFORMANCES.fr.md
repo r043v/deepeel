@@ -63,6 +63,18 @@ x86/instr, moins = mieux.
 | ARMv6-M (Pokitto) | 273,2 | 19,2 | — | 14,2 |
 | x86 (DOS, programme COM) | 232,2 | — | — | — |
 
+Le SH-2 a un portage (port natif Saturn) que ce banc ne mesure pas. Relevé existant sur NiGHTS
+([audit](platform/saturn/AUDIT-OPTIMISATION-NIGHTS.fr.md), 23 décembre, sans LTO ni PGO, une seule série) :
+
+| NiGHTS | Fidèle | Portage |
+|---|---:|---:|
+| 1500 trames HLE, cycles hôte | 47,9 G | 9,9 G |
+| 1500 trames BIOS, cycles hôte | 42,3 G | 9,9 G |
+| Émulation par trame, HLE | 14,1 ms | 3,6 ms |
+
+Instructions x86 par instruction SH-2 traduite, en portage HLE : environ 6,4 dans le code généré, environ 30 avec le
+runtime SH-2 (majorant).
+
 Depuis le 30 décembre, le mode précis des Z80 synchronise avant chaque instruction et calcule tous les drapeaux :
 il coûte environ deux fois plus que le code recompilé mesuré auparavant (13 à 17 x86/instr). Les références de
 `tests/bench_reference.json` de SG-1000, Master System, Game Gear et MSX suivent ce mode depuis cette date. Celle de la
