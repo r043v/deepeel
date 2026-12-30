@@ -446,3 +446,11 @@ routine en RAM, fausse pour la graine 4, est corrigée). **Étape 2 close.** Con
 (`E0`–`E3`) à l’interpréteur.
 
 `LOOP`, `LOOPE`, `LOOPNE` et `JCXZ` sont traduits en DOS (30 décembre), couverts par `dos_random`.
+
+## Capture DOS pour desync — 30 décembre 2026
+
+La machine DOS déclare les domaines `cpu` et `ram`, en mode réel comme en mode LE (qui ne capturait rien).
+`dos_native_host --capture FICHIER.dsy [--capture-from PAS]` écrit un enregistrement par instruction, avant son
+exécution. `dos_native_chain` compare deux captures avec `deepeel desync` ; `core_dos` vérifie les deux domaines.
+**Reste** : la capture côté code généré par `m0recomp` (le candidat) ; sans elle, `desync` ne compare pas encore
+le traduit à la référence.

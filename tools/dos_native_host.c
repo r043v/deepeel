@@ -1,13 +1,16 @@
 // dos_native_host: the native host of a DOS program, the last link of `deepeel PROGRAM.EXE` on DOS.
 // It embeds deepeel's own DOS machine (real-mode MZ/COM, or the flat LE/DPVI loader), so the chain
 // ROM -> native executable exists where m0boy has a DOS runtime but no x86 recompiler.
-//   dos_native_host PROGRAM[.EXE|.COM] [--steps N] [--frames N]
+//   dos_native_host PROGRAM[.EXE|.COM] [--steps N] [--frames N] [--capture FILE.dsy [--capture-from STEP]]
+// --capture records the machine before each instruction (the reference side of `deepeel desync`).
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 #include "../src/core/dpmachine.h"
+#include "../src/core/dsy_capture.h"
+#include "dsy4/writer.h"
 
 enum { DOS_FRAME_STEPS = 262144 };
 
@@ -23,14 +26,17 @@ static uint8_t *read_file(const char *path, size_t *size) {
 
 int main(int argc, char **argv) {
     if (argc < 2) {
-        fprintf(stderr, "usage: dos_native_host PROGRAM[.EXE|.COM] [--steps N] [--frames N]\n");
+        fprintf(stderr, "usage: dos_native_host PROGRAM[.EXE|.COM] [--steps N] [--frames N] [--capture FILE.dsy [--capture-from STEP]]\n");
         return 2;
     }
     const char *rom = argv[1];
-    uint64_t steps = 100000000ull;
+    uint64_t steps = 100000000ull, capture_from = 0;
+    const char *capture = NULL;
     for (int i = 2; i < argc; i++) {
         if (!strcmp(argv[i], "--steps") && i + 1 < argc) steps = strtoull(argv[++i], NULL, 0);
         else if (!strcmp(argv[i], "--frames") && i + 1 < argc) steps = strtoull(argv[++i], NULL, 0) * DOS_FRAME_STEPS;
+        else if (!strcmp(argv[i], "--capture") && i + 1 < argc) capture = argv[++i];
+        else if (!strcmp(argv[i], "--capture-from") && i + 1 < argc) capture_from = strtoull(argv[++i], NULL, 0);
         else { fprintf(stderr, "dos_native_host: unknown option %s\n", argv[i]); return 2; }
     }
     size_t size = 0;
@@ -47,7 +53,16 @@ int main(int argc, char **argv) {
         return 1;
     }
     uint64_t ran = 0;
-    while (ran < steps && dp_dos_can_step(m) && m->run(m)) ran++;
+    DpDsyWriter writer;
+    if (capture && !dp_dsy_open(&writer, capture)) { perror(capture); m->close(m); free(image); return 1; }
+    int failed = 0;
+    while (ran < steps && dp_dos_can_step(m)) {
+        if (capture && ran >= capture_from && !dp_dsy_capture(&writer, m, (uint32_t)ran)) { failed = 1; break; }
+        if (!m->run(m)) break;
+        ran++;
+    }
+    if (capture) dp_dsy_close(&writer);
+    if (failed) { fprintf(stderr, "dos_native_host: capture failed at step %llu\n", (unsigned long long)ran); m->close(m); free(image); return 1; }
     const int stopped = !dp_dos_can_step(m);
     if (!stopped) dp_dos_stop_report(m);
     printf("steps=%llu stopped=%d\n", (unsigned long long)ran, stopped);

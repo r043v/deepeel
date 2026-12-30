@@ -711,11 +711,22 @@ static int dos_dm_pre(void *c) { Dos *d = c; d->dsy_flags = d->cpu.flags & 0x0fd
 static struct DpDomainMap *dos_declare(Dos *d) {
     DpDomainMap *map = dp_dm_new();
     if (!map) return NULL;
-    const Ws *c = &d->cpu; DpDm *z = dp_dm_domain(map, "cpu");
+    DpDm *z = dp_dm_domain(map, "cpu");
+    if (d->hle) {   // the flat 32-bit program: its registers, then the same RAM domain
+        const DosX86 *x = &d->x86;
+        dp_dm_array(z, "reg", x->reg, sizeof x->reg[0], 8);
+        dp_dm_field(z, "eip", &x->eip, sizeof x->eip, 4); dp_dm_field(z, "eflags", &x->eflags, sizeof x->eflags, 4);
+        static const char *const sel[6] = { "es", "cs", "ss", "ds", "fs", "gs" };
+        for (unsigned i = 0; i < 6; i++) dp_dm_field(z, sel[i], &x->seg[i].selector, 2, 2);
+        dp_dm_bytes(dp_dm_domain(map, "ram"), "ram", d->state.ram, DOS_RAM);
+        return map;
+    }
+    const Ws *c = &d->cpu;
     dp_dm_pre(z, dos_dm_pre, d);
     dp_dm_strided(z, "reg", c->reg, sizeof c->reg[0], 2, 8, sizeof c->reg[0]);
     dp_dm_field(z, "ip", &c->ip, sizeof c->ip, 2); dp_dm_field(z, "cs", &c->cs, sizeof c->cs, 2); dp_dm_field(z, "ds", &c->ds, sizeof c->ds, 2);
     dp_dm_field(z, "es", &c->es, sizeof c->es, 2); dp_dm_field(z, "ss", &c->ss, sizeof c->ss, 2); dp_dm_field(z, "flags", &d->dsy_flags, sizeof d->dsy_flags, 2);
+    dp_dm_bytes(dp_dm_domain(map, "ram"), "ram", d->state.ram, DOS_RAM);
     return map;
 }
 
@@ -874,7 +885,7 @@ static DpMachine *dos_machine(const uint8_t *image, size_t size, int com, const 
     m->data_dest = dos_data_dest;
     m->port_dest = dos_port_dest;
     if (hle) { m->linear = 1; m->code_base = 0; }
-    if (!hle) m->dmap = dos_declare(d);
+    m->dmap = dos_declare(d);
     m->clone = dos_clone;
     m->render = dos_render;
     m->close = dos_close;

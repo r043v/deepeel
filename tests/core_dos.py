@@ -34,7 +34,8 @@ with tempfile.TemporaryDirectory() as work:
     import dsy4
     checkpoints = {}
     for step, blocks in dsy4.read(stream):
-        assert [n for n, _ in blocks] == ["cpu"], blocks
+        assert [n for n, _ in blocks] == ["cpu", "ram"], blocks
+        assert len(blocks[1][1]) == 0x100000
         assert len(blocks[0][1]) == 28
         checkpoints[step] = struct.unpack("<14H", blocks[0][1])
     assert list(checkpoints) == [1, 3, 5, 6]
