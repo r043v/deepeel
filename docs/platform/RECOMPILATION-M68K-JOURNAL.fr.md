@@ -1799,3 +1799,10 @@ Suite M3 prévue sur les 1 822 lectures impaires de SUB.W/L.
 - Dans m0boy, `ninja -C build-nolto test_megadrive_full_bus` puis `ctest --test-dir build-nolto -R '^megadrive_full_bus$' --output-on-failure` passent.
 - Sept trames NTSC sur CPU arrêté, 896 040 cycles sans dépassement. Contrôles de la première ligne, de la V-int et d’une tranche dépassant la dernière ligne.
 - Aucun rejeu TAS. Reste à contrôler la phase des lectures HV et du FIFO avant de conclure sur Ristar.
+
+## 30 décembre 2026 — M3, phase du VDP et du FIFO
+- m0boy `771184da`, deepeel sur `f8d26ba7`. La compilation Ninja de mdmach.c de l’étape précédente a abouti.
+- Les lectures HV et VBlank et les écritures FIFO incluent le reste de l’horloge GPGX à 3 420 tops.
+- Sept phases synthétiques en H32. Passage à la ligne zéro au top 3 420, créneaux FIFO à 3 650 et 3 930. La cinquième écriture atteint le cycle 522 ou 561 selon la phase.
+- Première attente du test rectifiée (561 × 7 + 3 = 3 930). Dans m0boy, `ninja -C build-nolto test_megadrive_full_bus` et `ctest --test-dir build-nolto -R '^megadrive_full_bus$' --output-on-failure` passent.
+- Aucun rejeu TAS. Effet sur Ristar inconnu. Prochain contrôle sur le DMA GPGX.
