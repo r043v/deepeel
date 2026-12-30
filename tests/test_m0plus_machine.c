@@ -44,6 +44,41 @@ static void on_write(void *user, uint32_t addr, uint8_t v) {
     if (addr >= 0x20004000u && addr < 0x20004800u) ++writes_seen;
 }
 
+/* SysTick wakes a WFI loop: the handler counts into the first RAM cell, returns,
+ * and is taken again.  `base` is where the board's image sits. */
+static void systick_wakes(int pokitto, uint32_t base, uint32_t sp, uint32_t cell) {
+    static const uint16_t code[] = {
+        0x4806, 0x4907, 0x6041, /* ldr r0,=SYST_CSR ; ldr r1,=999 ; str r1,[r0,#4] */
+        0x2100, 0x6081,         /* movs r1,#0 ; str r1,[r0,#8] */
+        0x2107, 0x6001,         /* movs r1,#7 ; str r1,[r0] */
+        0xbf30, 0xe7fd,         /* loop: wfi ; b loop */
+        0x4a04, 0x6813,         /* handler: ldr r2,=cell ; ldr r3,[r2] */
+        0x3301, 0x6013, 0x4770, /* adds r3,#1 ; str r3,[r2] ; bx lr */
+    };
+    const uint32_t pool[] = {0xE000E010u, 999u, cell};
+    static uint8_t image[0x400];
+    memset(image, 0, sizeof image);
+    const uint32_t reset = base + 0x201u, handler = base + 0x213u;
+    memcpy(image, &sp, 4);
+    memcpy(image + 4, &reset, 4);
+    memcpy(image + 60, &handler, 4);
+    memcpy(image + 0x200, code, sizeof code);
+    memcpy(image + 0x21c, pool, sizeof pool);
+    DpMachine *m = dp_machine_m0plus(pokitto, image, sizeof image);
+    CHECK(m != NULL);
+    if (!m) return;
+    DpDomain d[8];
+    m->domains(m, d, 8);
+    uint32_t first, second;
+    for (int i = 0; i < 3000; ++i) m->run(m);
+    memcpy(&first, d[0].data, 4);
+    for (int i = 0; i < 3000; ++i) m->run(m);
+    memcpy(&second, d[0].data, 4);
+    CHECK(first >= 2 && first < 100);
+    CHECK(second >= first + 2 && second < 200);
+    m->close(m);
+}
+
 int main(void) {
     /* 0x200: pull-down on P1_9, then reads PIN1 and counts in the banks, for ever */
     static const uint16_t code[] = {
@@ -149,6 +184,8 @@ int main(void) {
         CHECK((memcmp(da[i].data, db[i].data, da[i].len) != 0) == (strcmp(da[i].name, "wram") == 0));
     a->close(a);
     b->close(b);
+    systick_wakes(1, 0, 0x10008000u, 0x10000000u);
+    systick_wakes(0, 0x4000u, 0x20008000u, 0x20000000u);
     if (!failures) puts("m0plus machine ok");
     return failures != 0;
 }

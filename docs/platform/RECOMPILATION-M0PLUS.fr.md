@@ -311,3 +311,7 @@ corrigés (`e217a24e`), désormais testés ; `CBZ`/`CBNZ` reste pour l'étape 4.
 ## Étape 2, premier lot — 30 décembre 2026
 
 Les domaines `desync` des cartes M0+ comprennent les drapeaux et masques CPU, SysTick/NVIC, les banques SRAM1 et USB, l’état des périphériques et la mémoire non volatile. `m0plus_machine` vérifie deux exécutions identiques sur la fixture Pokitto, puis qu’une faute injectée ne change que `usbsram`. La fixture META vérifie de même une faute dans `wram`. Sur la fixture META, le même test écrit des captures DSY4 puis les compare avec `deepeel desync` : deux exécutions identiques ne diffèrent pas, la faute injectée est localisée dans `wram`. Reste : la capture par les deux hôtes de m0boy.
+
+## Étape 3, premier lot — 30 décembre 2026
+
+`m0plus_machine` réveille sur les deux cartes une boucle `WFI` par `SysTick` : le gestionnaire compte, rend la main et revient. Fixture synthétique, sans comparaison à une trace matérielle. `WFI` s’exécute comme un `NOP` (le temps passe instruction par instruction). Restent : les autres sources d’interruption, l’écran, les boutons, le son et la SD.
