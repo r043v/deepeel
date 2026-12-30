@@ -1612,3 +1612,11 @@ Sur 317 500 vecteurs, 261 894 identiques, 0 inversion, 0 faux et 55 606 erreurs 
 - 1 159/1 159 erreurs JSR conformes, ordre compris. Total vecteur 3 de 4 960/55 606, hors vecteur 3 de 261 894/261 894.
 - Quatre cas JSR ajoutés aux programmes générés et contrôle de la pile utilisateur en adressage indirect et absolu long.
 - `ctest --test-dir build -j3 -R '^m68k_(runtime|forms_md|forms_ng)$' --output-on-failure` dans m0boy, 3/3 en 55,45 s.
+
+### 30 décembre 2026 — M3, RTS vers une adresse impaire
+- Départ deepeel `77e89b00`, m0boy `477df58b`. Correction m0boy `92b07fc8`.
+- Interpréteur et C produit dépilent la cible avant le vecteur 3, PC empilé à +2, 66 cycles hors attentes. Le retour direct est réservé aux cibles paires.
+- `ninja -C build -j6 m68k_runtime_test m68k_vectors_test m68k_forms_md_test m68k_forms_ng_test` dans m0boy.
+- SingleStepTests `64b25311`, `../m0boy/build/bin/m68k_vectors_test --show 2 output/m3-stream` sur 127 fichiers. RTS passe de 0 à 1 237 exceptions conformes sur 1 237.
+- 261 894 cas ordinaires sans écart, 6 197 erreurs d’adresse conformes sur 55 606, ordre compris. Il en reste 49 409.
+- `ctest --test-dir build -j3 -R '^m68k_(runtime|forms_md|forms_ng)$' --output-on-failure` réussit (3/3). Après ajout explicite de RTS absent des formes, les deux tests de formes repassent (2/2). Retour direct du portage non testé séparément.
