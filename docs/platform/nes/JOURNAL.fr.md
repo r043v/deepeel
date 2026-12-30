@@ -3,6 +3,12 @@
 Notes de version et de campagne, de la plus ancienne à la plus récente. Résumé : [HISTORIQUE.fr.md](HISTORIQUE.fr.md).
 Les chiffres sont des observations de l'outil, pas des mesures de matériel.
 
+## 2026-12-30 — précis par défaut
+
+`--system nes` génère désormais le mode précis ; le mode rapide reste `--nes-port`. L'intermédiaire ne tenait pas
+l'empreinte de l'interpréteur sur DuckTales (1 800 trames), le précis la tient sur SMB et DuckTales. Instructions hôte
+en millions, interpréteur / intermédiaire / précis : SMB 1 360 / 189 / 223 ; DuckTales 1 662 / 266 / 271.
+
 ## 0.53.0
 
 J5 (partiel) : le pont NES (`src/mach/nesmach.c`) gère désormais CNROM
