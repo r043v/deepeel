@@ -2316,3 +2316,32 @@ avec les preuves détaillées dans le
   50 431 156 592, précis 9 387 117 192, port 9 000 542 773. Port : `interpreted=7897` sur 68 215 337 pas, images
   visuellement proches du précis avec un décalage de phase ; précis et interprété ont les mêmes hachages.
 - Prochaine action : test différentiel des accès émis en port.
+
+<a id="film-port-30-decembre"></a>
+## Film Minish Cap en portage : DMA et lag (30 décembre 2026)
+
+Film TASVideos 6214M, 36 000 premières trames, couverture du même passage, `--bios`, `--mgba-prefetch 1`,
+`--eeprom-cycles 115000`. m0boy `281bde28` et `4472c170`.
+
+- Constat : décors noirs à partir de la trame 3 900 en port. Cause : sans cycles de lecture d'instruction, le délai
+  de deux cycles d'un DMA immédiat ne s'écoulait pas et le programme reprogrammait le canal avant le transfert.
+  Corrigé (`281bde28`, test `gba_port`, vérifié rouge sans le correctif).
+- Ensuite : film décroché dans la maison de Link, le port n'ayant presque plus de trames de lag (34 973 trames sur
+  36 000 lisent les touches en fidèle). `--polls-out` / `--polls` (`4472c170`) indexent le film sur ces lectures : le port
+  atteint alors le premier donjon (contrôle visuel d'une image toutes les 600 trames ; pas de parité d'image, le port
+  avance plus vite). Au-delà de 36 000 trames : non essayé.
+- Fidèle inchangé : même hachage d'état `ef4dfd868339094d`, `interpreted=0`.
+- `deepeel desync` n'a pas localisé le défaut : le port n'a pas d'horloge commune avec la référence. L'isolement a
+  demandé un relevé à la main (registres, VRAM, puis surveillance d'un mot mémoire). À ajouter à desync : comparer
+  deux passages sur l'horloge des lectures de touches et remonter la première écriture vidéo manquante.
+
+| 36 000 trames | Fidèle | Portage |
+|---|---:|---:|
+| Pas invités | 1 741 068 659 | 1 814 165 625 |
+| Instructions hôte, avec rendu | 299,4 G | 234,7 G |
+| Instructions hôte, sans rendu (`--no-pixels 1`) | 177,6 G | 112,0 G |
+| x86 par instruction, avec / sans rendu | 172 / 102 | 129 / 62 |
+| Sorties vers l'aiguilleur | 36,1 M | 18,5 M |
+| Pas interprétés | 0 | 0,02 % |
+
+Observations de l'outil (`perf stat -e instructions:u`, une série), sans LTO ni PGO.

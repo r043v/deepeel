@@ -128,6 +128,9 @@ TLCS-900H (interpréteur et régions) reste vers 10 %. Recompiler le processeur 
 DOS (banc, sans LTO) : 362,6 x86 par instruction invitée en interprété, 25,8 en natif. PICO-8, Saturn et
 Cortex-M0+ : pas de mesure par jeu dans ce relevé.
 
+Jeu joué : GBA Minish Cap, film TASVideos, 36 000 trames, x86 par instruction d'origine, avec / sans rendu :
+précis 172 / 102, portage 129 / 62 ([journal GBA](platform/gba/JOURNAL.fr.md#film-port-30-decembre)).
+
 Les jeux sans entrée restent surtout sur leurs écrans titre et leurs démonstrations.
 
 ## Sur matériel : Gamebuino META (Game Boy)
