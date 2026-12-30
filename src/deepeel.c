@@ -15,6 +15,7 @@
 #include <sys/file.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include "huc6280.h"   // pce_header_bytes
 #include "../include/deepeel.h"
 #include "core/tas_pad.h"
 #include "core/platforms.h"
@@ -1238,8 +1239,8 @@ static int cmd_pce(int argc, char **argv) {
                 km->name = cd_coverage ? "pce-arcade-coverage" : "pce-arcade";
             } else if (cd_coverage) km->name = "pce-cd-coverage";
         }
-        size_t hdr = size % 0x2000 == 512 ? 512 : 0;   // B8: the whole HuCard, pages scanned at their journaled windows
-        kcfg.rom_image = data + hdr; kcfg.rom_image_size = dp_pce_rom_size();
+        size_t hdr = pce_header_bytes(size);   // B8: the whole HuCard, pages scanned at their journaled windows
+        kcfg.rom_image = cd ? data + hdr : dp_pce_rom(); kcfg.rom_image_size = dp_pce_rom_size();
         if (cd) dp_core_profile_disc(&kcfg, "pce");
         if (!km) { free(data); return 1; }
         if (mn) {   // each seed's pc is the window this dump's MPR already shows, else re-banked (bank_view)

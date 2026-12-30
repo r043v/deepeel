@@ -684,3 +684,16 @@ Instructions hôte par instruction d’origine du portage, banc `--n2n4n` (état
 L’objectif (diviser par deux le coût du fidèle) n’est pas atteint sur la boucle RAM : le coût restant est celui des
 accès et des drapeaux, pas des cycles. Aucun jeu réel essayé : les sondages à écriture ou à index dans la boucle ne
 sont pas reconnus.
+
+## Mesures sur jeux réels et modes (30 décembre 2026)
+
+- **Code en RAM (6502-6).** 1800 trames sans manette : aucune instruction sur deux jeux NES ; sur SNES, 0 à 7 846
+  instructions interprétées en WRAM sur plus de 9 millions (trois jeux) ; sur PC Engine, moins de 1 % (182 000 sur un
+  jeu, les quatre autres près de zéro). La traduction des versions gardées n'est pas entreprise. SA-1, SPC700 et
+  Super FX restent interprétés : aucun des jeux mesurés n'utilise SA-1 ni Super FX.
+- **HuCards américaines.** Lignes de données inversées et en-tête de 512 octets : m0boy et deepeel les chargent.
+- **Deux modes.** Fidèle = cycles comptés, contrôle après chaque instruction (seul mode fidèle SNES désormais) ;
+  rapide = portage. Le contrôle en tête de région coûtait 25 à 47 % d'instructions hôte de plus sur trois jeux.
+- **Portage SNES, premier jeu réel.** Illusion of Time reste noir à la trame 1800 (le fidèle affiche le titre) et coûte
+  plus d'instructions hôte que le fidèle : non fonctionnel, à corriger avant toute optimisation.
+- **Ensuite.** Un hybride fidèle (deux corps par bloc, avec et sans contrôles), sur mesures, après le portage.

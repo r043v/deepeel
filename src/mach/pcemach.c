@@ -491,12 +491,13 @@ int dp_pce_init(const uint8_t *data, size_t size) {
     if (!data) return 0;
     if (dp_pce_is_cd(data, size)) return cd_init(data, size, NULL, 0);
     if (size < 0x2000) return 0;
-    size_t off = (size % 0x2000) == 512 ? 512 : 0;
+    size_t off = pce_header_bytes(size);
     size_t n = size - off;
     if (n % 0x2000 || n > 0x100000) return 0;
     uint8_t *copy = malloc(n);
     if (!copy) return 0;
     memcpy(copy, data + off, n);
+    pce_unscramble(copy, (uint32_t)n);
     dp_pce_close();
     rom = copy;
     rom_size = n;
