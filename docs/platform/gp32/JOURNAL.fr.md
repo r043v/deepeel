@@ -989,3 +989,36 @@ Les sauts suivant la lecture et l’écriture 32 bits recueillent respectivement
 109/221 et 65/115 échantillons aux adresses 0x40c7fa et 0x40c7eb.
 Le décalage possible de l’IP échantillonnée interdit d’en déduire le coût
 des sauts ou un nombre d’accès. Les piles permettront de cibler les appels.
+
+### 31 décembre 2026 — Étape 14, appelants de gp32_access
+
+memscan `1d8510cb`, m0boy `3005e678` à jour après pull --ff-only.
+Binaire identique à integrated/replay. Depuis /tmp/j59/window14, SDL
+factice, couples (n, f) = (1000003, stacks) puis (500009, stacks2).
+
+```sh
+GP32_PERF=1 GP32_VERIFY_MEDIA=1 perf record --call-graph dwarf,2048 --no-buildid-cache --control=fifo:control,ack -D -1 -e instructions:u -c "$n" -o "$f.data" ../port/replay "$J" - ../checkpoint.state ../inputs 2200
+cmp media.tsv ../longref/media.tsv
+cmp vblanks ../longport/vblanks
+perf script --show-mmap-events -i "$f.data" | grep -m1 'MMAP.*replay'
+perf evlist -v -i "$f.data"
+python3 returns.py
+python3 returns2.py
+objdump -d --start-address=0x406427 --stop-address=0x406440 ../port/replay
+```
+
+perf script ne déroule pas cette fonction. Dans les deux fichiers perf.data,
+soustraire la base du premier mapping (0x565473f75000 puis 0x563389984000)
+et retenir les IP ELF de 0x40c639 inclus à 0x40c861 exclu. Les scripts
+temporaires lisent le retour dans STACK_USER à RSP+0x58, sauf à l’entrée
+et au ret (+0), en ajoutant 8 par push encore actif (0x40c6e0/e1 et
+0x40c811/12, jusqu’aux add de 0x40c6fb et 0x40c836 inclus). Résolution
+par addr2line -fe ../port/replay à l’adresse de retour ELF moins un.
+
+Sur 57 puis 82 adresses distinctes, le retour 0x406436 domine avec
+949/1 273 puis 1 822/2 463 échantillons (74,5 puis 74,0 %). Le désassemblage
+confirme l’appel indirect de largeur 4 à 0x406432 dans armv4t_block.
+Le deuxième retour, 0x41513e, en reçoit 25 puis 52. Ces proportions portent
+sur les instructions échantillonnées dans cette copie, pas sur les nombres
+d’appels. Deux fois 100 971 817 pas, zéro repli et zéro exception, médias et
+vblanks identiques. Aucun code modifié, j58 et ZPK non rejoués.

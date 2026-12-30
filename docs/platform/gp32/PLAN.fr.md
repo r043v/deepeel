@@ -34,7 +34,10 @@ des échantillons). La copie de `app.part002.c` en regroupe environ les deux tie
 Sur cette copie, entrée et restauration des registres réunissent 36,7 % des
 échantillons. Les contrôles du chemin SDRAM direct en réunissent 27,5 à 28,5 %.
 
-Prochaine action — identifier les appelants dominants de cette copie de `gp32_access` sur j59 1801–2200 par un profil avec piles d’appels.
+L’appel indirect de 4 octets dans `armv4t_block` représente 74,0 à 74,5 %
+des échantillons de cette copie de `gp32_access` sur deux captures avec piles.
+
+Prochaine action — mesurer hors dépôt un prototype qui spécialise l’accès bus de `armv4t_block` pour le port AOT GP32, à événements et médias identiques sur j59.
 
 <a id="contexte-permanent"></a>
 ## Contexte permanent — audit GBA/GP32 du 28 décembre 2026
