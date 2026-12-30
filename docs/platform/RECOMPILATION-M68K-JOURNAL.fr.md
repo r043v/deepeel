@@ -1503,3 +1503,11 @@ Après une assertion Ninja, `cmake -S . -B build -DCMAKE_CXX_SCAN_FOR_MODULES=OF
 `ninja -C build -j4 m68k_runtime_test m68k_vectors_test m68k_forms_md_test m68k_forms_ng_test`.
 `build/bin/m68k_vectors_test --show 0 DIR_V1` (même révision SingleStepTests) donne 252 396 identiques, 9 498 inversions, 0 trame en écart, 0 faux, 55 606 erreurs d’adresse à part.
 Le premier lancement Neo Geo a chevauché la liaison. Après compilation, `ctest --test-dir build -R '^m68k_(runtime|forms_md|forms_ng)$' --output-on-failure` passe 3/3 en 108,84 s.
+
+## 30 décembre 2026 — M3, MOVE.L vers -(An)
+
+deepeel `844605ae`, m0boy `3260f30e` → `fa9d2d63`. Mot faible en premier dans l’interpréteur et le C émis. Test de la source A0 avant décrément et du post-incrément.
+Dans m0boy, `ninja -C build -j6 m68k_runtime_test m68k_vectors_test m68k_forms_md_test m68k_forms_ng_test`.
+`build/bin/m68k_vectors_test --show 0 DIR_V1` (SingleStepTests `64b2531`) donne 1 013 MOVE.L identiques hors 1 487 erreurs d’adresse. Les 126 autres fichiers restent inchangés.
+Total 252 543 identiques, 9 351 inversions, 0 faux et 55 606 erreurs d’adresse à part.
+`ctest --test-dir build -j2 -R '^m68k_(runtime|forms_md|forms_ng)$' --output-on-failure` passe 3/3 en 59,51 s.
