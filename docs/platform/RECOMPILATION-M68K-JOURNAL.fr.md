@@ -1821,3 +1821,11 @@ Suite M3 prévue sur les 1 822 lectures impaires de SUB.W/L.
 - 166 mots par ligne en H32, 204 en H40. Huit cas de 32 mots, deux destinations, deux largeurs, VBlank ou affichage désactivé. Durées de 659 et 536 tops et adresse finale vérifiées.
 - Dans m0boy, `ninja -C build-nolto test_megadrive_full_bus` et `ctest --test-dir build-nolto -R '^megadrive_full_bus$' --output-on-failure` passent.
 - Prochain contrôle sur l’arrondi de l’attente du FIFO plein.
+
+## 30 décembre 2026 — M3, attente du FIFO plein
+- deepeel sur `792892c9`, m0boy `185e4ec0`. Aucun rejeu TAS.
+- `objdump -d --disassemble=vdp_68k_data_w_m5 output/m68k-m3/gpgx.elf` montre à 0x36f00018965 que BizHawk 2.9.1 affecte directement le top du créneau au compteur CPU.
+- Correction de l’arrondi supérieur et de l’attente du test précédent. FIFO et DMA partagent le calcul de la phase de reprise.
+- Sept phases H32, cinquième et sixième écritures VSRAM aux tops 3 650 puis 3 930, ou 3 930 puis 4 230 selon le départ.
+- Dans m0boy, `ninja -C build-nolto test_megadrive_full_bus` et `ctest --test-dir build-nolto -R '^megadrive_full_bus$' --output-on-failure` passent.
+- Prochain contrôle sur les bits plein et vide du statut VDP. Effet sur Ristar inconnu.

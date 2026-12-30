@@ -44,7 +44,7 @@ Fait : BRA/Bcc, BSR, DBcc, JMP, JSR, RTS, RTR et RTE (`43180179`). Les 8 026 lec
 Vecteur 3 terminé sur SingleStepTests (m0boy `16d81b3a`), 317 500/317 500 conformes, ordre compris. Formes MD et Neo Geo validées sur 362 040 exécutions chacune.
 M3 BizHawk 2.9.1, Ristar JP 5863M. D3 en avance à 165. Coûts vérifiés de $0C97C8 à la boucle $46CC incluse.
 GPGX 3420 (m0boy `73959cca`) reporte les fractions aux lignes, V-int et trames. Sept trames NTSC validées. HV, VBlank et FIFO H32 testés sur sept phases (`771184da`).
-DMA GPGX `cc92922c` validé sur sept phases. CRAM et VSRAM en blanking confirmées (`1fc906d5`). Suite : vérifier le coût d’attente du FIFO plein dans BizHawk 2.9.1. Lien avec D3 non établi. 9785S dès 1, 5121M autre version.
+DMA GPGX `cc92922c` validé sur sept phases. CRAM et VSRAM en blanking confirmées (`1fc906d5`). FIFO plein corrigé (`185e4ec0`). Suite : contrôler les bits plein et vide du statut VDP dans BizHawk 2.9.1. Lien avec D3 non établi. 9785S dès 1, 5121M autre version.
 M2 WRAM MD : profils `# m68k-ram` de deepeel et `md_pc`, variante majoritaire gardée instruction par instruction.
 `md_wram_chain` vérifie le repli sur modification puis le retour au natif, en fidèle et portage.
 
