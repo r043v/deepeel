@@ -307,3 +307,7 @@ corrigés (`e217a24e`), désormais testés ; `CBZ`/`CBNZ` reste pour l'étape 4.
    aux mêmes évènements observables, sans imposer le même nombre de pas. Publier par
    carte les écarts, replis, temps hôte et part réellement portée sur firmware utilisateur.
    Garder les firmwares hors dépôt et générer les fixtures dans le répertoire de build.
+
+## Étape 2, premier lot — 30 décembre 2026
+
+Les domaines `desync` des cartes M0+ comprennent les drapeaux et masques CPU, SysTick/NVIC, les banques SRAM1 et USB, l’état des périphériques et la mémoire non volatile. `m0plus_machine` vérifie deux exécutions identiques sur la fixture Pokitto, puis qu’une faute injectée ne change que `usbsram`. Restent : la fixture META, la localisation par la commande `desync`, et la capture par les deux hôtes de m0boy.

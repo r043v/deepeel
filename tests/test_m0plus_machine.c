@@ -71,6 +71,23 @@ int main(void) {
     for (int i = 0; i < 40; ++i) m->run(m);
     CHECK(writes_seen > 0);
 
+    /* desync's domains: two identical runs agree everywhere, then a fault
+     * injected in a bank is the only difference */
+    DpMachine *other = dp_machine_m0plus(1, image, sizeof image);
+    CHECK(other != NULL);
+    m->load(m, state);
+    other->load(other, state);
+    for (int i = 0; i < 50; ++i) { m->run(m); other->run(other); }
+    DpDomain mine[8], theirs[8];
+    const unsigned n = m->domains(m, mine, 8);
+    CHECK(n == 8 && other->domains(other, theirs, 8) == n);
+    for (unsigned i = 0; i < n; ++i)
+        CHECK(mine[i].len == theirs[i].len && !memcmp(mine[i].data, theirs[i].data, mine[i].len));
+    other->poke(other, 0x20004100u, 0xa5);
+    for (unsigned i = 0; i < n; ++i)
+        CHECK((memcmp(mine[i].data, theirs[i].data, mine[i].len) != 0) == (strcmp(mine[i].name, "usbsram") == 0));
+    other->close(other);
+
     free(state);
     m->close(m);
     if (!failures) puts("m0plus machine ok");
