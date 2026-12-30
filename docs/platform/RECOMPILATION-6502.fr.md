@@ -4,10 +4,8 @@ Audit initial du 28 décembre 2026. Sources de deepeel `514f5c3c` (travail en co
 
 **Décision du 28 décembre 2026 — moteur commun spécialisé à la génération.** La SNES participe au moteur commun par le graphe, les régions, les appels et l’aiguillage. Le 65C816 conserve son décodeur, sa sémantique et son émission des instructions. La NES et la PCE conservent leur socle 8 bits. L’objectif prioritaire est de réduire fortement le nombre d’instructions hôte exécutées par instruction d’origine et le temps par trame, à fidélité vérifiée.
 
-**Prochaine action — 6502-4** (généraliser les optimisations dans le moteur commun). 6502-1a à 2b sont faits (voir les
-journaux). L’ordre général reste Saturn, puis GBA et GP32.
-
-**Témoin immuable.** Utiliser `b54d0a91b9223f400066d07228ada538564cbfe7` pour le fidèle avant les appels directs SNES de `9114d430`. Le portage possédait déjà certains appels directs à cette date. Identifier séparément la révision candidate, même après intégration dans la branche principale. Ne jamais substituer la tête de branche au témoin.
+**Prochaine action — 6502-5** (portage sans comptage de cycles sur les chemins convertis, LoROM synthétique
+d’abord). 6502-1a à 4 sont faits (voir les journaux). L’ordre général reste Saturn, puis GBA et GP32.
 
 ## Frontière du moteur commun
 
@@ -648,3 +646,19 @@ les cas SNES (REP/SEP, XCE, PLB, passage par `$FFFF`, JSL/RTL).
 Cas SNES de 6502-4, validés le 30 décembre 2026 dans `test_snes_e2e.py` (natif égal à l’interpréteur) : `XCE` aller-retour,
 même `PC` en A 16 puis 8 bits, `JSL`/`RTL`, `PLB`, lecture indexée qui franchit `$80FFFF`. La validation de 6502-4 est
 complète ; restent les points 1 à 3 (généralisation) et la mesure du gain.
+
+## 6502-4, clôture — 30 décembre 2026
+
+`recompiler/include/m0boy/cpu/regions.h` (m0boy) porte la formation des régions, les contrôles de budget du mode
+rapide et la numérotation des entrées, pour le 6502/HuC6280 et le 65C816. Le C généré est identique à l’octet près à
+celui de l’émetteur précédent (PCE, NES, SNES, six cartouches synthétiques chacune, modes rapide et précis) : le gain
+à l’exécution est nul par construction, il s’agit d’une mutualisation.
+
+Spécialisations conservées :
+
+- **Drapeaux vivants** : 6502/HuC6280 seulement. Le 65C816 garde ses drapeaux en variables locales d’une région et
+  laisse le compilateur hôte retirer les écritures mortes ; aucun gain mesuré qui justifie une seconde analyse sur des
+  largeurs variables.
+- **Marges par région** : SNES seulement (le coût d’un accès dépend du bus et de `MEMSEL`).
+- **Appels directs et reprises gardées** : déjà présents des deux côtés ; les conventions `JSR`/`BSR` et `JSL`/`RTL`
+  et les changements de contexte restent dans les variantes.
