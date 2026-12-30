@@ -28,8 +28,7 @@ aléatoire commune ; détail au journal). Ne plus prolonger ce contrôle.
 Fait (m0boy, `tests/m68k_vectors_test.c`) : interpréteur contre les vecteurs indépendants SingleStepTests
 (clone hors dépôt, `-DM68K_VECTORS_DIR=…/v1`), 0 faux sur 261 894 hors erreur d'adresse. Exception de privilège
 (vecteur 8) dans l'interpréteur et le C produit ; formes en RAM Saturn en modes superviseur et utilisateur, tranches
-longues. Non modélisés, écrits dans `../m0boy/docs/M68K.fr.md` : erreur d'adresse (vecteur 3, 55 606 vecteurs) et
-ordre des mots d'une écriture longue (834).
+longues. Reste à modéliser l’erreur d’adresse (vecteur 3, 55 606 vecteurs), voir `../m0boy/docs/M68K.fr.md`.
 
 Fait : Sonic 1 (REV00), natif contre `--interp` par `deepeel desync`, fidèle et portage : attract sur 3000 trames et
 entrées du film 5121M (résolu par `tasdb emu`, BizHawk 2.8) sur 6000 trames, aucun écart, aucun repli. La
@@ -41,9 +40,10 @@ Le test ne couvre ni l’arbitrage ni la chronologie du bus.
 
 Fait (m0boy `3260f30e`) : ordre des trames synchrones corrigé (PC bas, SR, PC haut), 21 352 écarts éliminés.
 Fait (m0boy `fa9d2d63`, `31febf10`) : MOVE.L et MOVEM.L vers -(An), 147 et 157 écarts éliminés, formes MD et Neo Geo validées.
-Fait : unaires, ADD, SUB, AND, OR, EOR et EORI (`045916cf`) longs en mémoire. Suite M3 : ADDX.L et SUBX.L (834 écarts), vérifier vecteurs et formes.
-Reste aussi : première trame de rupture des
-films contre leur émulateur (MD et Neo Geo) ; erreur d’adresse (voir ci-dessus).
+Fait : unaires, ADD, SUB, AND, OR, EOR, EORI, ADDX et SUBX longs en mémoire. Avec `5f97f37f`, les 30 850 écarts
+d’ordre sont éliminés et toute régression hors vecteur 3 fait échouer `m68k_vectors_test`.
+Suite M3 : classer les erreurs d’adresse par accès fautif (lecture, écriture, instruction) dans le test de vecteurs.
+Reste aussi la première trame de rupture des films contre leur émulateur (MD et Neo Geo).
 Hors étapes, limite de M2 : le 68000 copié en WRAM reste interprété. Le traduire demande une base d'adresse à
 `emit_m68k_ram` (sa table d'entrées part de 0) et des lignes de couverture portant les octets, côté `md_pc` et deepeel.
 
