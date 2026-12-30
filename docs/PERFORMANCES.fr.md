@@ -109,3 +109,23 @@ M/trame : millions d'instructions x86 par trame. Le rendu, commun aux trois mode
 | Master System (Action Fighter) | 1,19 | 0,71 | 0,75 |
 | Game Gear (Aerial Assault) | 0,77 | 0,32 | 0,30 |
 | PC Engine (Bonk III) | 3,33 | 1,36 | bloqué |
+
+## Sur matériel : Gamebuino META (Game Boy)
+
+Mesure du 2026-12-30 sur la console (SAMD21 surcadencé : 70 MHz), Super Mario Land, sans entrée, vitesse libre
+(aucune limite de trames, les images inchangées ne sont pas redessinées), trames 3 350 à 6 900 environ, compteurs
+lus par USB (`tools/meta-usb.py read`). Même tranche de trames pour les deux binaires.
+
+| Version | Trames émulées/s | Images dessinées/s | Flash |
+|---|---:|---:|---:|
+| Interprété | 101 | 58 | 122 Ko |
+| Recompilé (mode rapide par défaut, 3 815 instructions en 42 régions) | 157 | 91 | 182 Ko |
+
+Les deux tiennent les 60 Hz sur cette tranche (soit ×1,7 et ×2,6 le temps réel). Le recompilé va 1,56 fois plus
+vite que l'interprété. Sur PC, ce mode rapide ne donne pas la même WRAM que l'interprété (cycles non comptés) ;
+`--meta-precise` la donne à l'identique, mais n'a pas été mesuré sur la console.
+
+Cette mesure a d'abord révélé que les firmwares Game Boy monochromes redémarraient sans fin sur la META (le
+démarrage simulé dépassait le chien de garde) ; corrigé dans m0boy (`META: feed the watchdog during the simulated
+boot`).
+
