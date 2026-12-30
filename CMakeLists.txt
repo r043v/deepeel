@@ -121,6 +121,7 @@ add_compile_options(-Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initi
 # --- the m0boy Mega Drive machine (MdFull, 68000 + bus) ----------------------
 add_library(dp_mdmach_lib STATIC src/mach/mdmach.c src/mach/mdrom.c)
 m0boy_machine(dp_mdmach_lib megadrive TRACE)
+target_compile_definitions(dp_mdmach_lib PRIVATE MD_VDP_STATUS_FILTER=dp_md_tas_status)
 target_include_directories(dp_mdmach_lib PUBLIC src/mach)
 target_compile_options(dp_mdmach_lib PRIVATE -w)
 

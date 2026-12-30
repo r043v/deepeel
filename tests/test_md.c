@@ -26,6 +26,18 @@ static void set_master_time(MdFull *md, unsigned master) {
     md->clock_off = master % 7;
 }
 
+static void check_display_status(MdFull *md, unsigned blank) {
+    set_master_time(md, 100u * 3420u + 700u);
+    md_full_write16(md, 0xc00004, 0x8144);
+    uint16_t active = md_full_read16(md, 0xc00004);
+    CHECK(!(active & 8));
+    md_full_write16(md, 0xc00004, 0x8104);
+    CHECK(md_full_read16(md, 0xc00004) == (active | blank));
+    CHECK((md_full_read8(md, 0xc00005) & 8) == blank);
+    md_full_write16(md, 0xc00004, 0x8144);
+    CHECK(md_full_read16(md, 0xc00004) == active);
+}
+
 /* BizHawk 2.9.1 GPGX: gpgx_advance sets VBlank without flushing the FIFO.
  * Status reads still consume slots, while data writes bypass the queue. */
 static void check_bizhawk_vblank(DpMdMach *machine, MdFull *md) {
@@ -101,10 +113,12 @@ int main(int argc, char **argv) {
         dp_mdmach_reset_tas(m, "BizHawk 2.9.1");
         dp_mdmach_save(m, actual);
         CHECK(memcmp(first, actual, sz) != 0);
+        check_display_status(actual, 8);
         check_bizhawk_vblank(m, actual);
         dp_mdmach_reset_tas(m, "BizHawk 2.8");
         dp_mdmach_save(m, actual);
         CHECK(!memcmp(first, actual, sz));
+        check_display_status(actual, 0);
         unsetenv("DP_MD_GPGX_BUS");
         dp_mdmach_reset(m);
         dp_mdmach_save(m, actual);

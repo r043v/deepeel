@@ -1866,3 +1866,10 @@ Le bit VBlank se lève sans vider la FIFO. Les écritures contournent la file et
 `tests/test_md.c` vérifie en H32 et H40 quatre mots CRAM en attente, une écriture sans délai et les limites des quatre créneaux.
 `ninja -C build-nolto test_md` puis `ctest --test-dir build-nolto -R '^md$' --output-on-failure` réussis.
 Aucune modification de m0boy ni conclusion matérielle. Aucun rejeu TAS, effet sur D3 inconnu.
+
+### 30 décembre 2026 — M3, statut VDP et affichage coupé
+- `objdump -d --disassemble=vdp_68k_ctrl_r output/m68k-m3/gpgx.elf` confirme le bit $0008 forcé si R1.6 vaut zéro dans BizHawk 2.9.1.
+- m0boy `bfa22ebf` expose un filtre facultatif de lecture. Seul deepeel applique la règle en rejeu TAS GPGX.
+- `ninja -C build-nolto test_md deepeel` puis CTest `md` réussi. Coupure et réactivation en ligne active, lectures mot et octet, témoin hors profil.
+- Dans m0boy, `ninja -C build-nolto test_megadrive_full_bus` puis CTest `megadrive_full_bus` réussi.
+- Aucun film rejoué. Effet sur D3 inconnu. Vérifier ensuite les écritures FIFO avec affichage coupé.

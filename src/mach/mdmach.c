@@ -21,6 +21,12 @@ struct DpMdMach {
 };
 
 static __thread DpMdMach *cur;   // per thread: parallel workers each run their own machine
+/* BizHawk 2.9.1 GPGX vdp_68k_ctrl_r reports blanking while display is off. */
+uint16_t dp_md_tas_status(const MdFull *m, uint16_t status) {
+    if (md_gpgx_clock(m) && !(m->vdp_reg[1] & 0x40u)) status |= 8u;
+    return status;
+}
+
 void md_trace_dma(MdFull *m, uint32_t addr) {
     if (cur && cur->m == m && cur->h.on_dma_read &&
         !(m->sram_enable && addr >= 0x200000u && addr < 0x210000u))
