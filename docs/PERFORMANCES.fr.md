@@ -113,7 +113,7 @@ M/trame : millions d'instructions x86 par trame. Le rendu, commun aux trois mode
 | PC Engine (Bonk III) | 3,33 | 1,36 | 1,34 | 2,5 | images visuellement identiques |
 | SNES (Illusion of Gaia) | 20,27 | 9,35 | 8,22 | 2,5 | mêmes images, son différent |
 | Mega Drive (Castle of Illusion) | 4,59 | 2,92 | 2,92 | 1,6 | Z80 son traduit ; identiques à l'interprété |
-| Neo Geo (Top Hunter, vrai BIOS) | 13,42 | 11,16 | 11,17 | 1,2 | partiel : Z80 interprété, 68000 natif à 64 % |
+| Neo Geo (Top Hunter, vrai BIOS) | 13,42 | 11,16 | 11,17 | 1,2 | partiel : Z80 interprété dans ce relevé (−23 % une fois traduit, [journal](platform/neogeo/JOURNAL.fr.md)), 68000 natif à 64 % |
 | Neo Geo Pocket (Metal Slug 2nd Mission) | 3,62 | 3,74 | 3,73 | 1,0 | peu parlant : le TLCS-900H pèse peu (voir ci-dessous) |
 | WonderSwan (Rockman & Forte) | 3,62 | 2,04 | 1,82 | 2,0 | même hash |
 | Game Boy Advance (Super Mario World) | 28,02 | 5,22 | 5,00 | 5,6 | portage : phase décalée |

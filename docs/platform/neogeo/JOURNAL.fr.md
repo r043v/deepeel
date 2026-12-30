@@ -127,3 +127,13 @@ exclut son adresse. `pc=?` indique une attribution indisponible, notamment sur l
 ## 29 décembre 2026 — Dernier passage dans le BIOS
 
 `deepeel desync events A.dsy --compare-bios-last-cycles B.dsy` compare le dernier cycle d’exécution de chaque adresse BIOS commune par trame. Une concordance ne garantit ni le même nombre de passages ni la même trace interne.
+
+## 30 décembre 2026 — Z80 son traduit à partir de la couverture d'exécution
+
+Top Hunter, vrai BIOS, 1 800 trames, sans rendu. La couverture deepeel du 68000 ne contient pas de code Z80 : le
+générateur n'en traduisait que 19 instructions. Avec une seconde couverture relevée par `M0_COVERAGE` sur la
+construction précise, 2 696 instructions (74 régions) sont traduites : 14,72 → 11,36 G instructions hôte (−23 %),
+portage et précis, même `state_hash=0e20227a02d54c28`. Restent interprétées 7,7 M instructions 68000, imputées au vrai
+BIOS que le générateur ne traduit pas (la construction vise le BIOS HLE, avec lequel Top Hunter diverge encore) :
+non vérifié par un profil d'adresses. Côté deepeel, à faire : que l'exploration émette aussi le code Z80 (mode
+`--cpu z80`) dans la couverture du jeu.
