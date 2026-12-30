@@ -922,3 +922,37 @@ Même perf stat borné et même ordre que le prototype avec integrated/baseline
 et port/replay. Avant 17 454 791 984, 17 454 694 612, 17 454 670 329 instructions.
 Après 15 817 663 561, 15 821 173 964, 15 818 903 207. Médiane −9,37 %,
 media.tsv identique à longref aux six passages.
+
+### Étape 14 — profil après intégration SDRAM, 31 décembre 2026
+
+memscan `9174b3aa`, m0boy `3005e678` à jour. Port -O1 identique par cmp à
+integrated/replay. SDL factice, j59 1801–2200 depuis /tmp/j59/window14,
+pour n égal à 1000003 puis 500009.
+
+```sh
+GP32_PERF=1 GP32_VERIFY_MEDIA=1 perf record --no-buildid-cache --control=fifo:control,ack -D -1 -e instructions:u -c "$n" -o "sdram-$n.data" ../port/replay "$J" - ../checkpoint.state ../inputs 2200
+cmp media.tsv ../longref/media.tsv
+cmp vblanks ../longport/vblanks
+perf script -i sdram-$n.data -F ip,sym,symoff > sdram-$n.txt
+perf report --stdio -i sdram-$n.data --percent-limit 99
+perf script --show-mmap-events -i sdram-$n.data | grep MMAP.*replay
+readelf -Ws ../port/replay | grep -E 'FILE .* app.*\.c$| gp32_access$'
+```
+
+| Échantillons par nom de fonction | Période 1 000 003 | Période 500 009 |
+|---|---:|---:|
+| gp32_access | 1 672 (10,58 %) | 3 265 (10,32 %) |
+| armv4t_block | 1 479 (9,35 %) | 2 906 (9,19 %) |
+| region_arm_0c21b000 | 1 455 (9,20 %) | 2 867 (9,06 %) |
+| arm920t_aot_run | 1 163 (7,36 %) | 2 181 (6,90 %) |
+| near_line | 953 (6,03 %) | 1 996 (6,31 %) |
+| s3c2400_run | 935 (5,91 %) | 1 776 (5,62 %) |
+
+15 810 puis 31 629 échantillons sans perte. Les régions ARM réunies
+représentent 26,84 puis 26,69 %. Le classement par nom agrège les copies
+et inclut le code intégré aux appelants. Après regroupement par IP moins
+déplacement comme pour memory_fast, la copie de gp32_access de app.part002.c
+(ELF 0x40c639, 552 octets) reçoit 1 103 puis 2 177 échantillons, soit
+65,97 puis 66,68 % de ce nom. Deux fois 100 971 817 pas, zéro repli et
+zéro exception. Médias et vblanks identiques. Aucun code modifié, j58 et
+les ZPK non rejoués pour ce profil.

@@ -36,7 +36,10 @@ La séparation SDRAM/cache intégrée dans m0boy `3005e678` réduit la médiane 
 17,455 à 15,819 milliards d’instructions hôte (−9,37 %). Parité j59 confirmée,
 j58 et les trois ZPK inchangés. Les profils de memory_fast ci-dessus précèdent cette intégration.
 
-Prochaine action — refaire les deux profils perf de j59 1801–2200 sur le port intégré pour identifier le premier poste de coût restant.
+Après intégration, `gp32_access` arrive en tête par nom de fonction (10,32 à 10,58 %
+des échantillons). La copie de `app.part002.c` en regroupe environ les deux tiers.
+
+Prochaine action — localiser dans le désassemblage de `gp32_access` de `app.part002.c` les chemins les plus échantillonnés sur les deux captures sdram de j59.
 
 ### Historique des contrôles du 28 décembre
 
