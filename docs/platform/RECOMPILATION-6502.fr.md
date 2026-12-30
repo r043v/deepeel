@@ -696,4 +696,9 @@ sont pas reconnus.
   rapide = portage. Le contrôle en tête de région coûtait 25 à 47 % d'instructions hôte de plus sur trois jeux.
 - **Portage SNES, premier jeu réel.** Illusion of Time restait noir : le raccourci d'un registre à adresse connue
   n'écrivait que l'octet bas d'une écriture 16 bits. Corrigé ; l'écran titre est rendu comme en fidèle.
+  Sans comptage, la marge « pire cas du bloc » avant un évènement n'a plus lieu d'être : à zéro, instructions hôte sur
+  1 800 trames, portage / interpréteur : Actraiser 9,3 / 32,0 G, Illusion of Time 10,1 / 37,0 G, Terranigma
+  9,9 / 36,0 G. Reste interprété (1,4 à 1,6 M pas) : surtout la fin de chaque attente avant un évènement vidéo (une
+  adresse par jeu, 80 à 92 %), puis des points d'entrée absents de la couverture (4 à 11 %) ; NMI, DMA et code en WRAM
+  sont négligeables.
 - **Ensuite.** Un hybride fidèle (deux corps par bloc, avec et sans contrôles), sur mesures, après le portage.
