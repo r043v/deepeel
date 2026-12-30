@@ -852,3 +852,43 @@ Le décalage d’échantillonnage et l’absence de trace des branches empêchen
 d’en déduire le nombre de refus ou le coût de cette comparaison. L’essai
 proposé vise à permettre au compilateur de spécialiser les contrôles selon
 le type et la largeur d’accès connus à l’appel, sans en supprimer.
+
+### Étape 14 — prototype SDRAM direct, 31 décembre 2026
+
+memscan `02ed4416`, m0boy `6a867a64` à jour. Prototype externe dans
+/tmp/j59/ram. Sur une copie de arm920t.c, gen.py extrait la seconde partie
+de memory_fast (lecture sur page déjà traduite) dans memory_cached avec
+noinline. memory et memory_fast reçoivent always_inline. Les conditions
+d’accès SDRAM et le recours final à memory_full sont conservés.
+
+```sh
+source /tmp/j59/env
+bash ram/build
+bash ram/check
+cd window14
+for p in port ram ram port port ram; do
+  GP32_PERF=1 GP32_VERIFY_MEDIA=1 perf stat --control=fifo:control,ack -D -1 -e instructions:u ../$p/replay "$J" - ../checkpoint.state ../inputs 2200
+  cmp media.tsv ../longref/media.tsv
+done
+```
+
+Compilation des cinq unités app*.c avec -Iram avant les options du port
+-O1, xargs -P2, même édition de liens avec l’archive ARM remplacée.
+nm confirme cinq copies de memory_cached et aucune de memory_fast.
+La colonne text de size passe de 5 855 785 à 5 857 705 octets.
+
+SDL factice, GP32_VERIFY_MEDIA=1, DEEPEEL_EVLOG activé pour ram/check.
+`deepeel desync evdiff` contre window14/before12.ev puis ref/table/irq.ev
+donne 1 002 puis 33 506 événements identiques. Avec
+`--no-pc --kinds frame.audio,frame.pixels` contre short puis longref,
+24 puis 800 événements identiques. media.tsv et vblanks identiques par cmp.
+2 512 252 puis 100 971 817 pas, zéro repli, zéro exception.
+
+| Instructions hôte 1801–2200 | Passage 1 | Passage 2 | Passage 3 |
+|---|---:|---:|---:|
+| Port | 17 457 006 034 | 17 454 985 559 | 17 457 221 795 |
+| Prototype | 15 817 657 287 | 15 819 189 968 | 15 818 295 112 |
+
+Médiane −9,39 %, media.tsv identique aux six passages. Cette mesure porte
+sur l’ensemble des changements du prototype. Aucun changement de code dans
+les dépôts. Témoins j58 et ZPK réservés à l’intégration.
