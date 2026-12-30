@@ -431,7 +431,7 @@ Résultat deepeel final : **20/20 tests passent**, 20,08 s ; aucune régression 
 ### Limites restantes et prochaine action
 
 - Le code RAM Sega/MSX/Neo Geo est émis en mode précis (synchronisation à chaque instruction, drapeaux complets), pas avec l'analyse de drapeaux du mode rapide ; aucun coût CPU n'est mesuré.
-- Les opérandes patchés passent par `sg_ram_op` (décodage/exécution par le cœur) et non par une instruction native abaissée ; le préfixe de garde est le premier octet. Le plafond de 16 pages est compté mais un test de saturation de bout en bout reste à faire en Z3 (couverture vide et saturation demandées par Z3).
+- Les opérandes patchés passent par `sg_ram_op` (décodage/exécution par le cœur) et non par une instruction native abaissée ; le préfixe de garde est le premier octet. Le plafond de 16 pages est compté couverture vide et saturation vérifiées sur le traducteur par `z80_ram_code_limits` (30 décembre : vingt instructions différentes à une même adresse, quatre omises et comptées). La saturation n’est pas rejouée dans une machine entière.
 - La fenêtre Mega Drive `$8000-$FFFF` (fenêtre 68000 banquée) reste interprétée ; seul le miroir `$2000-$3FFF` est compilé. L'effet des accès Z80 sur le 68000 reste non modélisé.
 - Les bascules de slot MSX par le BIOS simulé ou hors PPI A8 ne sont pas couvertes par un test dédié ; aucune latence d'interruption du mode rapide n'est mesurée.
 - Corpus externes ZEXALL/SingleStepTests absents (CTest `z80_reference_corpus` ignoré 77), pas de validation sur ROM réelle.
