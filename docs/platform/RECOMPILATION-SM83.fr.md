@@ -263,4 +263,6 @@ ici. Test ciblé `meta_boot_variants` passé. Restent H1 à relire, H2, H4, H5.
 `gbl_sgb_compose` rend l’image 256×224 (palettes par tuile, `MASK_EN`, bordure) ; l’hôte `_play` la montre par la
 fenêtre commune quand il est construit avec `-DGBL_SGB=ON` (désactivé par défaut : un film DMG reste synchrone).
 Tests `meta_sgb_packets` et `meta_sgb_core` passés ; projet généré d’une cartouche synthétique construit avec l’option et lancé sans écran ; aucun jeu réel essayé.
-Restent : manettes 2 à 4, affichage sur console.
+Les manettes 2 à 4 passent par `pc_frontend_players` (un enregistrement de bande par trame pour les quatre ; le fichier
+texte `--record-input` ne garde que la première) ; `meta_sgb_core` vérifie la manette 2, aucune manette réelle essayée.
+Reste : affichage sur console.
