@@ -111,9 +111,9 @@ Lecture de code sur m0boy `a801a6f2`, sans essai.
 |---|---|---|
 | **Aucun natif en campagne** | `ws.c` et les profils DOS de deepeel ne posent pas `.scout`. La règle du propriétaire demande un natif dès que possible. | Étape **1bis** pour WS, puis à la fin de l'étape 4 pour DOS : export des replis réinjecté, empreintes égales à l'instrumenté avant de créditer un apport. **Fait pour WS** (« Étape 1bis » ci-dessous) ; DOS reste. |
 | Mesure de départ | L'étape 3 parle de « coût hôte » sans référence. Elles existent : `bench_ws` 44,44 et `bench_dos` (LE) 19,29 instructions hôte par instruction invitée. Le portage WS et le DOS réel n'en ont pas. | Les relever à l'étape 1, les reporter à chaque lot ; ajouter un banc portage et un banc MZ/COM. |
-| **Fenêtre DOS à part** | `targets/dos/host/dos_host.c` crée sa propre fenêtre SDL sans `pc_frontend.h`. La règle demande une seule fenêtre pour tous les modes. | Étape 5 : passer par le module commun, puis échelle, filtres, plein écran, manettes, états et rejeu comme partout. |
+| **Fenêtre DOS à part** | Réglé : `targets/dos/host/dos_window.c` passe par `pc_frontend`. | **Fait**, états compris (« États DOS » ci-dessous). |
 | **Programmes DOS compactés** | LZEXE, PKLITE ou EXEPACK décompressent en RAM : le code exécuté n'est pas dans le fichier. « Sortir sur code inconnu » laisserait ces jeux entièrement interprétés. Aucun traitement n'est prévu. | À l'étape 4 : code en RAM gardé par ses octets, comme les variantes RAM du Z80 ; fixture qui se décompresse puis s'exécute. |
-| Périphériques DOS | Aucune carte son n'apparaît dans le runtime ; EMS et XMS non plus. Interruptions matérielles détournées par le programme (timer, clavier) non citées. | À l'étape 4 : recenser ce qu'exigent les jeux visés, écrire ce qui reste dehors ; tester des gestionnaires `INT 8` et `INT 9` installés par le programme. |
+| Périphériques DOS | EMS et XMS absents du runtime (le son passe par le pilote STK). Interruptions matérielles détournées par le programme (timer, clavier) non citées. | À l'étape 4 : recenser ce qu'exigent les jeux visés, écrire ce qui reste dehors ; tester des gestionnaires `INT 8` et `INT 9` installés par le programme. |
 | Déterminisme WS | Un `state_hash` non reproductible a été soupçonné sur `wonderswan_end_to_end`. Non revérifié ici. | À l'étape 1 : relancer le test en série (cent fois) avant de s'appuyer sur les empreintes ; corriger avec `deepeel desync` s'il diverge. **Fait** : cause trouvée et corrigée, voir les résultats. |
 | Aléatoire | `wonderswan_random` et `dos_random` existent. L'étape 2 ne dit pas de s'y appuyer. | Étendre ces deux tests aux cas listés (préfixes, alias CS:IP, REP interrompu, banques), sans en créer de parallèles. |
 | Films TAS | Aucune étape ne rejoue un film. | À l'étape 3 : un film WS de référence en fidèle et en port, sans adaptation, métadonnées par l'API TASVideos. Pour DOS, vérifier ce que deepeel sait rejouer et l'écrire. |
@@ -501,3 +501,9 @@ et un LE dont la construction échoue (annoncé), gardent l’hôte interprété
 devient `desktop` pour le générateur DOS, le projet CMake est pris dans `project/host`, et `CMake` est requis pour ce
 système. `dos_native_chain` exige la recompilation et compare deux captures avec `desync` ; `dos_native_chain` et
 `core_dos` passent. Restent pour l’étape 5 : les fonctions DOS chaudes en portage (et la traduction du mode réel).
+
+## États DOS dans la fenêtre commune — 30 décembre 2026
+
+F5 et F7 sauvent et rechargent le processeur, les services DOS, la RAM et les touches en file ; F6 choisit le slot
+(fichiers `<programme>.state[N]`). Ces trois touches ne sont plus transmises au programme. Vaut pour `dos_host` et les
+hôtes générés. Test `dos_window_state` ; `core_dos` non relancé (aucun changement dans memscan).
