@@ -2360,3 +2360,18 @@ générique (contrôle visuel d'une image toutes les 4 800 trames ; aucune parit
 Une série, machine non isolée. La couverture ne porte que sur les 36 000 premières trames : au-delà, les sites
 inconnus sont interprétés. Le critère « film rejoué en fidèle et en port sans le réadapter » de l'étape 16 est tenu
 pour la GBA avec `--polls`.
+
+### La traque DMA rejouée par `desync` (30 décembre 2026)
+
+Le lecteur généré écrit les écritures vidéo (palette, VRAM, OAM, DMA compris) avec `--evlog F`
+(`--evlog-polls A:B` pour une fenêtre), datées par le nombre de lectures de touches. Correctif DMA retiré exprès du
+port, film Minish Cap, 4 300 trames :
+
+```sh
+m0_gba ... --polls-out p.bin --evlog precise.ev      # fidèle
+m0_gba ... --polls p.bin --evlog port.ev             # portage
+deepeel desync evdiff precise.ev port.ev --counts --persist 8
+```
+
+Premier écart durable : lecture 3876, palette `0x05000000`, sans relevé manuel. Sans `--persist`, le premier écart
+(lecture 552) n’est qu’une écriture passée d’une lecture à la suivante.

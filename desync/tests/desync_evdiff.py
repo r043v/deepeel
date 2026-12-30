@@ -36,3 +36,12 @@ with tempfile.TemporaryDirectory() as root:
     out = run(1, "--counts")
     assert "first count difference: f=2 irq.serve a=00000010" in out, out
     assert "a=00000010 A=2 B=3" in out and "a=00000011 A=1 B=2" in out, out
+
+    # --persist: a count that catches up within that many frames is not a difference
+    a.write_text(irq(1, 16, 1) + irq(3, 17, 2) + irq(9, 16, 3))
+    b.write_text(irq(2, 16, 1) + irq(3, 17, 2) + irq(9, 16, 3))
+    assert "first count difference: f=1" in run(1, "--counts")
+    assert "counts identical" in run(0, "--counts", "--persist", "4")
+    b.write_text(irq(1, 16, 1) + irq(9, 16, 3))
+    out = run(1, "--counts", "--persist", "4")
+    assert "first count difference: f=3 irq.serve a=00000011" in out, out
