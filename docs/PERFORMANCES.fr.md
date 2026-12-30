@@ -99,16 +99,31 @@ interprété ; le portage saute les attentes, son chiffre est donc un coût par 
 ### Avec rendu logiciel
 
 M/trame : millions d'instructions x86 par trame. Le rendu, commun aux trois modes, domine (environ 90 % sur MSX,
-86 % sur Master System) : ces colonnes mesurent surtout l'image.
+86 % sur Master System) : ces colonnes mesurent surtout l'image. Gain : interprété / portage.
 
-| Plateforme (jeu) | Interprété | Précis | Portage |
-|---|---:|---:|---:|
-| NES (Super Mario Bros) | 2,40 | 1,77 | 1,60 |
-| MSX (Gradius 2) | 1,95 | 1,56 | 1,53 |
-| SG-1000 (Bomb Jack) | 1,86 | 1,53 | — |
-| Master System (Action Fighter) | 1,19 | 0,71 | 0,75 |
-| Game Gear (Aerial Assault) | 0,77 | 0,32 | 0,30 |
-| PC Engine (Bonk III) | 3,33 | 1,36 | bloqué |
+| Plateforme (jeu) | Interprété | Précis | Portage | Gain | Remarque |
+|---|---:|---:|---:|---:|---|
+| Game Boy (Zelda) | 0,98 | 0,51 | 0,48 | 2,0 | |
+| Game Boy Color (Crystal) | 1,29 | 0,88 | 0,90 | 1,4 | portage un peu plus cher, phase décalée |
+| SG-1000 (Bomb Jack) | 1,86 | 1,53 | 1,56 | 1,2 | phase différente |
+| Master System (Action Fighter) | 1,19 | 0,71 | 0,77 | 1,5 | portage plus cher que précis |
+| Game Gear (Aerial Assault) | 0,77 | 0,32 | 0,30 | 2,6 | |
+| MSX (Gradius 2) | 1,94 | 1,56 | 1,53 | 1,3 | images identiques |
+| NES (Super Mario Bros) | 2,40 | 1,77 | 1,71 | 1,4 | portage légèrement différent |
+| PC Engine (Bonk III) | 3,33 | 1,36 | 1,34 | 2,5 | images visuellement identiques |
+| SNES (Illusion of Gaia) | 20,27 | 9,35 | 8,22 | 2,5 | mêmes images, son différent |
+| Mega Drive (Castle of Illusion) | 4,59 | 3,60 | 3,60 | 1,3 | identiques à l'interprété |
+| Neo Geo (Top Hunter, vrai BIOS) | 13,42 | 11,16 | 11,17 | 1,2 | partiel : Z80 interprété, 68000 natif à 64 % |
+| Neo Geo Pocket (Metal Slug 2nd Mission) | 3,62 | 3,74 | 3,73 | 1,0 | jeu presque au repos, peu parlant |
+| WonderSwan (Rockman & Forte) | 3,62 | 2,04 | 1,82 | 2,0 | même hash |
+| Game Boy Advance (Super Mario World) | 28,02 | 5,22 | 5,00 | 5,6 | portage : phase décalée |
+| GP32 (Pinball Dreams) | 338,4 | 10,7 | 24,6 | 13,8 | portage 2,3 fois plus cher que précis (IRQ/FIQ en pas fidèle) |
+| Vectrex (3-D Mine Storm) | 0,66 | 0,38 | — | — | pas de portage ; build rapide : 0,37 |
+
+DOS (banc, sans LTO) : 362,6 x86 par instruction invitée en interprété, 25,8 en natif. PICO-8, Saturn et
+Cortex-M0+ : pas de mesure par jeu dans ce relevé.
+
+Les jeux sans entrée restent surtout sur leurs écrans titre et leurs démonstrations.
 
 ## Sur matériel : Gamebuino META (Game Boy)
 
