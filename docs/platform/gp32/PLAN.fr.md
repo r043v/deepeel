@@ -9,8 +9,8 @@ Voir le [plan de reprise GBA](../gba/PLAN.fr.md) pour le cœur, la recompilation
 
 ## Reprise du 30 décembre 2026
 
-Étape 10 en cours. Son et image identiques sur j59 1801–1812.
-Prochaine action — contrôler j59 1801–2200 avec `deepeel desync`. Voir le [journal](JOURNAL.fr.md)
+Étape 10 terminée. Son et image identiques sur j59 1801–2200, médias de j58 et des trois ZPK inchangés.
+Prochaine action — mesurer le coût hôte du port corrigé sur j59 1801–2200 avec `perf stat -e instructions:u` (étape 14). Voir le [journal](JOURNAL.fr.md)
 et le [contexte permanent](../RECOMPILATION-GBA-GP32.fr.md).
 
 <a id="contexte-permanent"></a>

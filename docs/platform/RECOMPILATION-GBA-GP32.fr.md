@@ -10,15 +10,18 @@ Le [modèle fidèle](../RECOMPILATION-MODELE-SATURN.fr.md) est l'oracle par déf
 défaut de traduction, puis AOT fidèle et port, mêmes entrées et même état initial. Le port peut changer le nombre de
 pas ; un écart d'image ou de son reste à expliquer même sans repli.
 
-## Reprise au 28 décembre 2026
-**30 décembre, étape 10 en cours** — Son et image identiques sur j59 1801–1812 après correction des IRQ/FIQ et limitation des passages au prochain événement. Prochaine action unique — contrôler j59 1801–2200 avec `deepeel desync`.
+## Reprise au 30 décembre 2026
 
+**Étape 10 terminée.** Son et image identiques sur les 400 trames de j59, médias de j58 et des trois ZPK
+inchangés. Pendant la transmission IIS, les IRQ/FIQ restent traduites, une instruction à la fois, et le prochain
+événement périphérique borne les passages du programme principal. Voir le [journal GP32](gp32/JOURNAL.fr.md)
+pour les mesures de memscan `22af1a9b` et m0boy `d1b9a4aa`.
 
-- Étapes 1 à 9 faites. **Étape 10 faite en partie** : IRQ et son corrigés, parité d'image de j59 non atteinte
-  (voir les écarts).
-- Étape 10 (branche `ag-gba-1228`, base memscan `755c5da4`, m0boy `03098fba`) : en port GP32, les gestionnaires IRQ
-  et FIQ s'exécutent au pas fidèle. Outils : `desync evdiff --counts`, journal `DEEPEEL_EVLOG` de `replay`.
-  Mesures dans le [journal GP32](gp32/JOURNAL.fr.md#etape-10-j59).
+**Prochaine action (étape 14 GP32)** — mesurer le coût hôte du port corrigé sur j59 1801–2200 avec
+`perf stat -e instructions:u`, à entrées et état identiques.
+
+### Historique des contrôles du 28 décembre
+
 - Contrôles : m0boy `317ecda8` (`-j1`, sans LTO, sans son ni fenêtre), 230 tests, 3 ignorés, 4
   échecs hors GP32 non rejoués sur la base : `snes_recompilation_total` et `dos_random` (délai),
   `sg1000_generated_sources_reference` (sources générées changées ; la branche ne touche pas le recompilateur),
@@ -37,17 +40,14 @@ pas ; un écart d'image ou de son reste à expliquer même sans repli.
 
 ## Écarts ouverts
 
-- **GP32 j59**, trames 1800 à 2200 : image différente dès 1811 (383 trames). À cette trame, le port exécute
-  1 607 991 instructions en une trame de 1 334 160 cycles : le fidèle bascule son image une trame plus tard. Le
-  portage abandonne ce temps par construction ; le critère de l'étape 10 « parité image » demande soit d'accepter
-  cette avance, soit de compter aussi le programme principal (ce ne serait plus un portage). Son identique jusqu'à
-  la trame 1863, demandes d'IRQ par source jusqu'à 1908.
-- **GP32, coût du port** : les gestionnaires interprétés coûtent ×1,87 en instructions hôte sur j59 (étape 14).
+- **GP32 j59**, trames 1801 à 2200 : son et image identiques. Cinq événements sur 33 506 restent décalés
+  de 26 cycles au plus, le premier à 1862. La parité audiovisuelle ne garantit pas celle des registres.
+- **GP32, coût du port** : le surcoût ×1,87 mesuré avec les gestionnaires interprétés est historique. Le coût des passages traduits avec IIS actif reste à mesurer.
 - **GBA port** : même modèle de temps ; la durée des gestionnaires n'y a pas été examinée.
 - **GBA**, fixture vidéo : 33 pixels différents à la première trame (ligne 0, colonnes 200–232), images 2 à 24 et
   son identiques ; voir l’étape 11.
-- **ZPK** Dyhard et Dungeon and Guarder : images différentes aux trames 21–26, et 18, 19, 27, 28, 35–37 (mêmes
-  trames sans la correction de l'étape 10) ; son et pixels finaux identiques.
+- **ZPK** sur la base du 30 décembre, face au fidèle, images différentes aux trames 19–21 pour Dyhard
+  et 17, 26, 35 pour Dungeon and Guarder. Aucune différence sur Little Wizard. Médias inchangés par le correctif.
 - **Carte GP32 en répertoire** : la synchronisation FAT échoue après les écritures de Little Wizard ; l'étape 8 a
   contourné par une image `.smc` directe.
 
@@ -67,7 +67,7 @@ pas ; un écart d'image ou de son reste à expliquer même sans repli.
 | Étape | Travail | Critère de sortie |
 |---|---|---|
 | **9 · GP32 puis GBA** (faite) | a. Corriger le projet GP32 autonome. b. Fixture SRAM GBA dans `tests/build_fixtures.py` : écrire un motif, fermer, relancer sans état, relire, fichiers séparés par variante. | a. `gp32_native_end_to_end` vert, suite complète lancée. b. Motif relu, fichiers identiques en fidèle et port, et une sauvegarde vide fait échouer le contrôle. |
-| 10 · GP32 (faite en partie) | j59 avec `deepeel desync` : échéances, IRQ en attente et servies par source ; correction générique. | Parité son et image sur 1801–1812 puis toute la fenêtre ; j58 et ZPK inchangés. |
+| 10 · GP32 (faite) | j59 avec `deepeel desync` : échéances, IRQ en attente et servies par source ; correction générique. | Parité son et image sur 1801–1812 puis toute la fenêtre ; j58 et ZPK inchangés. |
 | 11 · GBA | Fixture vidéo sur 24 trames : premier écart avec `deepeel desync`, DMA et limites de ligne. | Parité complète, ou première divergence publiée ; ARM/Thumb, sauvegarde et rendu logiciel/Vulkan inchangés. |
 | 12 · Conventions | `cov_loop_gba`, `cov_loop_gp32`. | (a), (b), (f) prouvés ou justifiés ; CONVENTIONS mis à jour. |
 | 13 · Coût | `bench_gba`, `bench_gp32`. | Instructions hôte par instruction invitée consignées, références enregistrées. |

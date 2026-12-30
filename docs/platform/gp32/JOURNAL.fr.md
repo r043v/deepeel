@@ -500,3 +500,55 @@ avancer le programme principal jusqu’à cet événement. Sur 1801–1812,
 sur une demande d’IRQ. `cmp` confirme les fichiers media.tsv et pixels.
 Port 2 512 252 pas, référence 16 009 920, aucun repli ni exception.
 Test ciblé test_s3c2400_port réussi. Fenêtre longue et témoins encore à vérifier.
+
+### Étape 10 — parité j59 sur 400 trames, 30 décembre 2026
+
+memscan `22af1a9b`, m0boy `e22014d6` avec les deux corrections locales
+décrites ci-dessus. Même état et mêmes entrées, pilotes SDL factices.
+Dans deux répertoires séparés, pour la référence interprétée et le port,
+`GP32_VERIFY_MEDIA=1 DEEPEEL_EVLOG=irq.ev replay "$J" - ../checkpoint.state ../inputs 2200`.
+Avec `deepeel desync evdiff longref/irq.ev longport/irq.ev --no-pc --kinds`
+puis successivement `frame.audio`, `frame.pixels` et `frame.lcd`, 400 événements
+identiques par catégorie, dates comprises. `cmp` confirme media.tsv, pixels
+et eeprom. Référence 533 664 000 pas, port 100 971 817, sans repli ni exception.
+
+Avec `--counts`, 7 857 prises et 39 fusions pour chacune des sources 10 et 11
+dans les deux modes. Avec `--no-pc --no-value`, 5 dates différentes sur 33 506,
+écart maximal de 26 cycles, première prise décalée à 1862 (source 10).
+Le test ciblé `test_s3c2400_port` passe aussi avec le nouveau contrôle d’un
+passage sans accès périphérique qui atteint l’échéance. Témoins à rejouer.
+
+### Étape 10 — témoins du 30 décembre 2026
+
+Même base m0boy `e22014d6`, outils memscan `22af1a9b`. Essai écarté :
+limiter tous les passages changeait notamment la trame 19 de Dyhard et
+la trame 17 de Dungeon and Guarder. La correction s’applique désormais
+pendant la transmission IIS, qui impose des échéances audio. IIS inactif,
+le port garde ses passages IRQ/FIQ de 256 instructions et son horloge antérieure.
+
+Commandes dans `/tmp/j59` : `bash prep`, `bash check j58`, `bash check dy du lw`,
+`bash validate`. Pour reproduire, reprendre les entrées du jalon 58 (320 pendant
+12 trames sur 50) et `replay "$J" - --checkpoint inputs 600`, fin 606. Pour chaque
+ZPK extrait hors dépôt, entrées nulles, `M0_GP32_CARDS="$PWD/cards" replay game.zpk - --checkpoint inputs 10`,
+`python3 sync_card.py build cards/game base.smc`, copie par essai et
+`GP32_VERIFY_MEDIA=1 DEEPEEL_EVLOG=irq.ev replay game.zpk test.smc checkpoint.state inputs 40`.
+Même C de `emit --port` pour les deux versions du runtime, mêmes options que j59.
+Comparaison `deepeel desync evdiff orig/irq.ev gate/irq.ev --no-pc --kinds frame.audio,frame.pixels`
+et `cmp` des fichiers media.tsv, pixels, eeprom et card.hash si présent.
+
+- j58 : 12 événements média identiques, SDRAM, registres finaux et CPSR inchangés.
+  Les pas passent de 471 907 à 633 877. Avec `--no-pc --no-value` face au fidèle,
+  499 dates identiques, contre 21 décalages auparavant (145 cycles au plus).
+- Dyhard, Dungeon and Guarder et Little Wizard : 60 événements média identiques
+  chacun avant/après, journaux complets et SDRAM identiques par `cmp`. Face au fidèle,
+  images différentes à 19–21, puis 17, 26, 35, puis aucune respectivement.
+  Ces écarts mesurés sur la base actuelle diffèrent de ceux du 28 décembre.
+  Replis inchangés (3 932, 206, 0), aucune exception.
+- j59 rejoué avec la condition IIS : mêmes résultats sur 12 et 400 trames.
+  `cmake --build build --target test_s3c2400_port -j2` et
+  `build/runtime/test_s3c2400_port` réussis, IIS actif et inactif.
+
+**Clôture de l’étape 10.** Outils memscan `22af1a9b`, correctif et test m0boy
+`d1b9a4aa` sur `3f8d7e51`. Entre la base des mesures et cette publication,
+`git diff --name-only e22014d6 3f8d7e51 -- targets/gp32 recompiler/src/system/gp32_aot.cpp`
+ne liste aucun changement. Aucun essai de coût ni suite complète à cette étape.
