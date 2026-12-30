@@ -1254,7 +1254,7 @@
      update_due();
      P.evt_dirty = 1;
  }
-@@ -1109,10 +1118,108 @@
+@@ -1109,14 +1118,112 @@
   * calls (register polls, VRAM writes) land between two transitions. */
  uint32_t gbl_ppu_due;
  
@@ -1361,9 +1361,13 @@
  }
  
 +static void lcd_enable_at(uint32_t at, int lyc_edge);
+ /* A frame of the simulated boot: nothing is shown or counted. */
+ __attribute__((weak)) void gbl_platform_boot_vblank(void) {}
+ 
  /* LCD off: a virtual frame clock (the assembly version jumps here too). */
  void gbl_ppu_vblank(void) {
      if (!gbl_booting) gbl_platform_vblank();
+     else gbl_platform_boot_vblank();
 @@ -1124,10 +1231,57 @@
  static
  #endif
