@@ -14,7 +14,8 @@ Le précis devient le mode par défaut de `--system pce` (le portage reste `--pc
 il coûte moins d'instructions hôte que l'intermédiaire. En milliards, interpréteur / intermédiaire / précis : Blazing
 Lazers 4,99 / 1,16 / 1,04 ; Bonk 4,21 / 1,01 / 0,89 ; Bomberman '93 4,45 / 1,15 / 0,83 ; Splatterhouse 4,24 / 1,57 /
 1,52 ; Neutopia 4,34 / 1,11 / 0,84 (mesures d'avant la correction `ST`). Empreinte du précis identique à
-l'interpréteur sur Bonk, Splatterhouse et Neutopia ; **Bomberman '93 diffère encore** (à traquer).
+l'interpréteur sur Bonk, Splatterhouse et Neutopia ; Bomberman '93 et Blazing Lazers concordent depuis la
+correction `ST`.
 
 ## 0.58.0
 
