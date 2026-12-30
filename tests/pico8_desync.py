@@ -842,6 +842,27 @@ __gfx__
 """)
         stat_cart = cart.read_text()
         stat_trace = capture(reference, "stat")
+        # Sound progression against femto8: which sfx and pattern each channel is at
+        # (the synths are independent, so samples are not comparable).
+        sfx = "".join("00%02x0000" % speed + "18070" * 32 + "\n" for speed in (16, 16))  # femto8 uses speed+1: equal only here
+        cart.write_text(header + """n=0
+function _draw()
+ cls(1)
+ if n==10 then music(0) end
+ if n==200 then sfx(1,3) end
+ if n==340 then music(-1) end
+ if n!=10 and n!=200 and n!=340 then -- femto8 applies a command at the next audio render
+  for i=0,3 do pset(stat(46+i)+40,i*2,7) end -- femto8's stat(50..53) is in samples
+  pset(stat(54)+40,20,8)
+  pset(stat(57) and 1 or 2,22,9)
+ end
+ n+=1
+end
+__gfx__
+__sfx__
+""" + sfx + "__music__\n00 00424344\n01 00424344\n02 01424344\n")
+        audio_cart = cart.read_text()
+        audio_trace = capture(reference, "audiostat")
         # sspr under clip, camera, flips and scales; a fill pattern leaves sprites and text alone.
         cart.write_text(header + """n=0
 for y=0,15 do for x=0,15 do sset(x,y,(x+y*3)%16) end end
@@ -1001,6 +1022,7 @@ __gfx__
             ("spans", spans_cart, spans),
             ("env", env_cart, env_trace),
             ("stat", stat_cart, stat_trace),
+            ("audiostat", audio_cart, audio_trace),
             ("sspr", sspr_cart, sspr_trace),
             ("spr", spr_cart, spr_trace),
             ("meta_yield", meta_yield_cart, meta_yield),

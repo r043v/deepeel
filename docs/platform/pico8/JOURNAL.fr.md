@@ -898,3 +898,14 @@ Choix comparé à l’ancien balayage par une assertion temporaire sur une carto
 ## 2026-12-30 — P14 — avis MIT de femto8 dans les projets générés
 
 Les fonctions Lua de l’API de femto8 sont compilées dans chaque projet ; le générateur écrit désormais `LICENSE-femto8.txt` à côté, sur toutes les cibles. CTest `pico8_native_end_to_end` réussi (présence contrôlée sur le projet META).
+
+<a id="p14e"></a>
+## 2026-12-30 — P14 — progression du son comparée à femto8
+
+Les synthétiseurs sont indépendants, donc les échantillons ne sont pas comparés. Le scénario audiostat de `tests/pico8_desync.py` affiche `stat(46..49)`, `stat(54)` et `stat(57)` et les compare à femto8. Il a trouvé **`stat(57)` rendu comme le nombre 0, vrai en Lua** : c’est maintenant un booléen.
+
+Il a aussi conduit à la durée des notes : PICO-8 compte `speed × 183` échantillons à 22 050 Hz par note ([wiki](https://pico-8.fandom.com/wiki/Memory)), le natif comptait `(speed + 1) / 128` s, comme femto8. Les deux coïncident à la vitesse 16 ; à la vitesse 4 le natif était 18 % trop lent, à la vitesse 1 1,9 fois trop lent. Corrigé ; pas de mesure sur un vrai PICO-8, pas d’écoute.
+
+Limites du scénario, toutes du côté de la comparaison : femto8 n’applique une commande qu’au rendu audio suivant (les trames de commande sont masquées) ; son `stat(50..53)` rend des échantillons et non un numéro de note ; les sfx sont à la vitesse 16 ; la musique est coupée à la trame 340, car femto8 reboucle vers la trame 380 au lieu de 392 (**non expliqué**). `stat(26)` et `stat(56)` (ticks de musique) restent à 0 en natif.
+
+Commande : `python3 -B tests/pico8_desync.py --generator …/m0recomp --deepeel … --lib …/libdsy4.a --femto ../femto8` : tous les scénarios réussis. CTest `pico8_native_end_to_end` réussi.
