@@ -27,7 +27,7 @@ aléatoire commune ; détail au journal). Ne plus prolonger ce contrôle.
 Fait (m0boy, `tests/m68k_vectors_test.c`) : interpréteur contre les vecteurs indépendants SingleStepTests
 (clone hors dépôt, `-DM68K_VECTORS_DIR=…/v1`), 0 faux sur 261 894 hors erreur d'adresse. Exception de privilège
 (vecteur 8) dans l'interpréteur et le C produit ; formes en RAM Saturn en modes superviseur et utilisateur, tranches
-longues. Vecteur 3 en cours (48 194 cas restants), voir `../m0boy/docs/M68K.fr.md`.
+longues. Vecteur 3 en cours (47 580 cas restants), voir `../m0boy/docs/M68K.fr.md`.
 
 Fait : Sonic 1 (REV00), natif contre `--interp` par `deepeel desync`, fidèle et portage : attract sur 3000 trames et
 entrées du film 5121M (résolu par `tasdb emu`, BizHawk 2.8) sur 6000 trames, aucun écart, aucun repli. La
@@ -41,8 +41,8 @@ Fait (m0boy `3260f30e`) : ordre des trames synchrones corrigé (PC bas, SR, PC h
 Fait (m0boy `fa9d2d63`, `31febf10`) : MOVE.L et MOVEM.L vers -(An), 147 et 157 écarts éliminés, formes MD et Neo Geo validées.
 Fait : unaires, ADD, SUB, AND, OR, EOR, EORI, ADDX et SUBX longs en mémoire. Avec `5f97f37f`, les 30 850 écarts
 d’ordre sont éliminés et toute régression hors vecteur 3 fait échouer `m68k_vectors_test`.
-Fait (`dc95e245`) : 45 134 lectures de données, 2 446 écritures et 8 026 lectures d’instruction fautives.
-Fait : BRA/Bcc (`de3221fa`), BSR (`d190fe2f`), DBcc (`81126441`), JMP (`df56dbfe`), JSR (`3c7ad866`), RTS (`92b07fc8`), RTR (`da8c138e`), 7 412 cas conformes. Suite M3 : RTE impair dans les deux chemins.
+Fait : BRA/Bcc, BSR, DBcc, JMP, JSR, RTS, RTR et RTE (`43180179`). Les 8 026 lectures d’instruction fautives concordent.
+Restent 45 134 lectures et 2 446 écritures de données. Suite M3 : TST.W (993 cas) et TST.L (976) dans les deux chemins.
 Reste aussi la première trame de rupture des films contre leur émulateur (MD et Neo Geo).
 Hors étapes, limite de M2 : le 68000 copié en WRAM reste interprété. Le traduire demande une base d'adresse à
 `emit_m68k_ram` (sa table d'entrées part de 0) et des lignes de couverture portant les octets, côté `md_pc` et deepeel.

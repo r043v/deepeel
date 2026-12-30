@@ -1628,3 +1628,12 @@ Sur 317 500 vecteurs, 261 894 identiques, 0 inversion, 0 faux et 55 606 erreurs 
 - SingleStepTests `64b25311`, `../m0boy/build/bin/m68k_vectors_test --show 2 output/m3-stream` sur 127 fichiers. RTR passe de 0 à 1 215 exceptions conformes sur 1 215.
 - 261 894 cas ordinaires sans écart, 7 412 erreurs d’adresse conformes sur 55 606, ordre compris. Il en reste 48 194.
 - `ctest --test-dir build -j3 -R '^m68k_(runtime|forms_md|forms_ng)$' --output-on-failure` réussit (3/3, 55,60 s). Restent les 614 cibles impaires de RTE et les accès de données.
+
+### 30 décembre 2026 — M3, RTE vers une adresse impaire
+- Départ deepeel `b8261a98`, m0boy `da8c138e`. Correction m0boy `43180179`.
+- Interpréteur et C généré restaurent le SR avant le vecteur 3. La trame sur pile superviseur conserve le mode restauré et le PC à +2, pour 70 cycles hors attentes.
+- `ninja -C build -j6 m68k_runtime_test m68k_vectors_test m68k_forms_md_test m68k_forms_ng_test` dans m0boy.
+- SingleStepTests `64b25311`, `../m0boy/build/bin/m68k_vectors_test --show 2 output/m3-stream` sur 127 fichiers. RTE passe de 0 à 614 exceptions conformes sur 614.
+- Les 8 026 lectures d’instruction fautives concordent, ordre compris. Le test vérifie désormais toute la catégorie FETCH. Aucun écart sur les 261 894 cas ordinaires.
+- Restent 47 580 accès de données fautifs. Prochain groupe proposé pour isoler les lectures sans écriture de résultat, TST.W et TST.L (1 969 cas).
+- `ctest --test-dir build -j3 -R '^m68k_(runtime|forms_md|forms_ng)$' --output-on-failure` réussit (3/3, 58,40 s).
