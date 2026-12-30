@@ -1527,3 +1527,11 @@ Dans m0boy, `ninja -C build -j6 m68k_runtime_test m68k_vectors_test m68k_forms_m
 `build/bin/m68k_vectors_test --show 0 DIR_V1` (SingleStepTests `64b2531`) donne 1 529 CLR.L identiques hors 971 erreurs d’adresse. Les 126 autres fichiers restent inchangés.
 Total 253 830 identiques, 8 064 inversions, 0 faux et 55 606 erreurs d’adresse à part.
 `ctest --test-dir build -j3 -R '^m68k_(runtime|forms_md|forms_ng)$' --output-on-failure` passe 3/3 en 55,24 s.
+
+## 30 décembre 2026 — M3, NEG.L, NEGX.L et NOT.L en mémoire
+
+Départ deepeel `fe1ee250`, m0boy `d4061631`. Correctif m0boy `181129f0`. Écriture commune avec CLR.L. Tests du débordement, du zéro cumulatif, de X et du post-incrément.
+Dans m0boy, `ninja -C build -j6 m68k_runtime_test m68k_vectors_test m68k_forms_md_test m68k_forms_ng_test`.
+`build/bin/m68k_vectors_test --show 0 DIR_V1` (SingleStepTests `64b2531`) élimine 1 141 écarts NEG.L, 1 152 NEGX.L et 1 066 NOT.L. Les 124 autres fichiers restent inchangés.
+Total 257 189 identiques, 4 705 inversions, 0 faux et 55 606 erreurs d’adresse à part.
+`ctest --test-dir build -j3 -R '^m68k_(runtime|forms_md|forms_ng)$' --output-on-failure` passe 3/3 en 55,19 s.
