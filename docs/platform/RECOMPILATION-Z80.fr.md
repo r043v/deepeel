@@ -513,3 +513,5 @@ Flicky et Girl’s Garden rejoués : les instructions interprétées ne viennent
 relevée, images et son égaux à `--interp` à 1 800 trames). Ce sont les instructions dans l’ombre d’un `EI`, que le
 code généré confie exprès à l’interpréteur : Flicky `$0D5E` (`DJNZ` après `EI`, 2 810 fois), `$038E` et `$0395` ;
 Girl’s Garden `$00E9` (`HALT` après `EI`, 946 fois). Environ 1,6 instruction par trame au plus : rien à traduire.
+
+**30 décembre 2026 — deux modes.** SG-1000, SMS, Game Gear et MSX génèrent désormais le mode précis par défaut (`--meta-precise` reste accepté) ; `--port` reste le mode rapide, l’intermédiaire n’est plus produit sans option. Vérifié : `z80_fidelity_sms`. Les autres cibles du groupe n’ont pas été relancées.
