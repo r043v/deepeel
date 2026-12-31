@@ -1247,3 +1247,37 @@ deux premiers aux deux périodes. Après soustraction des bases ELF
 (0x3c55b0, 2 036 octets). Les deux rejeux donnent 100 971 817 pas,
 zéro repli, zéro exception, médias et vblanks identiques. Aucun changement
 moteur, j58 et ZPK non rejoués pour ce profil.
+
+### 31 décembre 2026 — Étape 14, contrôles SDRAM des transferts multiples
+
+memscan `e4afc6ee`, m0boy `60d11060` à jour après pull --ff-only.
+Réutilisation des profils active de j59 1801–2200 dans /tmp/j59/window14.
+Binaire identique à celui des captures (identifiant ELF
+714511afe68e0bd31be9a98c759761e91f5dc4dd).
+
+```sh
+cmp ../port/replay ../active/replay
+readelf -n ../active/replay
+objdump -d --no-show-raw-insn --start-address=0x3c55b0 --stop-address=0x3c5da4 ../active/replay > active.asm
+python3 active-ip.py
+python3 active-ranges.py
+```
+
+Soustraire les bases ELF du jalon précédent aux IP des deux active-*.txt.
+Limiter à la copie de app.part002.c (1 387 et 2 839 échantillons).
+Plages sélectionnées, préfixe 0x3c5 omis, fin exclue.
+
+| Plage | Opération | 1 000 003 | 500 009 |
+|---|---|---:|---:|
+| 7c5–7e2 | Préparation de l’accès | 47 (3,39 %) | 107 (3,77 %) |
+| 7e2–825 et 928–94f | Alignement et contrôles SDRAM | 409 (29,49 %) | 910 (32,05 %) |
+| 94f–99b | Transfert direct et boutisme | 240 (17,30 %) | 474 (16,70 %) |
+| 825–85c | Appel du chemin lent | 0 | 0 |
+| 898–8b2 | Avancement et sélection du bit | 43 (3,10 %) | 68 (2,40 %) |
+
+La préparation et les contrôles réunis représentent 32,88 et 35,82 %.
+Le décalage possible de l’IP interdit d’attribuer ce coût à un branchement
+précis ou d’en déduire le gain réalisable. Garder les contrôles par mot
+si la plage complète ne peut être validée, y compris en cas de débordement.
+Pour un masque vide, distinguer le seul mot transféré des 64 octets de
+mise à jour de la base. Aucun changement moteur ni nouveau rejeu.
