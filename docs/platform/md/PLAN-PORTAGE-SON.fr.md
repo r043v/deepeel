@@ -228,8 +228,17 @@ La table des mesures par jeu (étape 0) n'a pas été reprise sur le cœur final
 | Streets of Rage | 8 118 | 12 416 129 | différent |
 | Ristar | 38 921 | 5 493 204 | différent |
 
-Le son de ces trois jeux n'est pas comparé (le harnais ne sort pas de WAV). Sonic 3 : exploration non terminée dans
+Son comparé (`md_host --wav`, fenêtres de 100 ms, portage contre `--interp`) :
+
+| jeu | cosinus spectral moyen | minimum | niveau moyen |
+|---|---|---|---|
+| Castle of Illusion | 0,997 | 0,935 | 1,000 |
+| Streets of Rage | 0,999 | 0,935 | 1,001 |
+| Ristar | 0,998 | 0,906 | 1,000 |
+
+Sonic 3 : exploration non terminée dans
 le délai, non mesuré.
 
-Reste : minuteries du YM2612 ; comparer le son sur ces jeux.
+Les minuteries du YM2612 sont déjà calculées par sauts datés (`md_ym_timers_jump`, 30 décembre) : rien à ajouter en
+portage. Plan clos, hors mesure sur AKA.
 
