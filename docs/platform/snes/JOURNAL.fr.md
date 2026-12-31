@@ -389,3 +389,33 @@ locales hors SNES. Fetch effectué, ne pas écraser le travail Mega Drive. Pause
 Après reconstruction de deepeel, `desync audible` sur la référence et l’ancien fixed.dsy signale
 automatiquement la trame 18, registre $6D, écriture 0 (code retour 1), avant $0D aux trames 20/22.
 Même commande avec build/tcall.dsy conforme (code retour 0).
+
+## 31 décembre 2026 — Actraiser, écho direct 8 bits (m0boy 5adb72b8)
+
+m0recomp reconstruit avant et après depuis 00670bc9. Sur la couverture existante, 2 965 instructions
+65816 et 401 régions. Six boucles CMP $2140 / BNE en mode 8 bits sont fusionnées, dont deux précédées
+d’un STA direct. Le point de reprise reste la comparaison. Les autres motifs et largeurs gardent le bus.
+L’API échange les octets avec la boîte aux lettres du pilote au même instant que le bus. Le décodage
+des commandes reste observateur. Aucune avance du SPC, aucun remplacement des transferts 16 bits.
+
+Sur 1 800 trames sans rendu, SDL factice, 35 envois et 89 643 lectures directes dont 30 163 échos
+concordants. Avec `--io-log /dev/null`, zéro accès direct. Témoin avant modification, chemin direct et
+repli ont les mêmes empreintes run ec719440, image e5c51dc5, audio aef3ad51. `desync audible` confirme
+175 411 écritures DSP sur 86 registres à la même trame, écart de niveau nul et spectre 1,0000.
+8 520 883 pas SPC traduits et 903 797 interprétés. Mesures locales dans build/s7base et build/s7test.
+
+**Échec face au fidèle** avant et après modification. Première écriture divergente à la trame 7,
+$0C, puis niveau hors tolérance à la trame 117. La mesure sans couverture CPU reste distincte.
+Prochaine expérience dans le [plan](PLAN-PORTAGE-SON.fr.md).
+
+Reproduction avec game.cov et game.spx de la campagne précédente et référence dans /tmp/s6pc/ref.
+Générer avec `--snes-port --coverage game.cov --spx game.spx`, CMake sans LTO, Release -O1, -j2.
+Pour régénérer aussi la couverture, le script accepte désormais la commande suivante (syntaxe vérifiée,
+étapes de comparaison exécutées séparément, retour non nul attendu face au fidèle).
+
+```sh
+SNES_CPU_COVERAGE=1 bash tools/snes_sound_port.sh build/deepeel ../m0boy/build/bin/m0recomp "$refs" "$out" ~/Téléchargements/Actraiser.smc
+```
+
+Pas d’écoute ni de suite complète. Rebase deepeel effectué. Rebase m0boy bloqué par des modifications
+locales hors SNES, aucun push. Pause.

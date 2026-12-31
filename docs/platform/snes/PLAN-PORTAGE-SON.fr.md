@@ -25,10 +25,15 @@ prochaine action vérifiable). Modèle général : [RECOMPILATION-PORTAGE.fr.md]
 à l’API du pilote, acquittements compris. En portage, juger le son à l’oreille et avec `desync audible`.
 Le fidèle reste l’oracle. Aucun traitement propre à une ROM.
 
-**Prochaine action vérifiable.** Reconstruire m0recomp avec m0boy 00670bc9. Sur Actraiser, mesurer
-avec `--coverage` et `--spx` les envois et acquittements du 65816, puis remplacer une séquence reconnue
-par un appel direct au pilote. Compter les séquences et accès évités, contrôler le repli si le protocole
-ne correspond pas et comparer 1 800 trames avec `deepeel desync audible`.
+**Prochaine action vérifiable.** Isoler avec `desync audible` l’avance du portage CPU sur Actraiser.
+Avec `--coverage --spx`, le premier écart DSP est à la trame 7 ($0C) avant et après le shunt.
+Réduire la couverture 65816 par lots pour identifier la première attente en cause, comparer au fidèle
+sur 1 800 trames puis étendre l’API aux transferts 16 bits. Ne pas avancer le SPC artificiellement.
+
+**Jalon m0boy 5adb72b8.** m0recomp reconstruit. Envoi et attente d’écho 8 bits par boîte aux lettres
+directe, 89 678 accès au bus évités sur Actraiser. Résultat identique au portage CPU précédent et au
+repli forcé. Le pilote lit encore les octets via les latches SPC. Les commandes de haut niveau restent
+à traduire. Voir la dernière entrée du journal pour reproduire et distinguer les deux références.
 
 ### État et ordre de travail
 
@@ -39,7 +44,7 @@ ne correspond pas et comparer 1 800 trames avec `deepeel desync audible`.
   le bus. Le compteur « api reads » ne prouve aucun shunt. m0boy 5a99d443 corrige la lecture de l’opérande,
   compacte les régions de NOP et corrige la décimale du pourcentage.
 - Terranigma conforme après traduction des 16 TCALL (00670bc9). Restent les replis IPL, chargement et code réécrit.
-  Remesurer avec `--coverage` côté CPU avant de remplacer les séquences 65816. Reconnaître les trois
+  Reconnaître les trois
   pilotes Quintet séparément par protocole, commencer par Actraiser. Conserver le dialogue pour les inconnus.
 - Une avancée par session, mettre à jour ce plan et le [journal](JOURNAL.fr.md), commiter puis faire une pause.
   [Archive des expériences et critères](HISTORIQUE-PORTAGE-SON.fr.md).
