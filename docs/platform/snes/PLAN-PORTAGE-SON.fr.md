@@ -25,15 +25,21 @@ prochaine action vérifiable). Modèle général : [RECOMPILATION-PORTAGE.fr.md]
 à l’API du pilote, acquittements compris. En portage, juger le son à l’oreille et avec `desync audible`.
 Le fidèle reste l’oracle. Aucun traitement propre à une ROM.
 
-**Prochaine action vérifiable.** Isoler avec `desync audible` l’avance du portage CPU sur Actraiser.
-Avec `--coverage --spx`, le premier écart DSP est à la trame 7 ($0C) avant et après le shunt.
-Réduire la couverture 65816 par lots pour identifier la première attente en cause, comparer au fidèle
-sur 1 800 trames puis étendre l’API aux transferts 16 bits. Ne pas avancer le SPC artificiellement.
+**Prochaine action vérifiable.** Préserver le temps des longues boucles natives de mise à zéro
+WRAM (STZ abs,X 16 bits, INX, INX, BNE). Tenir compte du budget et sortir aux événements CPU
+sans avancer artificiellement le SPC. Vérifier séparément puis ensemble les deux boucles avec
+`SNES_CPU_PC_RE` (journal), viser la première écriture DSP $0C à la trame 19. Refaire 1 800
+trames avec couverture complète et isoler ensuite le décalage résiduel avant les transferts 16 bits.
+
+**Diagnostic Actraiser.** Avec la seule page $02:C3xx traduite, $0C arrive à la trame 7.
+Les boucles $02:C3D0 et $02:C3E2 traduites isolément donnent chacune la trame 13.
+En excluant toute la page, premier écart hors tolérance $0D trame 23 et PCM divergent
+trame 117. Les attentes d’écho ne suffisent donc pas à expliquer le décalage.
 
 **Jalon m0boy 5adb72b8.** m0recomp reconstruit. Envoi et attente d’écho 8 bits par boîte aux lettres
 directe, 89 678 accès au bus évités sur Actraiser. Résultat identique au portage CPU précédent et au
 repli forcé. Le pilote lit encore les octets via les latches SPC. Les commandes de haut niveau restent
-à traduire. Voir la dernière entrée du journal pour reproduire et distinguer les deux références.
+à traduire. Voir le journal pour reproduire et distinguer les deux références.
 
 ### État et ordre de travail
 
@@ -60,4 +66,4 @@ repli forcé. Le pilote lit encore les octets via les latches SPC. Les commandes
 | Yoshi’s Island (USA) | 11,82 % | 0,030 | 0,9898 | conforme |
 
 Parts recalculées sur les nombres de pas. Seuils de niveau 0,15 et de spectre 0,95.
-Seul Terranigma a été remesuré après TCALL. Voir les deux dernières entrées son du journal.
+Seul Terranigma a été remesuré après TCALL. Voir les mesures SPC du journal.

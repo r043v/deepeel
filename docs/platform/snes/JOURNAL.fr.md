@@ -419,3 +419,35 @@ SNES_CPU_COVERAGE=1 bash tools/snes_sound_port.sh build/deepeel ../m0boy/build/b
 
 Pas d’écoute ni de suite complète. Rebase deepeel effectué. Rebase m0boy bloqué par des modifications
 locales hors SNES, aucun push. Pause.
+
+## 31 décembre 2026 — Actraiser, avance au démarrage du portage CPU
+
+Base deepeel c1f489d5, m0boy 5adb72b8 inchangé. Comparaison par lots de couverture avec
+le même game.spx. Référence courte reconstruite avec snes_host --interp --no-render --frames 200,
+DEEPEEL_REF_PIPE, puis desync ingest --aligned. Sur les projets de mesure, seul snes_gen.c
+est recompilé à -O0 et relié aux objets communs -O1. Avec desync audible --ports 0c,
+la première écriture de valeur $60 arrive à la trame 19 en fidèle, 7 pour la seule page
+$02:C3xx (63 instructions), 13 pour chacune des deux boucles prise isolément. Il s’agit
+d’effacements WRAM sans décompte de cycles dans le portage. La seule page $02:99xx
+avec 76 659 interrogations directes donne 19. Ces mesures concernent le premier envoi DSP.
+
+Contre-épreuve sur 1 800 trames, couverture complète sauf $02:C3xx, référence /tmp/s6pc/ref.
+desync audible donne le premier écart hors tolérance à la trame 23 ($0D, écriture 25),
+niveau 1 et spectre 0 à 117. Les 89 657 accès évités ne rétablissent pas la chronologie.
+Aucun changement du pilote ou de l’horloge dans cette étape.
+
+Reproduction longue avec le nouveau filtre de tools/snes_sound_port.sh, prioritaire sur
+SNES_CPU_COVERAGE. Pour isoler chaque boucle, ne garder qu’une des alternatives de la regex.
+La sélection retient tous les contextes du PC, les lignes sans PC et le SPC complet.
+
+```sh
+SNES_CPU_PC_RE='^02c3(d[0345]|e[2567])$' bash tools/snes_sound_port.sh build/deepeel ../m0boy/build/bin/m0recomp "$refs" "$out" ~/Téléchargements/Actraiser.smc
+```
+
+Après reconstruction (TMPDIR=$PWD/build/s6tmp cmake --build build --target deepeel -j2),
+desync audible signale automatiquement le sens et l’amplitude du premier décalage à valeur
+identique et compte les ports présentant cette même paire de trames au même rang dans A et B.
+Vérifié sur 14 ports, avance de 6 puis 12 trames, retard de 12 en inversant les captures,
+référence contre elle-même conforme. bash -n et filtre testé (12 entrées). Commande longue
+ci-dessus non rejouée intégralement. Pas d’écoute ni de suite complète. Rebase deepeel à jour,
+m0boy toujours bloqué par les modifications locales hors SNES. Aucun push. Pause.

@@ -5,6 +5,8 @@
 # translated sound driver and block DSP from changes in CPU translation.
 # SNES_CPU_COVERAGE=1 also translates the covered CPU code and checks the
 # direct sound path against the same executable with I/O logging enabled.
+# SNES_CPU_PC_RE selects instruction PCs (lowercase hex without @, variable
+# width) for a differential run. Keep data and the entire SPC export.
 set -euo pipefail
 if (( $# < 5 )); then
     echo "Usage: $0 DEEPEEL M0RECOMP REF_DIR OUT_DIR ROM..." >&2
@@ -32,7 +34,17 @@ for rom in "$@"; do
     "$dp" snes explore "$rom" --attract-frames 1800 --attract-min 600 --attract-stall 600 \
         --max-total 20000000 --cov "$dir/game.cov" --spx "$dir/game.spx" > "$dir/explore.log" 2>&1
     cpu=()
-    if [[ ${SNES_CPU_COVERAGE:-0} == 1 ]]; then
+    if [[ -n ${SNES_CPU_PC_RE:-} ]]; then
+        awk -v re="$SNES_CPU_PC_RE" '
+            $5 !~ /^@/ { print; next }
+            substr($5, 2) ~ re { print; found=1 }
+            END { if (!found) exit 1 }
+        ' "$dir/game.cov" > "$dir/subset.cov" || {
+            echo "Invalid or empty CPU selection: $SNES_CPU_PC_RE" >&2
+            exit 1
+        }
+        cpu=(--coverage "$dir/subset.cov")
+    elif [[ ${SNES_CPU_COVERAGE:-0} == 1 ]]; then
         cpu=(--coverage "$dir/game.cov")
     fi
     "$recomp" --system snes "$rom" --target desktop --output "$dir/project" \

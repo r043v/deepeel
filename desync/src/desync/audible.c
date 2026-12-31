@@ -244,8 +244,29 @@ int dp_desync_audible(int argc, char **argv) {
             first_write = k;
         }
     }
-    if (first_port != MAX_PORT)
+    if (first_port != MAX_PORT) {
         printf("earliest write mismatch: frame %u, port %02X, write %zu\n", first_frame, first_port, first_write);
+        // Distinguish an early batch of identical writes from a changed value.
+        const Port *a = &side[0].port[first_port], *b = &side[1].port[first_port];
+        if (first_write < a->n && first_write < b->n &&
+            a->w[first_write].value == b->w[first_write].value) {
+            const uint32_t x = a->w[first_write].frame, y = b->w[first_write].frame;
+            unsigned group = 0;
+            for (unsigned p = 0; p < MAX_PORT; p++) {
+                const Port *u = &side[0].port[p], *v = &side[1].port[p];
+                const size_t n = u->n < v->n ? u->n : v->n;
+                for (size_t i = 0; i < n; i++) {
+                    if (u->w[i].frame > x || v->w[i].frame > y) break;
+                    if (u->w[i].frame == x && v->w[i].frame == y && u->w[i].value == v->w[i].value) {
+                        group++;
+                        break;
+                    }
+                }
+            }
+            printf("timing: B is %u frame(s) %s (A %u, B %u), same value at the same write index on %u port(s)\n",
+                   x > y ? x - y : y - x, x > y ? "early" : "late", x, y, group);
+        }
+    }
     printf("writes: %zu matched on %u ports, at most %u frame(s) apart\n", compared, used, worst_gap);
     printf("audible: %s\n", failed ? "DIFFERENT" : "same within tolerance");
     return failed;
