@@ -339,3 +339,31 @@ trame 60 (quatre autres) identiques ; audible dans la tolérance sur les cinq (n
 quota d'espace disque » (même `pwd` échouait), diagnostic par `df`/`du`, arbres de projets passés libérés,
 hôtes de référence déplacés dans `/tmp/e5-hosts`, dumps `.aram` et journaux gardés. Leçon : l'espace de /tmp
 est une ressource du plan — le balayage regénère tout, ne garder que les binaires et les mesures.
+
+## 31 décembre 2026 — remesure du son natif, pause
+
+deepeel ec76fc14. m0boy main était en retard de 16 commits, avec les fichiers SNES de f21cf0c7
+déjà dans l’arbre. Reprise locale exacte 91c0a04e puis correctifs 5a99d443. Réconcilier main avec
+origin/main avant publication, sans écraser les travaux Mega Drive. Aucun push à cette pause.
+
+Sur les trois Quintet, `desync audible` a détecté une rupture avec le récepteur publié. La lecture
+spécialisée sautait l’opérande. Elle passe maintenant par SMP_P8 et SMP_RD. L’export Dr. Mario contient
+une longue plage de zéros. La compilation déroulée a été interrompue sous pression mémoire. Une boucle
+native par région de NOP ramène le C généré de 47 à 3,6 Mio en conservant les entrées et les pas.
+
+Reproduction depuis memscan, après reconstruction de deepeel, m0recomp et du harnais fidèle.
+Les ROMs sont hors dépôt, les trois SMC dans ~/Téléchargements et les deux SFC dans ../m0boy/roms/snes.
+Utiliser un répertoire neuf sur le volume Windows et TMPDIR dans build (quota de /tmp atteint).
+
+```sh
+python3 tools/snes_sound_ref.py build/deepeel ../m0boy/build/bin/snes_host --frames 1800 --out "$refs" "${roms[@]}"
+bash tools/snes_sound_port.sh build/deepeel build/bin/m0recomp "$refs" "$out" "${roms[@]}"
+```
+
+Cette session a utilisé le générateur puis recompilé directement l’émetteur SPX et remplacé les sources
+corrigées dans les projets temporaires. Reconstruire m0recomp pour intégrer les derniers changements.
+Le script regroupe les commandes et refuse une référence de 600 trames. Captures dans
+`/run/media/m/Windows/snes-son/mesure-spx-1800/<jeu>/fixed.dsy`, références dans `/tmp/s6pc/ref`.
+Résultats détaillés dans le [plan](PLAN-PORTAGE-SON.fr.md). Quatre jeux conformes, toutes leurs écritures
+DSP à la même trame. Terranigma reste divergent, y compris avec une garde par plage testée séparément.
+Pas de validation à l’oreille, de suite complète ni de shunt CPU à cette étape.
