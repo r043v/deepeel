@@ -4,8 +4,8 @@ Audit initial du 28 décembre 2026. Sources de deepeel `514f5c3c` (travail en co
 
 **Décision du 28 décembre 2026 — moteur commun spécialisé à la génération.** La SNES participe au moteur commun par le graphe, les régions, les appels et l’aiguillage. Le 65C816 conserve son décodeur, sa sémantique et son émission des instructions. La NES et la PCE conservent leur socle 8 bits. L’objectif prioritaire est de réduire fortement le nombre d’instructions hôte exécutées par instruction d’origine et le temps par trame, à fidélité vérifiée.
 
-**Prochaine action — 6502-6** (traduction des versions gardées du code en RAM, puis décision SA-1). 6502-1a à 5 sont
-faits (voir les journaux). L’ordre général reste Saturn, puis GBA et GP32.
+**Plan clos au 31 décembre 2026** (6502-1a à 6, voir les journaux et la décision de clôture en fin de document).
+Prochaine action : aucune.
 
 ## Frontière du moteur commun
 
@@ -709,3 +709,12 @@ sont pas reconnus.
   traduite au-dessus de 1,5 %. Le processeur principal n'est plus le levier : le prochain gain passe par le son et la
   vidéo du portage. Dérouler les 32 pas du DSP ne gagne rien (l'édition de liens le fait déjà).
 - **Ensuite.** Un hybride fidèle (deux corps par bloc, avec et sans contrôles), sur mesures, après le portage.
+
+## Clôture de 6502-6 — 31 décembre 2026 : une décision par processeur
+
+| Sujet | Décision |
+|---|---|
+| Code en RAM (NES, SNES, PCE) | Versions gardées non entreprises : moins de 1 % des instructions sur les jeux mesurés le 30 décembre. |
+| SPC700 et DSP | Traités par leur plan propre (`snes/`, son natif). |
+| SA-1 | Non traduit, `snes_sa1_run` l’interprète. Travail restant et non une limite technique : raccorder le traducteur 65C816 avec le bus et l’ordonnancement du SA-1. Aucune cartouche SA-1 disponible pour l’essayer. |
+| Super FX | Autre jeu d’instructions : chantier séparé, non ouvert. Ce n’est pas une limite technique. |
