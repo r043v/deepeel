@@ -25,14 +25,19 @@ prochaine action vérifiable). Modèle général : [RECOMPILATION-PORTAGE.fr.md]
 à l’API du pilote, acquittements compris. En portage, juger le son à l’oreille et avec `desync audible`.
 Le fidèle reste l’oracle. Aucun traitement propre à une ROM.
 
-**Prochaine action vérifiable.** Recaler la traduction CPU sur les 11 PC
-$02:9A81–9A92 (filtre et témoins dans la dernière entrée du journal).
-Vérifier la disparition du retard $0D de 69 à 92 sur 200 trames, puis tester
-^029a, ^02(99|9a) et la couverture complète (99/112) avant la fusion du transfert.
+**Prochaine action vérifiable.** Réduire ^02(99|9a) avec snes_sound_reduce.py
+sur 200 trames (diagnostic « earliest write mismatch: frame 63, port 5C »).
+Les pages passent séparément. Vérifier ensuite la couverture complète ($5C à 59)
+avant de fusionner le transfert en appel pilote.
+
+**Jalon m0boy e54f240c.** STA absolus directs sur les quatre ports, préparation
+des arguments recalée. Les 11 PC et ^029a passent. Sur 1 800 trames, 547 202
+accès évités, direct et bus identiques. Aucun gain mesuré (+3,7 % de temps CPU
+utilisateur en direct). Écart au fidèle inchangé. Voir le journal.
 
 **Réduction CPU.** `tools/snes_sound_reduce.py` resserre la sélection autour
-d’un diagnostic de `desync audible`. Les 11 PC suffisent à reproduire le retard
-sans aucun accès direct. Enlever une borne le masque. Aucun changement du moteur.
+d’un diagnostic de `desync audible`. Avant e54f240c, les 11 PC suffisaient à reproduire le retard
+sans aucun accès direct. Enlever une borne le masquait.
 
 **Jalon m0boy 180f15d0.** Parcours de blocs 16 bits recalé. Page $02:99
 conforme seule sur 200 trames. En couverture complète, direct et bus identiques,

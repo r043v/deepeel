@@ -621,3 +621,31 @@ $0D rang 229 à 92 au lieu de 69 sur neuf ports, puis $00 à 145 contre 147.
 Le shunt des accès n’est donc pas nécessaire pour déclencher ce retard.
 Aucun nouveau chrono. Rebase deepeel à jour, m0boy bloqué par les changements
 locaux laissés intacts. Pause après commit local.
+
+## 2026-12-31 — m0boy e54f240c, arguments directs et cadence CPU
+
+STA absolu 8 ou 16 bits entièrement compris dans $2140–$2143 en banque E/S.
+Conserver les deux bits de port et les accès ordonnés. Décompter la préparation
+contiguë des arguments (INY, TAX, LDA [dp],Y, CPX immédiat, LDA immédiat,
+ROL A) et leur dépôt hors $2140, avec repli à la limite du budget.
+
+Après reconstruction m0recomp -j2 et copie de snes_cpu.c dans le projet de test,
+`bash build/s9/mailprobe mail`, Actraiser 200 trames. Les 11 PC (37 envois)
+et ^029a (12 804 envois, 90 178 lectures) passent en direct et via le bus,
+11 959 écritures synchrones sur 58 ports face au fidèle. ^02(99|9a) diverge
+encore, $5C rang 382 à 63 (FF fidèle, 00 portage), $00 à 145 contre 147.
+
+`bash build/s9/mailtest`, 1 800 trames sans rendu, audio factice. Direct et
+--io-log /dev/null identiques, hash 6baec1e2, 174 731 écritures synchrones
+sur 78 ports. 91 074 envois et 456 128 lectures directs. desync audible entre
+walkall et mailall conforme à une trame près, niveau max 0,045, spectre min
+0,9779. Face au fidèle, $5C rang 320 à 59 contre 60, $00 à 126 contre 147,
+PCM hors tolérance à 125.
+
+Comparaison locale -O1, même portage CPU, bus forcé sans journalisation,
+8 passages alternés par variante dont 2 de chauffe. Médianes bus puis direct
+de build/s9/bench, 2,785 et 3,115 s murales (+11,8 %, forte dispersion).
+Seconde série build/s9/benchcpu, 2,398 et 2,487 s CPU utilisateur (+3,7 %).
+Aucun gain démontré. Pas de comparaison de vitesse au fidèle, ni écoute ou suite
+complète. Rebase deepeel à jour, m0boy empêché par les changements locaux
+hors SNES laissés intacts. Commits locaux, pause.
