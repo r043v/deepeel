@@ -372,3 +372,11 @@ une couverture v1 (SG-1000 : 315 têtes retirées sur 566 retrouvées en quelque
 Game Gear, cet hôte ne rend pas d'état machine au scout : apport de couverture seulement. Comparaison d'empreintes
 natif contre instrumenté : non faite (pas d'oracle `--interp` avec état chargé sur cet hôte). Restent sans natif
 temporaire : PC Engine, SNES, Vectrex, DOS, GP32 (hôtes sans protocole d'entraînement).
+
+### 2026-12-31 — P6bis : PC Engine, pas d'instantanés tels quels
+
+L'état d'exploration PCE (`PceBridgeState`, `src/mach/pcemach.c`) suit la boucle de trame de `deepeel`, ligne
+par ligne (`line`, `line_left`, `line_budget`, horloges VCE) ; `pce_state_io` du runtime natif suit la sienne
+(`master_carry`, `cpu_target`). Un natif chargé d'un instantané d'exploration demanderait une conversion à
+mi-trame : non fait, et ce n'est pas une impossibilité. Reste possible sans conversion : le natif qui rejoue un
+film depuis le début (apport de couverture seul).
