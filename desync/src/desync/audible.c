@@ -209,6 +209,7 @@ int dp_desync_audible(int argc, char **argv) {
     }
 
     size_t compared = 0; unsigned used = 0; uint32_t worst_gap = 0;
+    uint32_t first_frame = 0; unsigned first_port = MAX_PORT; size_t first_write = 0;
     const uint32_t last = side[0].frame[frames - 1];
     for (unsigned p = 0; p < MAX_PORT; p++) {
         const Port *a = &side[0].port[p], *b = &side[1].port[p];
@@ -222,18 +223,29 @@ int dp_desync_audible(int argc, char **argv) {
             if (gap > worst_gap) worst_gap = gap;
             compared++;
         }
+        uint32_t frame;
         if (k < n) {
+            frame = a->w[k].frame < b->w[k].frame ? a->w[k].frame : b->w[k].frame;
             printf("port %02X: write %zu is %02X at frame %u in A, %02X at frame %u in B  OUT OF TOLERANCE\n", p, k,
                    a->w[k].value, a->w[k].frame, b->w[k].value, b->w[k].frame);
-            failed = 1; continue;
+        } else {
+            const Port *longer = a->n > b->n ? a : b;
+            if (longer->n == n) continue;
+            frame = longer->w[n].frame;
+            // A capture may end between two writes.
+            if (frame >= last || last - frame <= frame_tol) continue;
+            printf("port %02X: %zu writes in A, %zu in B, the first unmatched at frame %u  OUT OF TOLERANCE\n",
+                   p, a->n, b->n, frame);
         }
-        const Port *longer = a->n > b->n ? a : b;   // the run may end between two writes: only the last frames may be missing
-        if (longer->n > n && longer->w[n].frame + frame_tol < last) {
-            printf("port %02X: %zu writes in A, %zu in B, the first unmatched at frame %u  OUT OF TOLERANCE\n", p, a->n, b->n,
-                   longer->w[n].frame);
-            failed = 1;
+        failed = 1;
+        if (first_port == MAX_PORT || frame < first_frame) {
+            first_frame = frame;
+            first_port = p;
+            first_write = k;
         }
     }
+    if (first_port != MAX_PORT)
+        printf("earliest write mismatch: frame %u, port %02X, write %zu\n", first_frame, first_port, first_write);
     printf("writes: %zu matched on %u ports, at most %u frame(s) apart\n", compared, used, worst_gap);
     printf("audible: %s\n", failed ? "DIFFERENT" : "same within tolerance");
     return failed;

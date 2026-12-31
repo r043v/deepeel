@@ -367,3 +367,25 @@ Le script regroupe les commandes et refuse une référence de 600 trames. Captur
 Résultats détaillés dans le [plan](PLAN-PORTAGE-SON.fr.md). Quatre jeux conformes, toutes leurs écritures
 DSP à la même trame. Terranigma reste divergent, y compris avec une garde par plage testée séparément.
 Pas de validation à l’oreille, de suite complète ni de shunt CPU à cette étape.
+
+## 31 décembre 2026 — Terranigma, appels vectorisés SPC700
+
+Depuis deepeel d83c3799 et m0boy 5a99d443, même export SPX et même DSP que la mesure précédente.
+Avec `snes_smp_gen_lookup` forcé à −1, les 9 277 863 pas interprétés donnent 179 695 écritures conformes.
+Sur 55 trames, limiter temporairement les entrées natives par PC et comparer chaque capture par
+`deepeel desync audible` avec celle sans entrée native. La dichotomie sur la borne haute passe à $0347,
+échoue à $0348. L’entrée $0348 seule suffit à reproduire le défaut. La région enchaîne un MOV immédiat
+et TCALL 6. Le générateur comptait les huit cycles sans effectuer l’appel. m0boy 00670bc9 émet
+SMP_CALL avec lecture dynamique du vecteur pour les seize variantes.
+
+Recompiler l’émetteur SPX puis régénérer le C depuis game.spx, relier aux autres objets du projet
+sans limite de PC. Essai local via `bash build/tcall.sh` (temporaire), SDL factice, sans rendu.
+Sur 1 800 trames, 8 229 887 pas traduits, 1 047 976 interprétés. Même hash audio 3058e6f5 que
+l’interpréteur, 179 695 écritures sur 60 registres à la même trame que le fidèle. Les 414 111 lectures
+comptées ne constituent toujours pas un shunt. Pas de nouvelle mesure des quatre autres jeux.
+Le binaire m0recomp reste à reconstruire. Le rebase m0boy reste bloqué par les modifications
+locales hors SNES. Fetch effectué, ne pas écraser le travail Mega Drive. Pause avant Actraiser.
+
+Après reconstruction de deepeel, `desync audible` sur la référence et l’ancien fixed.dsy signale
+automatiquement la trame 18, registre $6D, écriture 0 (code retour 1), avant $0D aux trames 20/22.
+Même commande avec build/tcall.dsy conforme (code retour 0).

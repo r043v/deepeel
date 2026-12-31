@@ -19,17 +19,16 @@ prochaine action vérifiable). Modèle général : [RECOMPILATION-PORTAGE.fr.md]
   en parallèle.
 - Ne pas toucher au 68000 (autre agent).
 
-## Reprise au 31 décembre 2026 — Terranigma en premier
+## Reprise au 31 décembre 2026 — Actraiser et appels directs
 
 **But PC.** Son entièrement natif. Shunter le maximum de code 65816 traduit grâce à des appels directs
 à l’API du pilote, acquittements compris. En portage, juger le son à l’oreille et avec `desync audible`.
 Le fidèle reste l’oracle. Aucun traitement propre à une ROM.
 
-**Prochaine action vérifiable.** Isoler sur Terranigma (F) la première divergence DSP avec `deepeel desync`.
-Comparer à export constant le pilote traduit et le SPC interprété avec le même DSP. Puis réduire les plages SPX
-comme dans `tests/test_snes_spx_random.py`. Le registre DSP $0D diverge dès les trames 20/22, des écritures
-manquent à 48, le niveau et le spectre échouent à 573. Séparer les régions aux frontières des plages gardées
-ne suffit pas (essai 600 trames écarté). Exiger le retour dans la tolérance sur 1 800 trames.
+**Prochaine action vérifiable.** Reconstruire m0recomp avec m0boy 00670bc9. Sur Actraiser, mesurer
+avec `--coverage` et `--spx` les envois et acquittements du 65816, puis remplacer une séquence reconnue
+par un appel direct au pilote. Compter les séquences et accès évités, contrôler le repli si le protocole
+ne correspond pas et comparer 1 800 trames avec `deepeel desync audible`.
 
 ### État et ordre de travail
 
@@ -39,7 +38,7 @@ ne suffit pas (essai 600 trames écarté). Exiger le retour dans la tolérance s
 - Étape 6 ouverte. `snes_sound_command` observe les envois. `SMP_SND_DP` compte les lectures et lit encore
   le bus. Le compteur « api reads » ne prouve aucun shunt. m0boy 5a99d443 corrige la lecture de l’opérande,
   compacte les régions de NOP et corrige la décimale du pourcentage.
-- Après Terranigma, localiser puis traduire ou shunter les replis (IPL, chargement, code réécrit).
+- Terranigma conforme après traduction des 16 TCALL (00670bc9). Restent les replis IPL, chargement et code réécrit.
   Remesurer avec `--coverage` côté CPU avant de remplacer les séquences 65816. Reconnaître les trois
   pilotes Quintet séparément par protocole, commencer par Actraiser. Conserver le dialogue pour les inconnus.
 - Une avancée par session, mettre à jour ce plan et le [journal](JOURNAL.fr.md), commiter puis faire une pause.
@@ -51,9 +50,9 @@ ne suffit pas (essai 600 trames écarté). Exiger le retour dans la tolérance s
 |---|---:|---:|---:|---|
 | Actraiser | 9,99 % | 0,044 | 0,9737 | conforme |
 | Illusion of Time | 13,11 % | 0,044 | 0,9837 | conforme |
-| Terranigma (F) | 15,11 % | 1,000 | 0,0000 | échec |
+| Terranigma (F) | 11,30 % | 0,017 | 0,9994 | conforme |
 | Dr. Mario (Japon NP) | 18,04 % | 0,032 | 0,9929 | conforme |
 | Yoshi’s Island (USA) | 11,82 % | 0,030 | 0,9898 | conforme |
 
 Parts recalculées sur les nombres de pas. Seuils de niveau 0,15 et de spectre 0,95.
-Commandes et précautions de reprise dans la dernière entrée son du journal.
+Seul Terranigma a été remesuré après TCALL. Voir les deux dernières entrées son du journal.
