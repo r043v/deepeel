@@ -19,11 +19,9 @@ tests/dos_native_chain.sh build/deepeel build/tests/fix_dos.exe
 # steps=6 ... status=1
 ```
 
-Pour les images **LE/DPMI plates**, `m0recomp --system dos` produit en plus un
-projet desktop recompilé par régions x86, avec `--interp` comme oracle et
-`M0_COVERAGE=FICHIER` pour signaler les têtes restées à l'interpréteur au
-format v1 commun. Le générateur n'accepte encore que les objets LE plats ;
-MZ/COM réels restent à l'hôte interprété de deepeel.
+`m0recomp --system dos` produit un projet desktop recompilé par régions x86 (LE/DPMI plat et MZ/COM en mode
+réel), avec `--interp` comme oracle et `M0_COVERAGE=FICHIER` pour signaler les têtes restées à l'interpréteur au
+format v1 commun.
 
 ## Exploration LE et couverture
 
