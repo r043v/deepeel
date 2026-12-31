@@ -1209,3 +1209,41 @@ desync evdiff. `cmp active/replay bits/replay` confirme le binaire du prototype.
   A avant 14 934 882 302, 14 944 986 936, 14 942 124 431.
   B après 14 323 507 064, 14 323 653 179, 14 323 400 271.
   Médiane en baisse de 4,14 %, médias et vblanks identiques à chaque passe.
+
+### 31 décembre 2026 — Étape 14, profil après parcours des bits actifs
+
+memscan `fc9364bb`, m0boy `60d11060` à jour après pull --ff-only.
+Sous /tmp/j59/window14, j59 1801–2200, SDL factice, sans reconstruction
+après vérification du binaire intégré.
+
+```sh
+source /tmp/j59/env
+cd window14
+cmp ../port/replay ../active/replay
+for n in 1000003 500009; do
+  GP32_PERF=1 GP32_VERIFY_MEDIA=1 perf record --no-buildid-cache --control=fifo:control,ack -D -1 -e instructions:u -c "$n" -o "active-$n.data" ../port/replay "$J" - ../checkpoint.state ../inputs 2200
+  cmp media.tsv ../longref/media.tsv
+  cmp vblanks ../longport/vblanks
+  perf script -i active-$n.data -F ip,sym,symoff >active-$n.txt
+  perf script --show-mmap-events -i active-$n.data | grep -m1 'MMAP.*replay'
+done
+readelf -Ws ../port/replay | grep -E 'FILE .* app.*\.c$| armv4t_block$'
+python3 active-count.py
+```
+
+| Fonction, copies réunies | 1 000 003 | 500 009 |
+|---|---:|---:|
+| armv4t_block | 1 394 (9,74 %) | 2 865 (10,00 %) |
+| arm920t_aot_run | 1 529 (10,68 %) | 2 263 (7,90 %) |
+| region_arm_0c21b000 | 1 050 (7,33 %) | 2 550 (8,90 %) |
+| near_line | 1 009 (7,05 %) | 2 367 (8,26 %) |
+| s3c2400_run | 1 096 (7,66 %) | 1 788 (6,24 %) |
+| Total des échantillons | 14 317 | 28 643 |
+
+Le premier rang change avec la période. Seul armv4t_block reste dans les
+deux premiers aux deux périodes. Après soustraction des bases ELF
+0x55f507b65000 et 0x55e40ea33000 et du déplacement dans le symbole,
+1 387 puis 2 839 de ses échantillons viennent de app.part002.c
+(0x3c55b0, 2 036 octets). Les deux rejeux donnent 100 971 817 pas,
+zéro repli, zéro exception, médias et vblanks identiques. Aucun changement
+moteur, j58 et ZPK non rejoués pour ce profil.

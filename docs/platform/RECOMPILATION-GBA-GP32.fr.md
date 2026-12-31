@@ -68,7 +68,10 @@ Les événements et médias restent identiques sur 12 et 400 trames.
 Intégration m0boy `60d11060` validée sur j59, j58 et trois ZPK. Sur les 400 trames
 de j59, la médiane passe de 14,942 à 14,324 milliards d’instructions hôte (−4,14 %).
 
-Prochaine action — refaire le profil de j59 1801–2200 avec deux périodes de perf record pour localiser le principal coût restant du port intégré.
+Après intégration, `armv4t_block` reste parmi les deux premières fonctions
+aux deux périodes (9,74 et 10,00 %). Le premier rang varie selon la période.
+
+Prochaine action — ventiler les deux profils de la copie dominante de `armv4t_block` par plages d’instructions pour mesurer la part des contrôles SDRAM.
 
 ### Historique des contrôles du 28 décembre
 
