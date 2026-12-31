@@ -541,3 +541,28 @@ Temps mural du processus, huit passages par variante en ordre alterné, deux pre
 et 1,470–1,508 s. Gain incertain, aucune mesure du coût isolé du SPC ni du gain
 global face au mode fidèle. Pas d’écoute ni de suite complète. Rebase deepeel à jour,
 m0boy bloqué par les modifications locales hors SNES. Aucun push. Pause.
+
+### 31 décembre 2026 — Envois directs 16 bits (m0boy bbe4e846)
+
+Actraiser, couverture CPU et SPX, SDL dummy sans rendu. Avec 04756531, les filtres
+PC ^0299(d[ef]|[ef].)$ et ses deux parties séparées avant/après $99F0 passent
+sur 200 trames (11 959 écritures, 58 ports, mêmes trames). Quatre STA absolus
+traduits en envois directs sans point d’entrée n’augmentent pas le compteur.
+À ce stade ^0299[c-f].$ passe, ^0299[b-f].$ diverge sur $5C, rang 382, trame 63.
+
+Après reconstruction de m0recomp (-j2), point d’entrée explicite sur STA 16 bits
+$2140 en banque I/O. Deux octets ordonnés avec synchronisation SPC intermédiaire.
+Corps isolé sur 200 trames conforme, 74 864 octets envoyés directement. Couverture
+complète sur 1 800 trames, 87 556 envois et 456 205 lectures. Comparaison par
+`build/deepeel desync audible` des captures alignées entrybus/entryall dans build/s9
+(bus forcé par --io-log /dev/null) conforme, 174 751 écritures sur 78 ports aux
+mêmes trames, hash 488c8a81. Face à wideall (04756531), une trame maximum,
+niveau 0,054 et spectre 0,9589, hash différent. Face au fidèle, premier écart
+$5C à 59, $00 à 126 contre 147. Le shunt de la boucle entière reste à faire.
+
+Chronométrage sans trace selon le protocole précédent (build/s9/bench, variante
+bus recompilée, huit passages alternés par mode dont deux écartés). Médianes
+bus/direct 1,498/1,474 s puis 1,478/1,473 s (−1,6 % puis −0,34 %).
+Première série en partie concurrente avec desync. Gain incertain. Pas d’écoute
+ni de suite complète. Rebase deepeel à jour, m0boy bloqué par les modifications
+locales hors SNES. Commits locaux, pause.

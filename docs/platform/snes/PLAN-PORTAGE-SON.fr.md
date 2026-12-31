@@ -25,10 +25,15 @@ prochaine action vérifiable). Modèle général : [RECOMPILATION-PORTAGE.fr.md]
 à l’API du pilote, acquittements compris. En portage, juger le son à l’oreille et avec `desync audible`.
 Le fidèle reste l’oracle. Aucun traitement propre à une ROM.
 
-**Prochaine action vérifiable.** Isoler le corps du transfert ^0299(d[e-f]|e.|f.)$
-puis ses deux moitiés sur 200 trames. Identifier le coût hors attente et les envois
-regroupables via l’API du pilote. Contrôler $5C et $00, puis chronométrer à cadence
-égale sans trace sur 1 800 trames. Le gain du seul contournement du bus reste incertain.
+**Prochaine action vérifiable.** Refaire les filtres ^0299[c-f].$ puis ^0299[b-f].$
+avec bbe4e846 sur 200 trames. Avant activation des envois, l’ajout de $02:99B0–BF
+déclenche l’écart $5C trame 63. Réduire par PC, contrôler $00 et la cadence du
+transfert avant de fusionner la boucle complète en appel pilote.
+
+**Jalon m0boy bbe4e846.** STA 16 bits vers $2140 accessible après changement de
+largeur. Actraiser, 87 556 octets envoyés directement, 543 761 accès évités.
+Direct et bus identiques. Le PCM change dans les tolérances par rapport à 04756531.
+L’écart au fidèle persiste ($5C trame 59, $00 à 126 contre 147).
 
 **Jalon m0boy 04756531.** Attente directe CMP 16 bits, deux lectures ordonnées.
 417 408 accès évités, 1,496 s contre 1,508 s via le bus sur Actraiser (médianes,
