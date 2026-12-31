@@ -58,6 +58,7 @@ int main(int argc, char **argv) {
         nser = 0; ser[0] = 0; verdict = 0; frames = 0; sb = 0; (void)fl_ff02;
         dp_mach_set_rom(M, c->rom, c->rom_size);
         dp_mach_reset(M);
+        if (getenv("GBC_SKIP")) dp_mach_skip_boot(M); // post-boot hand-off state instead of the HLE boot program
         dp_mach_attach(M, NULL, step, rd, wr, vb);
         dp_mach_run(M);
         if (!verdict) { // halted / quiet end: the register triple left behind still decides
@@ -69,6 +70,7 @@ int main(int argc, char **argv) {
         const char *v = verdict == 1 ? "pass-mooneye" : verdict == 2 ? "pass-blargg" : verdict == -1 ? "fail-mooneye" :
                         verdict == -2 ? "fail-blargg" : verdict == 4 ? "pass-blargg-ram" : verdict == -4 ? "fail-blargg-ram" : verdict == 3 ? "pass-microtest" : verdict == -3 ? "fail-microtest" : "undecided";
         printf("%s\t%s\t%d\tsteps=%ld wr=%ld ser=%d\n", argv[i], v, frames, nstep, nwr, nser); nstep = nwr = 0;
+        if (getenv("GBC_SER") && nser) printf("  serial: %s\n", ser);
         if (!verdict && getenv("GBC_END")) { const gbl_cpu_t *g = M->api->gbr; printf("  end pc=%04x a=%02x bc=%04x de=%04x hl=%04x\n", g->pc, g->a, g->bc, g->de, g->hl); }
         fflush(stdout);
         dp_mach_close(M);

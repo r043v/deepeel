@@ -1,21 +1,14 @@
 --- a/gbl.h
 +++ b/gbl.h
-@@ -40,6 +40,14 @@
+@@ -40,6 +40,7 @@
  
  extern gbl_cpu_t gbr;
  
-+/* ---- movie sync compatibility ---------------------------------------------
-+ * gbl_sync_vba_cycles: the instruction costs of VisualBoyAdvance's GB core
-+ * instead of the hardware's, for the movies recorded on it: INC/DEC rp 8
-+ * cycles instead of 4, LD ($FF00+C),A and LD A,($FF00+C) 8 instead of 12.  Set the flag, then call gbl_sync_cycles_apply (gbl_cpu.c: the cycle
-+ * table lives there).  Configuration, not machine state. */
-+extern uint8_t gbl_sync_vba_cycles;
-+void gbl_sync_cycles_apply(void);
-+
++/* ---- movie sync compatibility --------------------------------------------- */
  #if defined(__has_include)
  #if __has_include("gbl_config.h")
  #include "gbl_config.h" /* GBL_CGB decides the RAM sizes below */
-@@ -451,6 +459,93 @@
+@@ -451,6 +452,93 @@
  extern uint8_t gbl_safe_request;
  void gbl_platform_safe_point(void); /* weak default: nothing */
  
@@ -1094,23 +1087,7 @@
  static void count_bytes(void *data, uint32_t bytes, void *ctx) {
 --- a/gbl_cpu.c
 +++ b/gbl_cpu.c
-@@ -146,6 +146,15 @@
- #include "gbl_cycles.h"
- #define cyc_main gbl_cyc_main
- 
-+/* gbl.h: VisualBoyAdvance's instruction costs (gbl_sync_vba_cycles) */
-+uint8_t gbl_sync_vba_cycles;
-+void gbl_sync_cycles_apply(void) {
-+    static const uint8_t op[10] = { 0x03, 0x13, 0x23, 0x33, 0x0B, 0x1B, 0x2B, 0x3B, 0xE2, 0xF2 };
-+    static const uint8_t hw[10] = {   4,    4,    4,    4,    4,    4,    4,    4,   12,   12 };
-+    static const uint8_t vba[10] = {  8,    8,    8,    8,    8,    8,    8,    8,    8,    8 };
-+    for (unsigned i = 0; i < 10; i++) gbl_cyc_main[op[i]] = gbl_sync_vba_cycles ? vba[i] : hw[i];
-+}
-+
- static uint8_t *const regp[8] = {&gbr.b, &gbr.c, &gbr.d, &gbr.e, &gbr.h, &gbr.l, 0, &gbr.a};
- 
- static inline uint8_t get_r(uint32_t i) { return i == 6 ? gbl_rd(gbr.hl) : *regp[i]; }
-@@ -294,7 +303,11 @@
+@@ -294,7 +294,11 @@
      case 0x37: gbr.cf = 1; gbr.nf = 0; gbr.hf = 0; break;
      case 0x3F: gbr.cf ^= 1; gbr.nf = 0; gbr.hf = 0; break;
      case 0xC0: case 0xC8: case 0xD0: case 0xD8:
@@ -1123,7 +1100,7 @@
          break;
      case 0xC9: gbr.pc = POPV(4); jump = 1; break;
      case 0xC1: gbr.bc = POPV(0); break;
-@@ -345,6 +358,8 @@
+@@ -345,6 +349,8 @@
          }
  #endif
          gbr.cyc += (r == 6) ? (grp == 1 ? 8 : 12) : 4;
@@ -1132,7 +1109,7 @@
          uint8_t v = get_r(r);
          if (grp == 0) set_r(r, gbl_cbop((uint8_t)n8, v));
          else if (grp == 1) { gbr.zr = v & (1u << bit); gbr.nf = 0; gbr.hf = 1; }
-@@ -354,7 +369,12 @@
+@@ -354,7 +360,12 @@
      }
  #endif
      /* Always here (the assembly sends these to gbl_interp_op). */
@@ -1146,7 +1123,7 @@
      case 0x08: gbl_wr(n16, (uint8_t)gbr.sp); gbl_wr((uint16_t)(n16 + 1), (uint8_t)(gbr.sp >> 8)); gbr.pc += 2; break;
      case 0x10:
  #if GBL_CGB
-@@ -400,7 +420,7 @@
+@@ -400,7 +411,7 @@
      case 0xF5: PUSHV((uint16_t)((gbr.a << 8) | gbl_getf())); break;
      case 0xE8: gbr.sp = gbl_spofs(n8); gbr.pc++; break;
      case 0xF8: gbr.hl = gbl_spofs(n8); gbr.pc++; break;
@@ -1155,7 +1132,7 @@
          gbr.ime = 1; gbl_update_evt(); break;
      default:
          /* Undefined opcode: the DMG locks up.  Spin in place so the
-@@ -413,7 +433,9 @@
+@@ -413,7 +424,9 @@
              gbl_dbg_restart.lock_bank = gbr.rom_bank;
          }
  #endif
@@ -1166,7 +1143,7 @@
          jump = 1;
          break;
      }
-@@ -442,10 +464,11 @@
+@@ -442,10 +455,11 @@
      for (;;) {
          /* EI takes effect after the following instruction. */
          if (!ei_delay && (int32_t)(gbr.cyc - gbr.next_evt) >= 0) {
@@ -1179,7 +1156,7 @@
          uint16_t pc = gbr.pc;
  #ifdef M0_COV_AVAILABLE
          if (report && pc < 0x8000) {
-@@ -463,6 +486,9 @@
+@@ -463,6 +477,9 @@
  #ifdef GBL_TRACE
          gbl_trace_hook(pc);
  #endif
@@ -1918,23 +1895,3 @@
      update_due();
  }
 +
---- a/gbl_cycles.h
-+++ b/gbl_cycles.h
-@@ -9,7 +9,8 @@
-  * cycle-dependent write.  GBL_CYCLES_EXTERN: included as a declaration only. */
- #include <stdint.h>
- #ifndef GBL_CYCLES_EXTERN
--const uint8_t gbl_cyc_main[256] = {
-+/* gbl.h: a recording emulator's cycle table instead (gbl_sync_cycles_apply), so writable */
-+uint8_t gbl_cyc_main[256] = {
-      4,12, 8, 4, 4, 4, 8, 4,20, 8, 8, 4, 4, 4, 8, 4,
-      4,12, 8, 4, 4, 4, 8, 4,12, 8, 8, 4, 4, 4, 8, 4,
-      8,12, 8, 4, 4, 4, 8, 4, 8, 8, 8, 4, 4, 4, 8, 4,
-@@ -53,6 +54,6 @@
- };
- #else /* GBL_CYCLES_EXTERN: the table as a declaration, for a module that only
-  * reads it (gbl_boot_hle.c) */
--extern const uint8_t gbl_cyc_main[256];
-+extern uint8_t gbl_cyc_main[256];
- #endif
- #endif

@@ -1588,3 +1588,14 @@ ce correctif sont à régénérer. `desync syncpoints` compare désormais aussi 
 Autre écart du même différentiel : un `EI` en fin de code traduit ne retardait pas l’interruption quand l’instruction
 suivante n’était pas traduite. Corrigé (`gbl_ei_defer`), boucle assembleur M0+ comprise (assemblée pour Cortex-M0+,
 non exécutée : ni console ni émulateur ARM sur ce poste).
+
+## Table de cycles SM83 faussée puis corrigée (31 décembre 2026)
+
+La relance de la conformité montrait trois pertes (`instr_timing`, deux `02-write_timing`). Dichotomie sur la
+paire deepeel + m0boy : bon le 14 décembre à 13 h, cassé à 21 h. La table « matérielle » introduite alors comptait
+`INC rr`/`DEC rr` 4 cycles et `LD ($FF00+C)` 12 ; les coûts réels sont 8. Les films n'étaient pas touchés, car
+`gb_tas_tune` posait `gbl_sync_vba_cycles`, qui rétablissait les bonnes valeurs ; les jeux sans film l'étaient.
+
+Corrigé dans m0boy (`gbl_cycles.h`), phase du diviseur au démarrage recalibrée (`0xD9D8`, boot de 23 384 564
+cycles) ; l'option `gbl_sync_vba_cycles`, devenue sans effet, et `DEEPEEL_TAS_HWTIMING` sont retirés.
+`tests/gbconform.c` gagne `GBC_SER` (texte série) et `GBC_SKIP` (démarrage sans boot).

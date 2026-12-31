@@ -33,7 +33,7 @@ deepeel regs gb
 | **comparateur boot réel / HLE** | `deepeel desync gb-boot` : passation et verrouillage comparés domaine par domaine | `src/core/desync_gbboot.c` |
 | boot ROM DMG | jamais exécutée : le rejeu démarre à `$0100` (trames de boot retirées du film) | |
 | **HLE du boot ROM** | `gbl_boot_hle.[ch]` dans la runtime m0boy, lié à `gb-boot` ; **DMG Rev 1 identique au boot réel sur tous les domaines nommés** (10 octets de `state` restent) ; MGB, DMG Rev 0, CGB, AGB à faire | [HLE.fr.md](HLE.fr.md) §État du HLE DMG |
-| table de cycles GB | **matérielle** depuis m0boy 0.10.76 (les 10 écarts de la table VBA sont le réglage de rejeu `gbl_sync_vba_cycles`) | [SYNC.fr.md](SYNC.fr.md) |
+| table de cycles GB | **matérielle** (m0boy) : `INC/DEC rr` et `LD ($FF00+C)` coûtent 8 cycles ; la table du 14 au 31 décembre 2026 les comptait à tort 4 et 12 | [JOURNAL.fr.md](JOURNAL.fr.md) |
 | HLE des autres plateformes | Neo Geo, GP32, DOS : **états de boot figés** (`*_bios_boot.h`) ; Saturn : services et zone de travail générés (`saturn_hle_*`, voir `platform/saturn/HLE.md`) | contraire à l'objectif demandé ici pour les états figés |
 | exploration et couverture | noyau commun | [COUVERTURE.fr.md](COUVERTURE.fr.md), [RECOMPILATION.fr.md](RECOMPILATION.fr.md), [HISTORIQUE.fr.md](HISTORIQUE.fr.md) |
 

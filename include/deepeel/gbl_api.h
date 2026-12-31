@@ -82,10 +82,6 @@ typedef struct DpGblApi {
     void (*apu_render)(uint8_t *samples, unsigned count);
     /* Gambatte 2.3.2 cycle RTC (gbl.h): divisor in CPU cycles, 0 = frame-based RTC */
     uint32_t *sync_rtc_div;
-    /* VBA's instruction costs instead of the hardware's (gbl.h): set the flag,
-     * then call sync_cycles_apply */
-    uint8_t *sync_vba_cycles;
-    void (*sync_cycles_apply)(void);
     /* savestate-anchored BK2 movies (gbl.h): load the gambatte newstate the
      * movie's frame 0 applies to, after reset with ROM and BIOS in place;
      * 0 on success, nonzero on a clean refusal */
