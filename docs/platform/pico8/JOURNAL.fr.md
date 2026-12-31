@@ -1020,3 +1020,19 @@ PC, tas de 17 408 octets : `frames=3300 peak_live=12404 screen_hash=99a97a61`, i
 
 Pistes suivantes, plus nécessaires pour la cadence de Celeste : `mget`/`fget` en ligne ; `add`, `del`, `all`, `foreach` natifs.
 
+## 2026-12-31 — PICO-8 — TAS entier contre femto8, options de compilation META
+
+**Contre femto8**, TAS de Celeste entier (3 300 images, cartouche de test avec les phases de ballons imposées), instructions x86 par image hors son, `tools/pico8_vs_femto.py --input` : femto8 2 476 k, natif 351 k, **7,1×**, écrans identiques sur les 3 300 images. Mêmes conditions, 600 images de cinq cartouches : Celeste 9,7×, Train Ride 5,2×, Desert Drift 3,1×, Hello World 4,1×, Maze 6,3×. La lecture du script d’appuis (refaite à chaque image) et l’écriture de la trace étaient comptées dans le jeu : corrigé, les mesures précédentes sur film sous-estimaient le rapport.
+
+**META, sans limiteur de cadence** (`P8_UNCAPPED` ajouté à la main dans le projet d’essai), même film :
+
+| Variante | Temps | Images/s | Flash (240 Kio utiles) |
+|---|---:|---:|---:|
+| `-O2` | 72,8 s | 41,2 | 217 356 o |
+| `-O2 -flto` | 71,8 s | 41,9 | 213 508 o |
+| `-O3` sur `p8gfx.c`, `p8rt.c`, `p8lib.c` | 70,8 s | 42,4 | 240 596 o |
+| `-O3`, avec ou sans LTO | ne tient pas | | +4,7 à +9,5 Kio |
+| `-Os -flto` | écran noir, rejeu bloqué (cause non cherchée) | | 197 880 o |
+
+`-O2` reste le réglage : les gains sont de 2 à 3 %. LTO se lie depuis le remplacement des sauts courts des fonctions assembleur, avec `-Wl,-u,meta_fault_c -Wl,-u,SysTick_body -Wl,-u,meta_usb_msc_run`. Pas de PGO : rien ne rapatrie les profils de la console.
+
