@@ -3342,3 +3342,5 @@ identique. `ctest -R 'core|md|ngp|neogeo|68k'` : 153/153 (un test sauté, BIOS N
 Neo Geo n'avait pas de `fetch_n` : ajouté, et les passes de tables ainsi que la fermeture lisent leurs mots et
 leurs fenêtres en un appel. Exploration de 3 M pas : 2,02 s → 1,90 s, `fetch` passe de 40 % à 19 % du profil,
 rapport identique. `ctest -R 'core|md|neogeo|68k|sms|z80|msx'` : 159/159 (un test sauté, BIOS Neo Geo).
+
+Fenêtre de campagne : après F5, elle affiche « saved » quand la sauvegarde rapide est réécrite, ou « not saved » au bout de 3 s ; l’ancienne est conservée (écriture à côté puis renommage).

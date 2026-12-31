@@ -1854,9 +1854,14 @@ typedef struct {
     LiveFrame lf; uint64_t f0; double t0, emu, ui; int ticks;
     char origin[1400]; unsigned long long origin_frame; int mute, quick; uint32_t load_seq;
     uint32_t save_seq; char quickp[1300]; time_t msg_t; char msg[40];   // quick: restart from the quick save
+    int saving; long long saving_from;   // F5 asked for, and the stamp the quick save had then
 } Player;
 static pthread_mutex_t play_live_mu = PTHREAD_MUTEX_INITIALIZER;
 static Player g_pl = { .padfd = -1 };
+static long long play_save_stamp(void) {
+    struct stat st;
+    return g_pl.quickp[0] && !stat(g_pl.quickp, &st) && st.st_size > 0 ? (long long)DP_MTIME_NS(st) : 0;
+}
 
 // Only use states belonging to the selected task. The worker keeps running.
 static int play_select(int x, int y, const Movie *mv, size_t nm) {
@@ -2097,14 +2102,21 @@ static void play_tick(const char *exe, const char *rom, const char *outdir, Unio
     int btn = dp_playwin_button();
     if (dp_trace_on()) {   // the child answers through its files: the quick save it writes, the frames it publishes
         static long long saved;
-        struct stat qs;
-        const long long stamp = g_pl.quickp[0] && !stat(g_pl.quickp, &qs) && qs.st_size > 0 ? (long long)DP_MTIME_NS(qs) : 0;
+        const long long stamp = play_save_stamp();
         if (stamp && stamp != saved) dp_trace("state_written", NULL);
         saved = stamp;
         if (btn) dp_trace("play_command", "\"button\":\"%s\",\"frame\":%llu", btn == 1 ? "load" : btn == 2 ? "save" : "mute", (unsigned long long)g_pl.lf.frame);
     }
     if (btn == 3) g_pl.mute = !g_pl.mute;
-    if (btn == 2) { g_pl.save_seq++; snprintf(g_pl.msg, sizeof g_pl.msg, "saving"); g_pl.msg_t = time(NULL); }
+    if (btn == 2) { g_pl.save_seq++; g_pl.saving = 1; g_pl.saving_from = play_save_stamp(); snprintf(g_pl.msg, sizeof g_pl.msg, "saving"); g_pl.msg_t = time(NULL); }
+    if (g_pl.saving) {   // the child writes it aside then renames: a new stamp is a whole save, an old one is kept otherwise
+        const long long stamp = play_save_stamp();
+        const int late = time(NULL) - g_pl.msg_t >= 3;
+        if ((stamp && stamp != g_pl.saving_from) || late) {
+            snprintf(g_pl.msg, sizeof g_pl.msg, stamp && stamp != g_pl.saving_from ? "saved" : "not saved");
+            g_pl.msg_t = time(NULL); g_pl.saving = 0;
+        }
+    }
     { uint32_t w3[4] = { dp_playwin_pad(), (uint32_t)g_pl.mute, g_pl.save_seq, g_pl.load_seq }; if (g_pl.padfd >= 0 && pwrite(g_pl.padfd, w3, sizeof w3, 0) != (ssize_t)sizeof w3) {} }
     if (btn == 1) {
         int loaded = 0; struct stat qs;
