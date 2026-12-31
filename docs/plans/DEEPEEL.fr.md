@@ -393,3 +393,10 @@ Leviers identifiés, non faits :
   stabiliser d'abord.
 - **Game Boy** : la file est balayée linéairement dans `worker_main` (~7 %).
 - **SMS** : `enqueue` (~21 %, défauts de cache de la table).
+
+### 2026-12-31 — SMS : `enqueue`, essai sans gain
+
+Un cache à correspondance directe (1 024 nœuds) devant la table de la fermeture statique a été essayé : rapport
+identique, temps inchangé (8,8 s pour 8 M pas). Les nœuds offerts à chaque pas diffèrent presque toujours par les
+registres ou la pile. Retiré. Piste restante : ne pas offrir de graine tant que (pc, vue) a son quota de contextes, ce
+qui change les compteurs `duplicates` et `context_cuts`.
