@@ -451,3 +451,24 @@ Vérifié sur 14 ports, avance de 6 puis 12 trames, retard de 12 en inversant le
 référence contre elle-même conforme. bash -n et filtre testé (12 entrées). Commande longue
 ci-dessus non rejouée intégralement. Pas d’écoute ni de suite complète. Rebase deepeel à jour,
 m0boy toujours bloqué par les modifications locales hors SNES. Aucun push. Pause.
+
+## 2026-12-31 — cycles des effacements WRAM en portage, m0boy 3703fec9
+
+Depuis deepeel 4311998e, reconstruction avec TMPDIR=$PWD/build/s6tmp et
+`cmake --build ../m0boy/build --target m0recomp -j2`. Le générateur conserve les débits
+fidèles de STZ $0000,X, INX, INX, BNE vers STZ en contexte 16 bits DBR $7E ou $7F.
+Si le coût maximal de la prochaine instruction dépasse la fenêtre disponible, le dispatcher
+l’exécute une fois dans l’interpréteur. Aucun ajustement du temps SPC.
+
+Actraiser, SDL factice, sans rendu, couverture et SPX du jalon précédent. Filtres PC
+`^02c3d[0345]$`, `^02c3e[2567]$`, puis leur union. Sur 200 trames, desync audible
+contre le fidèle donne dans les trois cas 11 959 écritures sur 58 ports sans décalage,
+niveau maximal 0,001, spectre minimal 1,0000. Projets temporaires dans build/s9.
+
+Avec toute la couverture, `bash build/s9/run all 1 1800` puis
+`build/deepeel desync audible /tmp/s6pc/ref/Actraiser.dsy build/s9/all.dsy`.
+35 envois et 89 650 lectures directes. Avec --frame-tol 0, $0C trame 20 contre 19.
+En tolérance normale, premier écart $0D rang 25 trame 26 contre 23, même retard sur
+9 ports. Puis $00 trame 128 contre 147. Niveau maximal 1, spectre minimal 0.
+Pas d’écoute ni de suite complète. Rebase deepeel à jour, m0boy bloqué par les
+modifications locales hors SNES. Commits locaux, aucun push. Pause.

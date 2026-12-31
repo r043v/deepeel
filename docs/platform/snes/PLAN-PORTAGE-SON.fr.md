@@ -25,16 +25,15 @@ prochaine action vérifiable). Modèle général : [RECOMPILATION-PORTAGE.fr.md]
 à l’API du pilote, acquittements compris. En portage, juger le son à l’oreille et avec `desync audible`.
 Le fidèle reste l’oracle. Aucun traitement propre à une ROM.
 
-**Prochaine action vérifiable.** Préserver le temps des longues boucles natives de mise à zéro
-WRAM (STZ abs,X 16 bits, INX, INX, BNE). Tenir compte du budget et sortir aux événements CPU
-sans avancer artificiellement le SPC. Vérifier séparément puis ensemble les deux boucles avec
-`SNES_CPU_PC_RE` (journal), viser la première écriture DSP $0C à la trame 19. Refaire 1 800
-trames avec couverture complète et isoler ensuite le décalage résiduel avant les transferts 16 bits.
+**Prochaine action vérifiable.** Isoler par sous-ensembles de couverture CPU le retard de
+3 trames sur 9 ports (premier écart hors tolérance $0D, écriture 25, trame 23 contre 26).
+Comparer la page $02:C3xx corrigée seule puis avec $02:99xx, avec et sans repli forcé.
+Contrôler aussi l’avance ultérieure ($00 à 128 au lieu de 147) avant les transferts 16 bits.
 
-**Diagnostic Actraiser.** Avec la seule page $02:C3xx traduite, $0C arrive à la trame 7.
-Les boucles $02:C3D0 et $02:C3E2 traduites isolément donnent chacune la trame 13.
-En excluant toute la page, premier écart hors tolérance $0D trame 23 et PCM divergent
-trame 117. Les attentes d’écho ne suffisent donc pas à expliquer le décalage.
+**Jalon m0boy 3703fec9.** Les boucles STZ $0000,X 16 bits, INX, INX, BNE en WRAM
+gardent leurs cycles et rendent la main aux événements. Sur Actraiser, chacune et les deux
+ensemble donnent $0C trame 19 et 11 959 écritures synchrones sur 200 trames. En couverture
+complète $0C passe de 7 à 20, PCM toujours divergent sur 1 800 trames. Voir le journal.
 
 **Jalon m0boy 5adb72b8.** m0recomp reconstruit. Envoi et attente d’écho 8 bits par boîte aux lettres
 directe, 89 678 accès au bus évités sur Actraiser. Résultat identique au portage CPU précédent et au
