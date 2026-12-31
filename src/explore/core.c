@@ -818,14 +818,17 @@ void run_path(Worker *w, Pending *p) {
                         FILE *rf = fopen(rp, "w");
                         if (rf) { fprintf(rf, "%u\n", m->frame_ns ? m->frame_ns : 16666667u); fclose(rf); }
                     }
-                    uint32_t w3[4] = { 0, 0, 0, 0 }; static __thread uint32_t last_seq, last_load; static __thread int seq_init;   // pad mask, flags (bit 0: mute), save counter, load counter
+                    uint32_t w3[4] = { 0, 0, 0, 0 }; static __thread uint32_t last_seq, last_load; static __thread int seq_init;   // pad mask, flags (bit 0: mute, bit 1: pause, above bit 8: frame steps), save counter, load counter
+                    static __thread uint32_t last_step;
+                    for (;;) {
                     if (pfd >= 0 && pread(pfd, w3, sizeof w3, 0) != (ssize_t)sizeof w3) memset(w3, 0, sizeof w3);
                     m->set_input(m, m->human_pad ? m->human_pad(w3[0]) : w3[0]);
                     if (m->audio_read) {   // always drained (the buffer must not fill); heard unless muted
                         int16_t au[2 * 1024]; unsigned n = m->audio_read(m, au, 1024);
                         if (n && dp_play_audio) dp_play_audio(au, n, (int)(w3[1] & 1));
                     }
-                    if (!seq_init) { seq_init = 1; last_seq = w3[2]; last_load = w3[3]; }
+                    int loaded = 0;
+                    if (!seq_init) { seq_init = 1; last_seq = w3[2]; last_load = w3[3]; last_step = w3[1] >> 8; }
                     else if (w3[2] != last_seq) {   // the player asked for a quick save
                         last_seq = w3[2];
                         const char *qs = getenv("DEEPEEL_PLAY_SAVE");
@@ -838,11 +841,17 @@ void run_path(Worker *w, Pending *p) {
                         if (lf) { if (!fgets(path, sizeof path, lf)) path[0] = 0; fclose(lf); }
                         path[strcspn(path, "\r\n")] = 0;
                         const int ok = path[0] && core_load_state(m, path);
+                        loaded = ok;
                         if (!ok) fprintf(stderr, "deepeel: cannot load %s\n", path);
                         snprintf(lp, sizeof lp, "%s.ack", cfg->pad_file);   // the window says what became of the request
                         lf = fopen(lp, "w");
                         if (lf) { fprintf(lf, "%u %d\n", last_load, ok); fclose(lf); }
                     }
+                    // paused: wait here, saves and loads still served; a step or a load lets one frame run, so it is shown
+                    if (!(w3[1] & 2) || w3[1] >> 8 != last_step || loaded || (cfg->stop_requested && *cfg->stop_requested)) break;
+                    usleep(10000);
+                    }
+                    last_step = w3[1] >> 8;
                     due.tv_nsec += m->frame_ns ? (long)m->frame_ns : 16666667L; if (due.tv_nsec >= 1000000000L) { due.tv_nsec -= 1000000000L; due.tv_sec++; }
                     struct timespec nowt; clock_gettime(CLOCK_MONOTONIC, &nowt);
                     if (nowt.tv_sec > due.tv_sec + 1) due = nowt;   // far behind (a pause): do not run to catch up

@@ -89,6 +89,8 @@ static int play_event(const SDL_Event *e) {
         case SDLK_F5: pbtn = 2; break;
         case SDLK_F9: pbtn = 1; break;
         case SDLK_m: pbtn = 3; break;
+        case SDLK_p: pbtn = 4; break;
+        case SDLK_n: pbtn = 5; break;
         default: break;
         }
         return 1;

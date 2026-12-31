@@ -3364,3 +3364,9 @@ worker a changé (elle les recopiait à chaque tick). 16 tests `play|live|campai
 La fenêtre borne aussi la taille annoncée par un worker avant de copier son image : une valeur corrompue est ignorée et
 la dernière image valide reste affichée. Un worker tué pendant une publication ne bloque que sa tuile, le tampon étant
 recréé à chaque lancement.
+
+### 2026-12-31 — Session jouée : pause et avance d'une trame
+
+Dans la session jouée, P met en pause ou reprend et N avance d'une trame (et met en pause). La sauvegarde F5, le
+chargement F9, le changement d'état et l'arrêt restent servis en pause. Test `play_pause` (processus joueur piloté par
+son fichier de manette, sans fenêtre).

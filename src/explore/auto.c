@@ -1860,7 +1860,7 @@ typedef struct {
     char live[1100], padf[1100], sdir[1250], log[1300], name[300];
     char **snaps; time_t *mt; size_t ns, cap; time_t listed;
     LiveFrame lf; uint64_t f0; double t0, emu, ui; int ticks;
-    char origin[1400]; unsigned long long origin_frame; int mute, quick; uint32_t load_seq;
+    char origin[1400]; unsigned long long origin_frame; int mute, quick, paused; uint32_t steps; uint32_t load_seq;
     uint32_t save_seq; char quickp[1300]; time_t msg_t; char msg[40];   // quick: restart from the quick save
     int saving; long long saving_from;   // F5 asked for, and the stamp the quick save had then
     int loading; time_t loading_t;       // a snapshot asked for, waiting for the child's <pad file>.ack
@@ -2045,6 +2045,8 @@ static void play_stop(Union *un) {
     pthread_mutex_unlock(&play_live_mu);
     dp_trace_span("play_stop", span0, 1.0);
 }
+// the word of the pad file the child reads: mute, pause and the count of frame steps asked
+static uint32_t play_flags(void) { return (uint32_t)g_pl.mute | (uint32_t)g_pl.paused << 1 | g_pl.steps << 8; }
 static void play_start(const char *exe, const char *rom, const char *outdir, int idx, Union *un) {
     const double span0 = dp_trace_ms();
     play_stop(un);
@@ -2059,7 +2061,7 @@ static void play_start(const char *exe, const char *rom, const char *outdir, int
     snprintf(g_pl.log, sizeof g_pl.log, "%s/play/log%d.txt", outdir, g_pl.gen);
     char pd[1300]; snprintf(pd, sizeof pd, "%s/play", outdir); mkdirs(pd); mkdirs(g_pl.sdir);
     if (g_pl.padfd < 0) g_pl.padfd = open(g_pl.padf, O_RDWR | O_CREAT | O_TRUNC, 0600);
-    { uint32_t w3[4] = { 0, (uint32_t)g_pl.mute, g_pl.save_seq, g_pl.load_seq }; if (g_pl.padfd >= 0 && pwrite(g_pl.padfd, w3, sizeof w3, 0) != (ssize_t)sizeof w3) {} }
+    { uint32_t w3[4] = { 0, play_flags(), g_pl.save_seq, g_pl.load_seq }; if (g_pl.padfd >= 0 && pwrite(g_pl.padfd, w3, sizeof w3, 0) != (ssize_t)sizeof w3) {} }
     unlink(g_pl.display.lfr);
     char *av[96]; int n = 0;
 #define A(x) av[n++] = (char *)(x)
@@ -2122,9 +2124,11 @@ static void play_tick(const char *exe, const char *rom, const char *outdir, Unio
         const long long stamp = play_save_stamp();
         if (stamp && stamp != saved) dp_trace("state_written", NULL);
         saved = stamp;
-        if (btn) dp_trace("play_command", "\"button\":\"%s\",\"frame\":%llu", btn == 1 ? "load" : btn == 2 ? "save" : "mute", (unsigned long long)g_pl.lf.frame);
+        if (btn) dp_trace("play_command", "\"button\":\"%s\",\"frame\":%llu", btn == 1 ? "load" : btn == 2 ? "save" : btn == 3 ? "mute" : btn == 4 ? "pause" : "step", (unsigned long long)g_pl.lf.frame);
     }
     if (btn == 3) g_pl.mute = !g_pl.mute;
+    if (btn == 4) { g_pl.paused = !g_pl.paused; snprintf(g_pl.msg, sizeof g_pl.msg, g_pl.paused ? "paused" : "resumed"); g_pl.msg_t = time(NULL); }
+    if (btn == 5) { g_pl.paused = 1; g_pl.steps++; snprintf(g_pl.msg, sizeof g_pl.msg, "frame step"); g_pl.msg_t = time(NULL); }
     if (btn == 2) { g_pl.save_seq++; g_pl.saving = 1; g_pl.saving_from = play_save_stamp(); snprintf(g_pl.msg, sizeof g_pl.msg, "saving"); g_pl.msg_t = time(NULL); }
     if (g_pl.saving) {   // the child writes it aside then renames: a new stamp is a whole save, an old one is kept otherwise
         const long long stamp = play_save_stamp();
@@ -2134,7 +2138,7 @@ static void play_tick(const char *exe, const char *rom, const char *outdir, Unio
             g_pl.msg_t = time(NULL); g_pl.saving = 0;
         }
     }
-    { uint32_t w3[4] = { dp_playwin_pad(), (uint32_t)g_pl.mute, g_pl.save_seq, g_pl.load_seq }; if (g_pl.padfd >= 0 && pwrite(g_pl.padfd, w3, sizeof w3, 0) != (ssize_t)sizeof w3) {} }
+    { uint32_t w3[4] = { dp_playwin_pad(), play_flags(), g_pl.save_seq, g_pl.load_seq }; if (g_pl.padfd >= 0 && pwrite(g_pl.padfd, w3, sizeof w3, 0) != (ssize_t)sizeof w3) {} }
     if (g_pl.loading) {
         char ap[1400]; unsigned seq = 0; int ok = 0, got = 0;
         snprintf(ap, sizeof ap, "%s.ack", g_pl.padf);
@@ -2211,7 +2215,7 @@ static void play_tick(const char *exe, const char *rom, const char *outdir, Unio
         if (g_pl.mute) for (int i = 0; i < 6; i++) { dp_canvas_rect(c, sx + 8 + i, by + 3 + i, 1, 1, 0xffff5050u); dp_canvas_rect(c, sx + 8 + i, by + 8 - i, 1, 1, 0xffff5050u); }
         else { dp_canvas_rect(c, sx + 9, by + 4, 1, 6, sc); dp_canvas_rect(c, sx + 12, by + 2, 1, 10, sc); }
     }
-    if (g_pl.msg[0] && time(NULL) - g_pl.msg_t < 3) dp_canvas_text(c, 142, h + 2, g_pl.msg, 1, 0xffffd060u);
+    if (g_pl.msg[0] && (g_pl.paused || time(NULL) - g_pl.msg_t < 3)) dp_canvas_text(c, 142, h + 2, g_pl.msg, 1, 0xffffd060u);
     dp_canvas_text(c, 2, h + 2, l, 1, 0xffc8c8d0u);
     dp_canvas_text(c, 2, h + 23, "Esc back  PgUp/Dn  F5 save  F9 load  M mute", 1, 0xff96c8ffu);
     char title[160];
@@ -2219,7 +2223,7 @@ static void play_tick(const char *exe, const char *rom, const char *outdir, Unio
     if (!dp_playwin_show(c, title)) g_stop = 1;
     if (!dp_playwin_open()) {
         dp_playwin_close();
-        g_pl.on = g_pl.started = 0;
+        g_pl.on = g_pl.started = g_pl.paused = 0;
         play_stop(un);
     }
     dp_canvas_free(c);

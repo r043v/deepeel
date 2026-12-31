@@ -1165,6 +1165,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   set_tests_properties(gba_native_check PROPERTIES TIMEOUT 300)
   add_test(NAME gba_live_native COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/gba_native.py $<TARGET_FILE:deepeel> ${CMAKE_CURRENT_BINARY_DIR})
   set_tests_properties(gba_live_native PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 180)
+  add_test(NAME play_pause COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/play_pause.py $<TARGET_FILE:deepeel> ${CMAKE_CURRENT_BINARY_DIR}/fix_nes_branch.nes)
+  set_tests_properties(play_pause PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 60)
 endif()
 
 if(TARGET deepeel AND TARGET m0recomp)
