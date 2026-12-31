@@ -2382,3 +2382,10 @@ Premier écart durable : lecture 3876, palette `0x05000000`, sans relevé manuel
 (`fdf3cc28bd83c6cb`) et la même image en 5 bits par composante. Défaut trouvé au passage : un rejeu en fenêtre sans
 `--save` chargeait puis réécrivait le `.sav` du joueur ; il part maintenant d'une sauvegarde vierge et écrit dans
 `.replay.sav`.
+
+## 2026-12-31 — Natif de l'exploration : écrire sous `TMPDIR`
+
+`gba_native.cpp` écrivait ses sources dans `/tmp` en dur, sans vérifier l'écriture. Avec `/tmp` au quota
+(tmpfs), la source était coupée au milieu d'une instruction, puis les 541 unités du lot étaient recompilées
+une à une : 0,2 M pas/s au lieu de 1,5. Le répertoire suit maintenant `TMPDIR`, et une écriture ratée est
+signalée et abandonne le lot.

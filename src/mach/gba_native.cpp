@@ -16,6 +16,7 @@
 #include <cstring>
 #include <deque>
 #include <mutex>
+#include <string>
 #include <thread>
 #include <unordered_map>
 #include <utility>
@@ -62,9 +63,10 @@ unsigned g_abi = 0;
 uint64_t key_of(uint32_t tag, uint32_t word) { return uint64_t(word) << 32 | tag; }
 
 Module compile(const std::vector<Unit *> &batch) {
-    char dir[] = "/tmp/deepeel-gba-XXXXXX";
-    if (!mkdtemp(dir)) return {};
-    const std::string source = std::string(dir) + "/blocks.c", module = std::string(dir) + "/blocks.so";
+    const char *tmp = getenv("TMPDIR");
+    std::string dir = std::string(tmp && *tmp ? tmp : "/tmp") + "/deepeel-gba-XXXXXX";
+    if (!mkdtemp(&dir[0])) return {};
+    const std::string source = dir + "/blocks.c", module = dir + "/blocks.so";
     std::vector<GbaNativeUnit> units;
     size_t instructions = 0;
     for (const Unit *u : batch) {
@@ -74,8 +76,14 @@ Module compile(const std::vector<Unit *> &batch) {
     Module m;
     const auto started = std::chrono::steady_clock::now();
     if (FILE *f = fopen(source.c_str(), "w")) {
-        fputs(gba_native_module(units).c_str(), f);
-        fclose(f);
+        // A full disk would leave a cut source: give up on the batch, not on each unit in turn.
+        const bool written = fputs(gba_native_module(units).c_str(), f) >= 0;
+        if (fclose(f) || !written) {
+            fprintf(stderr, "gba native: cannot write %s: %s\n", source.c_str(), strerror(errno));
+            unlink(source.c_str());
+            rmdir(dir.c_str());
+            return m;
+        }
         const char *args[] = {DP_CC, "-std=gnu11", "-O2", "-fPIC", "-shared", "-fno-semantic-interposition", "-fno-plt",
                               "-fno-asynchronous-unwind-tables", "-fno-stack-protector",
                               "-I" DP_GBA_NATIVE_INC "/gba/runtime", "-I" DP_GBA_NATIVE_INC "/common/runtime",
@@ -108,8 +116,8 @@ Module compile(const std::vector<Unit *> &batch) {
     m.ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count();
     // A failed run stays with the core: its source tells why, kept on request.
     if (getenv("DP_GBA_NATIVE_KEEP")) {
-        if (!m.handle) fprintf(stderr, "gba native: source kept in %s\n", dir);
-    } else { unlink(source.c_str()); unlink(module.c_str()); rmdir(dir); }
+        if (!m.handle) fprintf(stderr, "gba native: source kept in %s\n", dir.c_str());
+    } else { unlink(source.c_str()); unlink(module.c_str()); rmdir(dir.c_str()); }
     return m;
 }
 
