@@ -472,3 +472,28 @@ En tolérance normale, premier écart $0D rang 25 trame 26 contre 23, même reta
 9 ports. Puis $00 trame 128 contre 147. Niveau maximal 1, spectre minimal 0.
 Pas d’écoute ni de suite complète. Rebase deepeel à jour, m0boy bloqué par les
 modifications locales hors SNES. Commits locaux, aucun push. Pause.
+
+## 2026-12-31 — cadence des acquittements son directs, m0boy 820317e4
+
+Depuis deepeel 72c7ca6e, Actraiser sur 200 trames, mêmes exports et référence que précédemment.
+Filtres SNES_CPU_PC_RE avant correction, premier écart hors tolérance avec desync audible.
+La page ^02c3 donne $5C trame 59, ^02(c3|99) et ^0299 donnent $0D trame 53.
+^029a seule reproduit $0D rang 25 trame 23 contre 26, même résultat en repli forcé.
+^029a6[25] seul donne $0C trame 21 contre 19. ^029a4[ad] et ^029a(ae|b1) seuls conformes.
+
+SNES_SOUND_ACK conserve les cycles de CMP et BNE, relit la boîte aux lettres dans la même
+fenêtre CPU et délègue une instruction à l’approche d’un événement. Fusion possible aussi
+en fin de région. Reconstruction avec TMPDIR=$PWD/build/s6tmp et
+`cmake --build ../m0boy/build --target m0recomp -j2`. Essais locaux build/s9/testack,
+SDL factice sans rendu. ^029a6[25] donne 29 950 lectures directes, 11 959 écritures DSP
+synchrones sur 58 ports. Premiers écarts pour ^029a à 69 ($0D rang 229, 92 en portage),
+^0299 à 63 et ^02(c3|99|9a) à 59. Les quatre essais concordent avec --io-log /dev/null.
+
+Couverture complète, 1 800 trames. `build/deepeel desync audible build/s9/ackbus.dsy build/s9/ackall.dsy`
+donne 174 767 écritures synchrones sur 78 ports, niveau 0, spectre 1, audio_hash 650fcf1a.
+35 envois et 309 829 lectures directes contre 89 650 lectures auparavant. Le coût augmente
+en nombre de lectures. La commande de haut niveau reste à traduire.
+Avec /tmp/s6pc/ref/Actraiser.dsy en A, $0C synchrone à 19, premier écart hors tolérance
+$5C rang 256 ($00 contre $FF à 56), puis $00 à 124 au lieu de 147 (128 avant).
+Niveau maximal 1, spectre minimal 0. Pas d’écoute ni de suite complète.
+Rebase deepeel à jour, m0boy bloqué par les modifications locales hors SNES. Aucun push. Pause.

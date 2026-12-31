@@ -25,10 +25,15 @@ prochaine action vérifiable). Modèle général : [RECOMPILATION-PORTAGE.fr.md]
 à l’API du pilote, acquittements compris. En portage, juger le son à l’oreille et avec `desync audible`.
 Le fidèle reste l’oracle. Aucun traitement propre à une ROM.
 
-**Prochaine action vérifiable.** Isoler par sous-ensembles de couverture CPU le retard de
-3 trames sur 9 ports (premier écart hors tolérance $0D, écriture 25, trame 23 contre 26).
-Comparer la page $02:C3xx corrigée seule puis avec $02:99xx, avec et sans repli forcé.
-Contrôler aussi l’avance ultérieure ($00 à 128 au lieu de 147) avant les transferts 16 bits.
+**Prochaine action vérifiable.** Isoler le changement de valeur DSP $5C (rang 256, trame 56,
+$00 fidèle contre $FF portage). Commencer par les autres boucles de $02:C3xx, en particulier
+$02:C37E et $02:C3C3, puis comparer avec les pages $02:99xx et $02:9Axx. Mesurer aussi
+l’avance sur $00 (124 contre 147). Garder le contrôle direct contre bus avant les transferts 16 bits.
+
+**Jalon m0boy 820317e4.** L’attente d’écho 8 bits directe conserve la cadence CPU, y compris
+en fin de région. Actraiser, $02:9A62 seul conforme sur 200 trames. En couverture complète,
+$0C trame 19, premier écart hors tolérance déplacé de 23 à 56, mais avance ultérieure accrue
+de 19 à 23 trames. Direct et bus identiques sur 1 800 trames. PCM encore divergent du fidèle.
 
 **Jalon m0boy 3703fec9.** Les boucles STZ $0000,X 16 bits, INX, INX, BNE en WRAM
 gardent leurs cycles et rendent la main aux événements. Sur Actraiser, chacune et les deux
