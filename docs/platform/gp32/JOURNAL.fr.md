@@ -1487,3 +1487,29 @@ bash iisguard/bench, perf stat -e instructions:u sur 400 trames, A B B A A B.
 A avant 12 970 694 311, 12 970 498 482, 12 970 609 291.
 B après 12 667 791 006, 12 673 273 605, 12 667 879 631.
 Médiane −2,33 %, médias et vblanks identiques aux six passages.
+
+## 31 décembre 2026 — Étape 14, palette LCD 8 bits
+
+Départ memscan 7079f8fc et m0boy 7bcfa3c4, intégration 3a8a4e91.
+Sous /tmp/j59, SDL factice, perf record -e instructions:u -c 1000003
+puis 500009, perf script -F ip,sym,symoff et objdump -d. La boucle
+8 bits (+0x1a0 à +0x1ff) concentre 817/824 et 1 640/1 666 échantillons
+de lcd_scanline. Chaque ligne copiée compare les 256 entrées brutes
+avant de réutiliser les couleurs ARGB. Les lectures observées et la RAM
+externe gardent leur chemin. size donne +192 octets de texte et +2 048
+octets de BSS (cache par fil, global en mode machine unique).
+
+cmake --build build --target test_s3c2400 -j2 et build/runtime/test_s3c2400
+passent avec le test noir, blanc, noir sur la même image indexée.
+bash lcdpal/run à -j2, GP32_VERIFY_MEDIA=1, DEEPEEL_EVLOG et deepeel
+desync evdiff sur j59 1801–1812 puis 1801–2200 donnent 1 002 puis 33 506
+événements identiques, 24 puis 800 événements audio et vidéo identiques
+à l’interpréteur (--no-pc). Aucun décalage, repli ou exception. j58 499
+événements, Dyhard, Dungeon and Guarder et Little Wizard 1 460 chacun,
+tous identiques. Replis respectifs 0, 3 932, 206, 0. Médias, vblanks et
+états témoins disponibles identiques par cmp.
+
+bash lcdpal/bench, perf stat -e instructions:u sur 400 trames, A B B A A B.
+A avant 12 667 810 072, 12 668 045 891, 12 667 792 378.
+B après 12 107 704 011, 12 107 351 440, 12 107 539 854.
+Médiane −4,42 %, médias et vblanks identiques aux six passages.

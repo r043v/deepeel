@@ -100,7 +100,11 @@ Dans m0boy `7bcfa3c4`, la boucle IRQ détecte les changements IIS par le budget 
 Sur j59 1801–2200 à -O1, médiane de 12,971 à 12,668 milliards d’instructions hôte (−2,33 %).
 Parité conservée et témoins inchangés.
 
-Prochaine action — profiler lcd_scanline aux deux périodes sur j59 1801–2200 pour localiser le coût du rendu après optimisation IRQ.
+Dans m0boy `3a8a4e91`, le rendu 8 bits réutilise la palette convertie entre lignes.
+Sur j59 1801–2200 à -O1, médiane de 12,668 à 12,108 milliards d’instructions hôte (−4,42 %).
+Coût de 2 Kio par fil hors RAM externe. Parité conservée et témoins inchangés.
+
+Prochaine action — reclasser les coûts de j59 1801–2200 aux deux périodes de perf record après mise en cache de la palette.
 
 ### Historique des contrôles du 28 décembre
 
