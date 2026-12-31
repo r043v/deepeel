@@ -198,3 +198,20 @@ Réserves de lecture :
 
 Prochaine action : aucune dans ce plan ; mesurer le second cœur sur une AKA quand une console est disponible.
 La table des mesures par jeu (étape 0) n'a pas été reprise sur le cœur final.
+
+### Z80 du pilote en portage (31 décembre 2026)
+
+- Constat sur Sonic (1 800 trames) : le Z80 était **interprété à 100 %**. La couverture de deepeel ne porte plus les
+  instructions Z80 depuis le retrait de l'ancien moteur ; elles viennent de `M0_COVERAGE` sur le binaire recompilé, à
+  repasser en seconde `--coverage`.
+- Avec cette couverture, 94 % des pas restaient interprétés : l'amorce et le pilote occupent la même RAM, la
+  couverture ne les distingue pas, et une région était refusée en entier pour un octet différent. Les régions du code
+  en RAM sont désormais limitées à 8 instructions : **8 196 pas interprétés contre 10,8 millions**.
+- En portage (`--md-port`), le code en RAM compte les cycles par bloc droit (64 T au plus entre deux évènements) au
+  lieu de se synchroniser à chaque instruction.
+- Son comparé au Z80 interprété (WAV, fenêtres de 100 ms) : cosinus spectral moyen 0,996 (minimum 0,934), niveau
+  1,000 ; image identique.
+
+Reste : deepeel doit exporter lui-même le code Z80 ; shunter les attentes du pilote sur le YM2612 (occupation,
+minuteries) ; vérifier d'autres jeux que Sonic.
+
