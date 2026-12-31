@@ -2393,3 +2393,12 @@ signalée et abandonne le lot.
 Les blocs sont désormais compilés en `-O1` : sur 1 M pas (un jeu, `--jobs 1`), 45,7 s en `-O2`, 35,2 s en
 `-O1`, 43,5 s en `-O0`, couverture identique (naturels 5054, forcés 2880). La compilation C prenait 66 % des
 cycles en `-O2`.
+
+## 2026-12-31 — l'exploration n'attend plus le compilateur natif
+
+Sur un passage court, le natif coûtait plus qu'il ne rapportait : 33 s contre 7,5 s avec `DP_GBA_NO_NATIVE=1`
+(`--jobs 1 --max-total 2000000`, une ROM d'essai). Deux causes : un site passé 1 024 fois attendait la fin de toute la file
+de compilation, et la fermeture compilait encore toute la file. L'attente est retirée (le cœur continue jusqu'à l'arrivée du
+code ; `settle` reste pour le banc de comparaison), la file restante est abandonnée et le compilateur en cours interrompu
+(groupe de processus à part, `SIGTERM`). Même passage : 7,8 s. Les 8 tests GBA passent. Le gain du natif sur une longue
+campagne reste à mesurer.

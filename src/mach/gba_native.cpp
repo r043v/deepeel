@@ -22,6 +22,7 @@
 #include <utility>
 #include <vector>
 #include <dlfcn.h>
+#include <signal.h>
 #include <spawn.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -60,9 +61,16 @@ namespace {
 constexpr size_t batch_steps = 2048;
 unsigned g_abi = 0;
 
+// The compiler at work, so that closing does not wait for code nobody will run.
+struct Running {
+    std::mutex lock;
+    pid_t group = 0;   // the driver and its passes
+    bool stop = false;
+};
+
 uint64_t key_of(uint32_t tag, uint32_t word) { return uint64_t(word) << 32 | tag; }
 
-Module compile(const std::vector<Unit *> &batch) {
+Module compile(const std::vector<Unit *> &batch, Running &running) {
     const char *tmp = getenv("TMPDIR");
     std::string dir = std::string(tmp && *tmp ? tmp : "/tmp") + "/deepeel-gba-XXXXXX";
     if (!mkdtemp(&dir[0])) return {};
@@ -89,7 +97,25 @@ Module compile(const std::vector<Unit *> &batch) {
                               "-I" DP_GBA_NATIVE_INC "/gba/runtime", "-I" DP_GBA_NATIVE_INC "/common/runtime",
                               source.c_str(), "-o", module.c_str(), "-Wl,-Bsymbolic", nullptr};
         pid_t pid;
-        if (!posix_spawn(&pid, DP_CC, nullptr, nullptr, const_cast<char **>(args), environ)) {
+        posix_spawnattr_t own;
+        posix_spawnattr_init(&own);
+        posix_spawnattr_setflags(&own, POSIX_SPAWN_SETPGROUP);
+        const bool spawned = !posix_spawn(&pid, DP_CC, nullptr, &own, const_cast<char **>(args), environ);
+        posix_spawnattr_destroy(&own);
+        bool stopped = false;
+        if (spawned) {
+            {
+                std::lock_guard<std::mutex> guard(running.lock);
+                running.group = pid;
+                if (running.stop) kill(-pid, SIGTERM);
+            }
+            siginfo_t ended;
+            while (waitid(P_PID, (id_t)pid, &ended, WEXITED | WNOWAIT) < 0 && errno == EINTR) {}
+            {   // forgotten before it is reaped: the number cannot be someone else's yet
+                std::lock_guard<std::mutex> guard(running.lock);
+                running.group = 0;
+                stopped = running.stop;
+            }
             int status;
             pid_t done;
             do done = waitpid(pid, &status, 0); while (done < 0 && errno == EINTR);
@@ -105,6 +131,8 @@ Module compile(const std::vector<Unit *> &batch) {
                         m.handle = nullptr;
                     }
                 } else fprintf(stderr, "gba native: %s\n", dlerror());
+            } else if (stopped) {
+                // interrupted by the close
             } else if (batch.size() > 1)
                 fprintf(stderr, "gba native: %s failed on %zu units (%zu instructions): isolated below\n", DP_CC,
                         batch.size(), instructions);
@@ -142,6 +170,7 @@ struct GbaNative {
     size_t failed = 0, instructions = 0, pending = 0;   // pending: asked for and not compiled yet
     long ms = 0;
     std::thread worker;
+    Running running;
 
     GbaNativeSite *site(uint32_t tag, uint32_t word) {
         auto &s = sites[key_of(tag, word)];
@@ -170,7 +199,11 @@ struct GbaNative {
     // One module per batch; a batch the compiler refuses is compiled unit by unit, so that
     // one run the emitter cannot write leaves the others to the machines.
     void build(std::vector<Unit *> batch) {
-        Module m = compile(batch);
+        Module m = compile(batch, running);
+        if (!m.handle) {
+            std::lock_guard<std::mutex> guard(running.lock);
+            if (running.stop) { settled(batch.size()); return; }
+        }
         if (m.handle) {
             auto *rows = m.units;
             for (Unit *u : batch) {
@@ -207,7 +240,7 @@ struct GbaNative {
         for (;;) {
             std::unique_lock<std::mutex> guard(lock);
             ready.wait(guard, [&] { return stop || !queue.empty(); });
-            if (stop && queue.empty()) return;
+            if (stop) return;   // what is still queued has nobody left to run it
             // Group the runs discovered on the same loop.
             ready.wait_for(guard, std::chrono::milliseconds(2), [&] { return stop; });
             std::vector<Unit *> batch;
@@ -291,10 +324,6 @@ void gba_native_stale(GbaNative *n, GbaNativeSite *s) {
     s->stale = true;
 }
 
-void gba_native_wait(GbaNative *n, GbaNativeSite *s) {
-    std::unique_lock<std::mutex> guard(n->lock);
-    n->ready.wait(guard, [&] { return !n->pending || s->step.load(std::memory_order_acquire); });
-}
 
 void gba_native_settle(GbaNative *n) {
     std::unique_lock<std::mutex> guard(n->lock);
@@ -306,6 +335,11 @@ void gba_native_close(GbaNative *n) {
     {
         std::lock_guard<std::mutex> guard(n->lock);
         n->stop = true;
+    }
+    {
+        std::lock_guard<std::mutex> guard(n->running.lock);
+        n->running.stop = true;
+        if (n->running.group) kill(-n->running.group, SIGTERM);
     }
     n->ready.notify_all();
     if (n->worker.joinable()) n->worker.join();

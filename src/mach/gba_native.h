@@ -41,7 +41,6 @@ void gba_native_request(GbaNative *, uint32_t tag, const uint32_t *words, unsign
 // The code at the site changed since its compilation: it will be asked for again.
 void gba_native_stale(GbaNative *, GbaNativeSite *);
 // Waits until every run asked for is compiled, or left to the core.
-void gba_native_wait(GbaNative *, GbaNativeSite *);
 void gba_native_settle(GbaNative *);
 
 #ifdef __cplusplus

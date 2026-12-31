@@ -78,7 +78,6 @@ typedef struct {
     GbaRun step, block;
     unsigned length;                // the steps of the block
     unsigned looks, seen, abandons; // the kernel looks made over the block; the interrupts ready meanwhile
-    unsigned hits;                  // the entries as a first instruction
     int rom, covered, requested;               // cartridge or BIOS image; a run the compiler was told about holds it
     int entry, last;                // a run starts here; the kernel steps in here after a run
 } Hot;
@@ -698,10 +697,7 @@ static int native_step(Gba *g, DpMachine *m, unsigned *ran) {
     const uint32_t word = gba_load(code, size);
     Hot *h = line(g, tag);
     if (h->key != (uint64_t)tag + 1 || (!h->rom && h->word != word)) h = learn(g, m, h, tag, word, rom, code);
-    if ((!h->step || (h->last && !h->entry)) && h->site) {   // known to the compiler: its code may have arrived
-        // Avoid spending an entire hot loop in discovery while the first
-        // batch compiles. Cold code still queues without waiting.
-        if (++h->hits == 1024) gba_native_wait(g->src->native, h->site);
+    if ((!h->step || (h->last && !h->entry)) && h->site) {   // known to the compiler: its code may have arrived (never waited for)
         GbaSite site = { h->site };
         if (gba_native_poll(&site)) {
             h->step = site.step;
