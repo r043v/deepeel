@@ -3348,3 +3348,10 @@ Après F9 ou un changement d’instantané, le processus répond dans `<fichier 
 La session jouée suit la cadence de la console (`DpMachine.frame_ns`, NTSC) au lieu de 60 Hz, et le rapport de vitesse de la fenêtre s’y réfère. DOS, GP32 et les autres machines sans valeur restent à 60 Hz.
 
 Reprise : `coverage.bin`, `disc.bin`, `cells.bin` et `exact.bin` sont écrits à côté puis renommés. Si l’un échoue (disque plein), le précédent reste, `frontier.bin` n’est pas remplacé, le run le signale et rend un code d’erreur.
+
+### 2026-12-31 — DOS : les fourches ne copient plus que les pages écrites
+
+`core/keep.c` (nouveau, commun) donne à une machine les instantanés `keep`, `rewind`, `load_over` et `written_over` à partir de
+la liste des parties de son état : seules les pages écrites depuis (suivi de `dirty.c`) sont copiées. DOS, dont l'état pèse
+environ 5 Mio, l'utilise. Exploration de `GANJAFRM.EXE` (`--jobs 1 --max-total 2000000`) : 1,22 s avant, 0,12 s après, rapport
+identique. `DEEPEEL_DOS_FULL_COPIES=1` revient aux copies entières. Sans le suivi (Linux < 6.7), rien ne change.

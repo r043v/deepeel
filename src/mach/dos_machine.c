@@ -9,6 +9,8 @@
 #include "../core/dsy_capture.h"
 #include "dsy4/domain_map.h"
 #include "../core/coverage.h"
+#include "../core/dirty.h"
+#include "../core/keep.h"
 #include "../core/dpmachine.h"
 #include "ws.h"
 #include "dos_le.h"
@@ -86,9 +88,12 @@ typedef struct {
     int alternate_loop;
     size_t extender_size;
     uint16_t dsy_flags;   // the masked flags word the capture records
+    DpKeep *keep;         // the machine's own snapshots, opened at the first one
+    int keep_tried;
     uint8_t extender[];
 } Dos;
 
+static size_t dos_instance(size_t extender) { return (sizeof(Dos) + extender + DP_DIRTY_PAGE - 1) / DP_DIRTY_PAGE * DP_DIRTY_PAGE; }
 static Dos *get_dos(const Ws *cpu) { return cpu->instruction_context; }
 static uint32_t dos_address(uint16_t seg, uint16_t off) {
     return (((uint32_t)seg << 4) + off) & (DOS_RAM - 1);
@@ -561,6 +566,40 @@ static void dos_load(DpMachine *m, const uint8_t *buffer) {
     memcpy(d->extender, buffer + sizeof d->state + DOS_CPU_STATE, d->extender_size);
     d->alternate_loop = 0;
 }
+// DpMachine.keep, rewind, load_over, written_over: the saved state is parts of this instance.
+static DpKeep *dos_keeper(DpMachine *m) {
+    Dos *d = m->impl;
+    if (!d->keep_tried) {
+        d->keep_tried = 1;
+        const size_t x = offsetof(Dos, x86), sv = offsetof(Dos, services), st = offsetof(Dos, state);
+        const DpKeepPart hle[] = { { st, sizeof d->state }, { x, sizeof d->x86 }, { sv, sizeof d->services } };
+        const DpKeepPart ws[] = { { st, sizeof d->state }, { offsetof(Dos, cpu) + offsetof(Ws, reg), DOS_CPU_STATE },
+                                  { offsetof(Dos, extender), d->extender_size } };
+        if (!getenv("DEEPEEL_DOS_FULL_COPIES")) d->keep = dp_keep_open(d, dos_instance(d->extender_size), d->hle ? hle : ws, 3);
+    }
+    return d->keep;
+}
+static const uint8_t *dos_keep(DpMachine *m, unsigned slot) {
+    DpKeep *k = dos_keeper(m);
+    return k ? dp_keep_save(k, slot) : NULL;
+}
+static void dos_rewind(DpMachine *m, unsigned slot) {
+    Dos *d = m->impl;
+    dp_keep_rewind(d->keep, slot);
+    if (!d->hle) d->alternate_loop = 0;
+}
+static int dos_load_over(DpMachine *m, const uint8_t *base, const uint16_t *pages, uint32_t count, const uint8_t *data) {
+    Dos *d = m->impl;
+    if (!base) { if (d->keep) dp_keep_load_over(d->keep, NULL, NULL, 0, NULL); return 1; }
+    DpKeep *k = dos_keeper(m);
+    if (!k || !dp_keep_load_over(k, base, pages, count, data)) return 0;
+    if (!d->hle) d->alternate_loop = 0;
+    return 1;
+}
+static const uint8_t *dos_written_over(DpMachine *m, uint64_t *pages) {
+    Dos *d = m->impl;
+    return d->keep ? dp_keep_written_over(d->keep, pages) : NULL;
+}
 static void dos_observe(DpMachine *m, const DpObservers *obs, void *user) {
     Dos *d = m->impl;
     d->obs = obs;
@@ -698,7 +737,7 @@ static uint8_t dos_port_dest(DpMachine *m, uint32_t port) {
     if ((port >= 0x388u && port <= 0x38Bu) || port == 0x42u) return DP_DEST_MUSIC;
     return DP_DEST_NONE;
 }
-static void dos_close(DpMachine *m) { dp_dm_free(m->dmap); free(m->impl); free(m); }
+static void dos_close(DpMachine *m) { dp_keep_close(((Dos *)m->impl)->keep); dp_dm_free(m->dmap); free(m->impl); free(m); }
 static DpMachine *dos_clone(DpMachine *m, unsigned worker) {
     Dos *d = m->impl;
     (void)worker;
@@ -828,7 +867,8 @@ static DpMachine *dos_machine(const uint8_t *image, size_t size, int com, const 
                                  .static_roots = dos_hle_static_roots };
     if (size >= UINT32_MAX || extender_size > DOS_RAM) return NULL;
     DpMachine *m = calloc(1, sizeof *m);
-    Dos *d = calloc(1, sizeof *d + extender_size);
+    Dos *d = aligned_alloc(DP_DIRTY_PAGE, dos_instance(extender_size));   // whole pages: their writes are tracked
+    if (d) memset(d, 0, dos_instance(extender_size));
     if (!m || !d) { free(m); free(d); return NULL; }
     d->image = image;
     d->stop_opcode = -1;
@@ -874,6 +914,10 @@ static DpMachine *dos_machine(const uint8_t *image, size_t size, int com, const 
     m->state_bytes = dos_state_bytes;
     m->save = dos_save;
     m->load = dos_load;
+    m->keep = dos_keep;
+    m->rewind = dos_rewind;
+    m->load_over = dos_load_over;
+    m->written_over = dos_written_over;
     m->rom_index = dos_index;
     m->fetch = dos_fetch;
     m->fetch_n = dos_fetch_n;
