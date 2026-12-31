@@ -158,7 +158,7 @@ int dp_desync_main(int argc, char **argv) {
         { "first", dp_desync_first }, { "timeline", dp_desync_timeline }, { "evdiff", dp_desync_evdiff }, { "syncpoints", dp_desync_syncpoints }, { "audible", dp_desync_audible }, { "romcopy", dp_desync_romcopy }, { "costs", dp_desync_costs }, { "info", dp_desync_info },
         { "hashdiff", dp_desync_hashdiff }, { "cyclediff", dp_desync_cyclediff }, { "align", dp_desync_align },
         { "phase", dp_desync_phase }, { "trace-cmp", dp_desync_tracecmp }, { "timing", dp_desync_timing },
-        { "events", dp_desync_ng_events }, { "ingest", dp_desync_ingest },
+        { "events", dp_desync_ng_events }, { "ingest", dp_desync_ingest }, { "dedup", dp_desync_dedup },
     };
     dp_dsy_decoders_builtin();
     if (argc >= 2) for (size_t i = 0; i < sizeof cmds / sizeof *cmds; i++) if (!strcmp(argv[1], cmds[i].name)) return cmds[i].run(argc - 2, argv + 2);
