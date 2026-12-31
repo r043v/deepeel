@@ -1431,3 +1431,33 @@ bash iishot/bench, perf stat -e instructions:u sur 400 trames, A B B A A B.
 A avant 13 384 535 488, 13 385 120 105, 13 386 638 222.
 B après 13 002 391 137, 13 001 788 240, 13 002 047 933.
 Médiane −2,86 %, médias et vblanks identiques aux six passages.
+
+## 31 décembre 2026 — Étape 14, table des pages ARM ou Thumb
+
+Départ memscan a88e6eb9, m0boy 995906fc, intégration f40752dc.
+Sous /tmp/j59, SDL factice, perf record -e instructions:u -c 1000003
+puis 500009, perf script -F ip,sym,symoff et objdump -d.
+arm920t_aot_run recueille 1 366/12 998 puis 2 646/26 003 échantillons,
+dont 440 et 968 à +0x22 juste après la lecture de table.
+Un seul pointeur par page suffit si toute la plage dense utilise le même
+mode. Les pages isolées gardent leur sélection indépendante.
+
+bash oneisa/gen, emit --port, parties app.part*.c identiques par cmp.
+Après saturation du quota temporaire, déduplication de copies identiques
+et compression de témoins temporaires sous /tmp, puis bash oneisa/run à -j2.
+python3 oneisa/pages.py et gcc -O1 comparent les deux sélections sur les
+2^22 pages et les deux modes des cinq programmes, aucun écart.
+oneisa/synth/test.py vérifie les plages ARM, Thumb et mixtes avec page isolée.
+
+GP32_VERIFY_MEDIA=1, DEEPEEL_EVLOG et deepeel desync evdiff sur j59
+1801–1812 puis 1801–2200, 1 002 puis 33 506 événements identiques,
+24 puis 800 événements audio et vidéo identiques à l’interpréteur (--no-pc).
+Aucun décalage, repli ou exception. j58 499 événements, Dyhard, Dungeon and
+Guarder et Little Wizard 1 460 chacun, tous identiques. Replis respectifs
+0, 3 932, 206, 0. Médias, vblanks et états témoins disponibles identiques par cmp.
+
+bash oneisa/bench, perf stat -e instructions:u sur 400 trames, A B B A A B.
+A avant 13 002 048 349, 13 001 673 530, 13 005 651 925.
+B après 12 970 436 714, 12 970 431 171, 12 970 610 876.
+Médiane −0,24 %, médias et vblanks identiques aux six passages.
+size indique 3 668 puis 2 564 octets de données, texte inchangé en taille.

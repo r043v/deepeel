@@ -92,7 +92,11 @@ Dans m0boy `995906fc`, le test IIS en ligne réduit encore la médiane sur j59
 1801–2200 de 13,385 à 13,002 milliards d’instructions hôte (−2,86 % à -O1).
 Parité audio et vidéo conservée, témoins inchangés.
 
-Prochaine action — mesurer la répartition des instructions dans arm920t_aot_run sur j59 1801–2200 aux deux périodes après intégration du test IIS.
+Dans m0boy `f40752dc`, les plages exclusivement ARM ou Thumb utilisent un pointeur par page.
+Sur j59 1801–2200 à -O1, médiane de 13,002 à 12,970 milliards d’instructions hôte (−0,24 %),
+1 104 octets de données économisés. Parité et témoins conservés.
+
+Prochaine action — profiler s3c2400_run aux deux périodes sur j59 1801–2200 pour localiser le coût de la boucle IRQ après compactage.
 
 ### Historique des contrôles du 28 décembre
 
