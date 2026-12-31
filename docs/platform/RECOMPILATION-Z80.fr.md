@@ -2,9 +2,10 @@
 
 Audit initial du 28 décembre 2026 ; révisions vérifiées pour Z3bis : deepeel `3ca0ab6b` (cette mise à jour ne touche que la documentation) et m0boy `8b8d1997` dans `../m0boy` (Z2bis entre `f3c438b2` et `13bfa3be`, Z3bis au commit `8b8d1997`). Les essais utilisent les constructions locales existantes. Ces révisions repèrent les sources lues, sans garantir la provenance des binaires.
 
-**Prochaine action — Z4** (portage : SG-1000 puis SMS, GG et MSX ; relever d’abord les appels indirects, les attentes
-manquées et les opérations génériques les plus exécutées). Z0 à Z3 sont faits, journaux ci-dessous. Garder la priorité
-générale Saturn, puis GBA et GP32.
+**Plan clos au 31 décembre 2026** (Z0 à Z5 faits, journaux ci-dessous). Limites : le portage ne compte pas les cycles
+(un écran rythmé par le seul calcul passe instantanément) ; le code Z80 de la ROM du Neo Geo et le code en RAM
+(`emit_ram_code`) restent hors portage, faute d’un temps compté par bloc droit ; le coût restant est dominé par
+l’image (Z6, composition vidéo, hors de ce plan). Prochaine action : aucune.
 
 ## Un seul Z80 (règle du 30 décembre 2026)
 
@@ -557,3 +558,7 @@ instantanément en portage (écran titre de Flicky, fait d'écritures VRAM). Le 
 
 Coût relevé : le rendu domine (80 % et plus sur Lode Runner et Aladdin). Le repli d'Aladdin vient des `OUTI`
 déroulés en RAM, déjà traités à part (moins de 2 % du temps).
+
+**Clôture Z4/Z5 (31 décembre).** MSX : deux cartouches locales, sans blocage en portage (Gradius 2 identique à
+`--interp` à la trame 1800 ; Aleste, ROM MSX2 sur machine MSX1, invalide dans les deux modes). Aucune opération
+générique `sg_op` ne ressort des profils hôtes des cartouches essayées : rien à convertir.
