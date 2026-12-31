@@ -393,3 +393,12 @@ pilotes à reconnaître, pas un.
 - Non vérifié sur les cinq jeux après cette étape (cartouches absentes de la machine) ; les tests SNES du dépôt passent.
 
 Prochaine action : aucune. Reprendre l'étape 6 seulement si un modèle de pilote sans cadence d'horloge est accepté.
+
+### Export du pilote corrigé (31 décembre 2026)
+
+L'export `--spx` écrivait l'ombre d'A-RAM telle que la dernière écriture l'avait laissée, fourches et chargements
+suivants compris. Sur Terranigma, 120 des 1 858 octets exportés concordaient avec l'A-RAM de l'exécution : la garde
+refusait presque toutes les régions (99,3 % interprété sur 1 800 trames). Les octets sont désormais pris à la première
+exécution de chaque instruction : 1 856 sur 1 858 concordent et la part interprétée tombe à **12,5 %**, même
+`audio_hash`. Les parts interprétées relevées avant cette correction sont à remesurer.
+

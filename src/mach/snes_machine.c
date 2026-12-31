@@ -245,6 +245,8 @@ static uint8_t spx_bytes[0x10000];   /* each store as the S-SMP saw it: the tran
 static uint8_t spx_kind[0x10000];        /* per-byte provenance of the A-RAM */
 static uint32_t spx_src[0x10000];        /* the ROM index when kind == SPX_ROM */
 static uint8_t spx_exec[0x10000];
+/* the bytes as first executed: later uploads and forced paths rewrite the shadow */
+static uint8_t spx_code[0x10000], spx_code_set[0x10000];
 static unsigned spx_exec_total;
 static int spx_discovering;
 enum { SPX_PORT_RING = 128, SPX_ROM_RING = 64 };
@@ -273,6 +275,7 @@ static void spx_reset(void) {
     memset(spx_kind, 0, sizeof spx_kind);
     memset(spx_src, 0, sizeof spx_src);
     memset(spx_exec, 0, sizeof spx_exec);
+    memset(spx_code_set, 0, sizeof spx_code_set);
     memset(spx_bytes, 0, sizeof spx_bytes);   /* A-RAM starts zeroed; $FFC0+ is never exported */
     memset(spx_ports, 0xff, sizeof spx_ports);   /* consumed: virgin slots never match */
     memset(spx_roms, 0xff, sizeof spx_roms);
@@ -335,7 +338,12 @@ static void spx_store(void *user, uint16_t at, uint8_t v) {
 
 static void spx_exec_sink(void *user, uint16_t pc, uint8_t op) {
     (void)op;
-    if (!spx_exec[pc]) { spx_exec[pc] = 1; spx_exec_total++; }
+    if (!spx_exec[pc]) {
+        spx_exec[pc] = 1;
+        spx_exec_total++;
+        for (unsigned i = 0; i < 4 && pc + i < 0x10000u; i++)
+            if (!spx_code_set[pc + i]) spx_code[pc + i] = machine.smp.ram[pc + i], spx_code_set[pc + i] = 1;
+    }
     if (spx_prev_valid && spx_prev_pc >= 0xFFC0 && pc < 0xFFC0) {
         unsigned i;
         for (i = 0; i < spx_entry_n; i++)
@@ -575,9 +583,9 @@ static void spx_export(const DpMachine *m, FILE *out) {
         unsigned last = end + 3 < 0x10000 ? end + 3 : 0xFFFF;   /* the tail instruction whole */
         uint64_t ck = 0xcbf29ce484222325ull;
         for (unsigned x = a; x <= last; x++)
-            ck = (ck ^ spx_bytes[x]) * 0x100000001b3ull;
+            ck = (ck ^ (spx_code_set[x] ? spx_code[x] : spx_bytes[x])) * 0x100000001b3ull;
         fprintf(out, "code %04x %04x %016llx ", a, last, (unsigned long long)ck);
-        for (unsigned x = a; x <= last; x++) fprintf(out, "%02x", spx_bytes[x]);
+        for (unsigned x = a; x <= last; x++) fprintf(out, "%02x", (spx_code_set[x] ? spx_code[x] : spx_bytes[x]));
         fputc('\n', out);
         a = end;
     }
