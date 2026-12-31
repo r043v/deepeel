@@ -25,10 +25,15 @@ prochaine action vérifiable). Modèle général : [RECOMPILATION-PORTAGE.fr.md]
 à l’API du pilote, acquittements compris. En portage, juger le son à l’oreille et avec `desync audible`.
 Le fidèle reste l’oracle. Aucun traitement propre à une ROM.
 
-**Prochaine action vérifiable.** Refaire les filtres ^0299[c-f].$ puis ^0299[b-f].$
-avec bbe4e846 sur 200 trames. Avant activation des envois, l’ajout de $02:99B0–BF
-déclenche l’écart $5C trame 63. Réduire par PC, contrôler $00 et la cadence du
-transfert avant de fusionner la boucle complète en appel pilote.
+**Prochaine action vérifiable.** Réduire ^029a[8-f] sur 200 trames (Actraiser).
+Seul ce secteur reproduit le retard $0D de 69 à 92 sur neuf ports, puis $00 à
+145 contre 147. Contrôler ensuite ^02(99|9a) et la couverture complète, dont
+les écritures à 99/112, avant de fusionner le transfert en appel pilote.
+
+**Jalon m0boy 180f15d0.** Parcours de blocs 16 bits recalé. Page $02:99
+conforme seule sur 200 trames. En couverture complète, direct et bus identiques,
+mais 20 écritures DSP de moins que bbe4e846 et premier écart au fidèle inchangé
+($5C trame 59). PCM dans les tolérances face au jalon précédent uniquement.
 
 **Jalon m0boy bbe4e846.** STA 16 bits vers $2140 accessible après changement de
 largeur. Actraiser, 87 556 octets envoyés directement, 543 761 accès évités.

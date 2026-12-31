@@ -566,3 +566,27 @@ bus/direct 1,498/1,474 s puis 1,478/1,473 s (−1,6 % puis −0,34 %).
 Première série en partie concurrente avec desync. Gain incertain. Pas d’écoute
 ni de suite complète. Rebase deepeel à jour, m0boy bloqué par les modifications
 locales hors SNES. Commits locaux, pause.
+
+### 31 décembre 2026 — Cadence du parcours de blocs (m0boy 180f15d0)
+
+Actraiser, SDL dummy sans rendu, couverture CPU filtrée et SPX. Avec bbe4e846,
+`^0299(b[8-f]|[c-f].)$` passe, étendre à B6 décale $5C rang 382 à la trame 63.
+Compter uniquement STA 16 bits ne suffit pas. Le générateur conserve les cycles
+et les limites de budget du parcours ADC dp, STA dp, BCC arrière en largeur 16,
+jusqu’à la cible dans la région contiguë. Les entrées intermédiaires sont gardées.
+Arrêter le traitement à la première entrée dynamique laissait la page divergente.
+
+`cmake --build ../m0boy/build --target m0recomp -j2`, puis `build/deepeel desync audible`
+sur captures alignées (build/s9/walkprobe, walktest). Sur 200 trames, départs
+$99B6, $99C0, $99B0 et page $02:99 entière conformes, 11 959 écritures sur
+58 ports aux mêmes trames. $02:9A seule diverge, réduit à ^029a[8-f] ($0D
+rang 229, 69 contre 92 sur neuf ports). ^029a[0-3] et ^029a[4-7] passent
+séparément. Pages 99 et 9A réunies, premier écart $5C trame 63.
+
+Sur 1 800 trames, walkall et walkbus (--io-log /dev/null) identiques, 174 731
+écritures sur 78 ports, hash 2c6a1344, 87 661 envois et 456 290 lectures directes.
+Face à entryall (bbe4e846), 20 écritures de moins, décalage 99 vers 112 sur
+huit ports, verdict différent malgré niveau max 0,021 et spectre min 0,9804.
+Face au fidèle, $5C trame 59 et $00 à 126 contre 147 persistent. Pas de nouveau
+chrono, d’écoute ni de suite complète. Rebase deepeel à jour, m0boy bloqué par
+les modifications hors SNES. Commits locaux, pause.
