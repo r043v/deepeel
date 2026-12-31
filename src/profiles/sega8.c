@@ -40,6 +40,7 @@ const DpPlatInfo dp_info_sg = {
     .exts = " .sg .sc ",
     .infer_exts = " .sg ",
     .native_system = "sg1000",
+    .scout = DP_SCOUT_EARLY,
     .explore = X_Z80,
 };
 

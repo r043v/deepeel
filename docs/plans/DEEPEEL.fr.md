@@ -363,3 +363,12 @@ amélioration d’ordonnancement. P4 et P5 ont besoin d’une fixture que seuls 
 **Prochaine expérience** — P6bis, un profil : activer le natif temporaire Mega Drive sur la fixture générée, rejouer la même
 suite d’entrées en instrumenté et en natif, comparer les empreintes avec `deepeel desync`, et n’admettre son apport qu’à
 empreintes égales. Avant toute retouche de la fenêtre (P1), refaire `campaign_bench.py loop` sur machine libre.
+
+### 2026-12-31 — P6bis : SG-1000 et MSX
+
+`.scout = DP_SCOUT_EARLY` pour SG-1000 et MSX (hôte commun `sg_main.cpp`). Essai par cartouche (Bank Panic, Gradius 2),
+instantanés d'un film synthétique, couverture amputée d'une entrée sur trois : `scout-build` puis `scout-run` rendent
+une couverture v1 (SG-1000 : 315 têtes retirées sur 566 retrouvées en quelques secondes). Comme sur Master System et
+Game Gear, cet hôte ne rend pas d'état machine au scout : apport de couverture seulement. Comparaison d'empreintes
+natif contre instrumenté : non faite (pas d'oracle `--interp` avec état chargé sur cet hôte). Restent sans natif
+temporaire : PC Engine, SNES, Vectrex, DOS, GP32 (hôtes sans protocole d'entraînement).

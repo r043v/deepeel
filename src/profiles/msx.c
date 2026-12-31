@@ -9,6 +9,7 @@ const DpPlatInfo dp_info_msx = {
     .systems = "MSX",
     .exts = " .rom .mx1 .mx2 ",
     .native_system = "msx",
+    .scout = DP_SCOUT_EARLY,
     .explore = X_Z80,
 };
 
