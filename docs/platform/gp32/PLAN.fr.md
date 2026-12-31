@@ -66,7 +66,11 @@ aux deux périodes (9,74 et 10,00 %). Le premier rang varie selon la période.
 Dans la copie dominante de `armv4t_block`, les contrôles SDRAM regroupent
 29,49 et 32,05 % des échantillons, hors préparation de l’accès.
 
-Prochaine action — mesurer hors dépôt sur j59 un prototype GP32 AOT qui valide une seule fois les accès entièrement en SDRAM pour un transfert multiple et conserve le chemin actuel dans les autres cas.
+Le prototype hors dépôt valide la plage SDRAM une fois par transfert multiple.
+Sur j59 1801–2200, la médiane passe de 14,324 à 13,984 milliards d’instructions
+hôte (−2,37 %), à événements et médias identiques.
+
+Prochaine action — intégrer la validation de plage SDRAM dans le port AOT GP32 et vérifier j59, j58 et les trois ZPK.
 
 <a id="contexte-permanent"></a>
 ## Contexte permanent — audit GBA/GP32 du 28 décembre 2026

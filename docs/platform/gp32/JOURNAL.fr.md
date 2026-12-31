@@ -1281,3 +1281,35 @@ précis ou d’en déduire le gain réalisable. Garder les contrôles par mot
 si la plage complète ne peut être validée, y compris en cas de débordement.
 Pour un masque vide, distinguer le seul mot transféré des 64 octets de
 mise à jour de la base. Aucun changement moteur ni nouveau rejeu.
+
+### 31 décembre 2026 — Étape 14, prototype de validation de plage SDRAM
+
+Après pull --ff-only, memscan `f36fd451`, m0boy `60d11060`.
+Prototype dans /tmp/j59/span uniquement. Dans arm920t_v4t.inc,
+gp32_direct_span vérifie la banque par soustraction de la longueur avant
+addition, la RAM disponible, le contrôle MMU et l’alignement, les écritures
+en attente et les observateurs. Dans armv4t_bus.h, calculer la longueur
+avant expansion du masque vide (4 octets transférés, 64 pour la base).
+Si la plage est admissible, garder GP32_RAM et le boutisme par mot.
+Sinon conserver gp32_access par mot, y compris les abandons.
+
+```sh
+source /tmp/j59/env
+(cd span && cc -O1 -Igp32/runtime bounds.c -o bounds && ./bounds)
+bash span/build
+bash span/bench
+```
+
+420 864 comparaisons du prédicat avec les contrôles par mot réussies
+(tailles de RAM, limites de banque, débordement, alignement, MMU et
+écritures en attente, sans observateurs). Construction séquentielle -O1,
+SDL factice. Sur j59 1801–1812 puis 1801–2200, deepeel desync evdiff
+retrouve 1 002 puis 33 506 événements du port et 24 puis 800 événements
+audio et vidéo de l’interpréteur, sans décalage. Médias et vblanks
+identiques par cmp. 2 512 252 puis 100 971 817 pas, zéro repli et exception.
+
+Sur 400 trames, perf stat instructions:u, ordre A B B A A B.
+A (port) 14 323 640 388, 14 324 844 848, 14 323 626 295.
+B (prototype) 13 984 006 404, 13 983 945 036, 13 984 479 449.
+Médiane −2,37 %, section text +1 728 octets. Médias et vblanks identiques
+sur les six passes. Aucun code moteur publié. j58 et ZPK non rejoués.
