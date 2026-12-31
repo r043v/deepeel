@@ -1267,6 +1267,7 @@ DpMachine *dp_machine_snes(const uint8_t *rom, uint32_t size, const DpMovie *mov
          * APU, so the whole intro timing follows it. */
         machine.spc_clock_hz = 21477272u / 13u;
     }
+    if (machine.pal) m.frame_ns = 19997200;   // 50 Hz cartridges, from the header
     reset_master_clocks = reset_clocks;
     machine.auto_joypad_offset = 0;
     /* snes9x transfers a whole general-DMA channel at the $420B write and
