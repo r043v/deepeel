@@ -392,7 +392,6 @@ pilotes à reconnaître, pas un.
   par ses minuteries et change le son. Un appel direct fait exactement cela.
 - Non vérifié sur les cinq jeux après cette étape (cartouches absentes de la machine) ; les tests SNES du dépôt passent.
 
-Prochaine action : aucune. Reprendre l'étape 6 seulement si un modèle de pilote sans cadence d'horloge est accepté.
 
 ### Export du pilote corrigé (31 décembre 2026)
 
@@ -402,3 +401,18 @@ refusait presque toutes les régions (99,3 % interprété sur 1 800 trames). Les
 exécution de chaque instruction : 1 856 sur 1 858 concordent et la part interprétée tombe à **12,5 %**, même
 `audio_hash`. Les parts interprétées relevées avant cette correction sont à remesurer.
 
+## Reprise (31 décembre 2026)
+
+Décision du propriétaire : la cible est le PC, et l'étape 6 se fait par **shunt direct** : le code 65816 natif parle au
+son par une API, sans écrire un port qu'un simulateur relit. En portage, on ne compte pas les cycles : le son se juge à
+l'oreille et au spectre (`desync audible`), pas à l'ordre des lectures. Cela lève le blocage noté à l'étape 6.
+
+Dans l'ordre :
+
+1. Remesurer la part interprétée du SPC700 sur les cinq jeux avec l'export corrigé, et comparer le son à la référence
+   (`tools/snes_sound_ref.py`, puis `desync audible`).
+2. Traduire ou shunter ce qui reste interprété (IPL, protocole de chargement, code réécrit en A-RAM).
+3. Étape 6 : les trois pilotes Quintet d'abord, un par un ; poignées de main servies dans l'appel.
+4. Mettre à jour le tableau d'état et `JOURNAL.fr.md`.
+
+Prochaine action : point 1.
