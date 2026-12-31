@@ -129,6 +129,11 @@ static void md_on_z80_rom(void *user, uint32_t addr) {   // the sound CPU reads 
     const int64_t at = dp_mdmach_rom_offset(w->m, addr);   // on_rom takes a ROM offset
     if (w->obs && w->obs->on_rom && at >= 0) w->obs->on_rom(w->user, (uint32_t)at, DP_ROM_SOUND);
 }
+static void md_on_z80_step(void *user, uint16_t pc, unsigned len, uint32_t rom_pc, const uint8_t *bytes) {
+    MdMachWrap *w = user;
+    (void)rom_pc;
+    if (pc < 0x4000u && len >= 1 && len <= 4 && w->obs && w->obs->on_coproc) w->obs->on_coproc(w->user, pc, bytes, len);
+}
 static void md_on_frame(void *user) { ((MdMachWrap *)user)->frames++; }
 static int md_render(DpMachine *m, uint32_t *argb, unsigned cap, int *w, int *h) {
     if (cap < 320u * 224u) return 0;
@@ -139,11 +144,16 @@ static unsigned md_events(DpMachine *m, DpEvent *out, unsigned max) {
     MdMachWrap *w = m->impl; unsigned n = w->ev_n < max ? w->ev_n : max;
     memcpy(out, w->ev, n * sizeof *out); w->ev_n = 0; return n;
 }
+// the handlers tolerate no observer: events are recorded either way
+static void md_set_hooks(MdMachWrap *w) {
+    DpMdHooks h = { .user = w, .on_read = md_on_read, .on_write = md_on_write, .on_frame = md_on_frame, .on_dma_read = md_on_dma_read, .on_z80_rom = md_on_z80_rom };
+    if (w->obs && w->obs->on_coproc) h.on_z80_step = md_on_z80_step;   // only a listener pays for the stepped Z80 loop
+    dp_mdmach_set_hooks(w->m, &h);
+}
 static void md_observe(DpMachine *m, const DpObservers *o, void *user) {
     MdMachWrap *w = m->impl;
     w->obs = o; w->user = user;
-    DpMdHooks h = { .user = w, .on_read = md_on_read, .on_write = md_on_write, .on_frame = md_on_frame, .on_dma_read = md_on_dma_read, .on_z80_rom = md_on_z80_rom };
-    dp_mdmach_set_hooks(w->m, &h);
+    if (w->m) md_set_hooks(w);
 }
 
 static uint32_t md_pc(DpMachine *m) { return dp_mdmach_pc(((MdMachWrap *)m->impl)->m); }
@@ -291,6 +301,7 @@ static int md_attach(DpMachine *m) {
     if (w->m) return 1;
     w->m = dp_mdmach_open(w->rom, w->rom_size);
     if (!w->m) return 0;
+    md_set_hooks(w);
     dp_mdmach_reset(w->m);
     return 1;
 }
@@ -338,8 +349,7 @@ DpMachine *dp_machine_md(DpMdMach *impl) {
     m->name = "md";
     m->domains = md_domains;
     m->events = md_events;
-    { DpMdHooks h = { .user = w, .on_read = md_on_read, .on_write = md_on_write, .on_frame = md_on_frame, .on_dma_read = md_on_dma_read, .on_z80_rom = md_on_z80_rom };
-      dp_mdmach_set_hooks(impl, &h); }   // the handlers tolerate no observer: events are recorded either way
+    if (impl) md_set_hooks(w);   // a clone gets its machine, and its hooks, when its worker attaches
     m->work_ram_base = 0xFF0000u; m->work_ram_len = 0x10000u;
     m->ram_index = md_ram_index; m->ram_addr = md_ram_addr; m->ram_size = 0x20000u;
     m->ram_view = md_ram_view; m->ram_view_len = 0x10000u;

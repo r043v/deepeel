@@ -40,7 +40,8 @@ static void *worker_main(void *arg) {
         return NULL;
     }
     // each worker hooks its own machine from its own thread (platform state may be thread-local)
-    DpObservers obsv = { NULL, obs_read, obs_write, obs_copy, obs_io, obs_mode, obs_rom };
+    DpObservers obsv = { NULL, obs_read, obs_write, obs_copy, obs_io, obs_mode, obs_rom, obs_coproc };
+    w->cobs.ra = &w->loc.ra;
     if (!cfg->no_copies && w->m->observe) w->m->observe(w->m, &obsv, &w->cobs);
     pthread_mutex_lock(&sh->mu);
     for (;;) {

@@ -98,7 +98,7 @@ void dp_ramarch_write(const DpRamArch *a, FILE *out, const char *platform) {
     DpRamEntry *o = malloc(sizeof *o * (a->n ? a->n : 1));
     if (!o) return;
     uint32_t k = 0;
-    for (uint32_t i = 0; i < a->cap; i++) if (a->e[i].key && a->e[i].len) o[k++] = a->e[i];
+    for (uint32_t i = 0; i < a->cap; i++) if (a->e[i].key && a->e[i].len && !(a->e[i].pc & DP_RAM_COPROC)) o[k++] = a->e[i];
     qsort(o, k, sizeof *o, cmp);
     fprintf(out, "# deepeel rtcode v1 (%s): pc bytes hits rom_index(-1=unattached) producer(-1=none)\n", platform);
     for (uint32_t i = 0; i < k; i++) {

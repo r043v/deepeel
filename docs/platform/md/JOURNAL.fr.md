@@ -1244,3 +1244,10 @@ Le défaut des drapeaux perdus au RTS (m0boy `21c69010`) avait été trouvé à 
 journaux de `desync syncpoints` (`M0_SYNCPOINTS`). Sur la ROM de test `rts_flags`, correctif retiré à la main dans le
 projet généré : `DIVERGENCE at sync point 4: candidate at clock 52 pc 0020a` (le `ADDQ` que le `BEQ` doit sauter) ;
 correctif en place : 14 612 points identiques.
+
+## 0.626.1
+
+- Plantage corrigé : depuis 0.611.0, l'exploration parallèle s'arrêtait (SIGSEGV) au clonage de la machine, qui posait
+  ses crochets avant d'exister. Vérifié sur Sonic avec 14 explorateurs.
+- La couverture porte de nouveau le code que le Z80 exécute en RAM (perdu au retrait du moteur historique, 0.370.0) :
+  une ligne v1 par variante, chemins naturels seulement. Sonic : 111 instructions à 500 M de pas.

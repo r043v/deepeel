@@ -78,7 +78,9 @@ void md_trace_z80_begin(MdFull *m, z80_t *z) {
     unsigned len = z80_decode(&t, &d) ? d.length : 1;
     uint32_t rom_pc = UINT32_MAX;
     if (z->pc >= 0x8000u) rom_pc = (m->z80_bank | (z->pc & 0x7fffu)) & 0xffffffu;
-    cur->h.on_z80_step(cur->h.user, z->pc, len, rom_pc);
+    uint8_t b[4] = { 0 };
+    for (unsigned k = 0; k < len && k < 4; k++) b[k] = z80_peek(m, (uint16_t)(z->pc + k));
+    cur->h.on_z80_step(cur->h.user, z->pc, len, rom_pc, b);
 }
 int md_trace_z80_observed(MdFull *m) { return cur && cur->m == m && cur->h.on_z80_step; }
 void md_trace_z80_end(MdFull *m) {

@@ -28,7 +28,7 @@ typedef struct {
     void (*on_dma_read)(void *user, uint32_t addr, unsigned size);
     /* Z80 sound CPU. Before an instruction: pc, length, ROM address of pc
      * when it executes from the banked window (UINT32_MAX otherwise). */
-    void (*on_z80_step)(void *user, uint16_t pc, unsigned len, uint32_t rom_pc);
+    void (*on_z80_step)(void *user, uint16_t pc, unsigned len, uint32_t rom_pc, const uint8_t *bytes);
     void (*on_z80_end)(void *user);
     /* Z80 read of a ROM byte through the $8000 bank window (fetches included). */
     void (*on_z80_rom)(void *user, uint32_t rom_addr);

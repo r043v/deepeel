@@ -374,3 +374,9 @@ void obs_write(void *u, uint32_t addr, uint8_t v) {
     if (o->rq_n) { o->last_rom = o->rq_idx[0]; o->last_val = o->rq_val[0]; } else o->last_rom = -1;
 }
 
+
+// Natural paths only: a forced 68000 path may hand the second CPU a RAM no run would hold.
+void obs_coproc(void *u, uint32_t pc, const uint8_t *bytes, unsigned len) {
+    CopyObs *c = u;
+    if (!c->forced && c->ra) dp_ramarch_add(c->ra, DP_RAM_COPROC | pc, bytes, (int)len, -1);
+}

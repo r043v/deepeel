@@ -293,6 +293,16 @@ void dp_core_write_cov(const char *path, const char *id, const DpMachine *m, con
         for (unsigned j = 0; j < e->len; ++j) fprintf(cf, "%02x", e->b[j]);
         fputc(10, cf);
     }
+    // Second-CPU code in RAM, one v1 line per variant: the address, and in the context the bytes
+    // (bit 63, the length in bits 32-34), the form m0recomp reads from the native runtime.
+    for (uint32_t i = 0; i < r->ra.cap; ++i) {
+        const DpRamEntry *e = r->ra.e + i;
+        if (!e->key || !e->len || !(e->pc & DP_RAM_COPROC)) continue;
+        const unsigned pc = e->pc & 0xFFFFu;
+        uint64_t ctx = (1ull << 63) | ((uint64_t)e->len << 32);
+        for (unsigned j = 0; j < e->len; ++j) ctx |= (uint64_t)e->b[j] << (8u * j);
+        fprintf(cf, "00 %04x 21 %u @%04x ~%016llx\n", pc, e->hits, pc, (unsigned long long)ctx);
+    }
     dp_ramarch_write_cov(&r->ra, cf);
     free(tok_head); free(tok_next);
     fclose(cf);

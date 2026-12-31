@@ -279,6 +279,8 @@ typedef struct DpObservers {
     // an identical block transfer only while the token is unchanged
     uint32_t (*mode)(void *user);
     void (*on_rom)(void *user, uint32_t index, unsigned access);
+    // an instruction a second CPU executed from its own RAM (the sound Z80 of the Mega Drive)
+    void (*on_coproc)(void *user, uint32_t pc, const uint8_t *bytes, unsigned len);
 } DpObservers;
 enum { DP_ROM_READ, DP_ROM_FETCH, DP_ROM_VRAM, DP_ROM_OPCODE,
        DP_ROM_SAMPLE,   // read by the sample player itself

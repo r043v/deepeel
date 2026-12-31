@@ -258,6 +258,7 @@ typedef struct {
     SnapshotEvidence *snapshot;
     int64_t snapshot_reader;
     DpFlightRec *flight; // generic flight recorder (NULL outside active replay)
+    DpRamArch *ra;       // the worker's runtime code archive
 } CopyObs;
 // Whether the path being run is forced.  Such a path may be running data: the recompiler's coverage lines found there
 // are marked suspect (m0boy's m0_partial_cov.h holds the same weak flag).
@@ -284,6 +285,7 @@ void jt_note(CopyObs *o, DpMachine *m);
 void obs_read(void *u, uint32_t addr, uint8_t v);
 void obs_copy(void *u, uint32_t src, uint32_t len, unsigned channel);
 void obs_rom(void *u, uint32_t index, unsigned access);
+void obs_coproc(void *u, uint32_t pc, const uint8_t *bytes, unsigned len);
 extern uint64_t g_session_progress;   // core_screen.c: published with the live picture
 void obs_io(void *u, uint16_t port, uint8_t v, int write);
 void obs_write(void *u, uint32_t addr, uint8_t v);
