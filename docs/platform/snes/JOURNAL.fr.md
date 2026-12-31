@@ -518,3 +518,26 @@ Avec /tmp/s6pc/ref/Actraiser.dsy en A, premier écart $5C rang 320 ($00 à 60 co
 $FF à 59), $00 à 126 au lieu de 147 (124 avant), niveau 1 et spectre 0 à 125.
 Pas d’écoute ni de suite complète. Rebase deepeel à jour, m0boy bloqué par les
 modifications locales hors SNES. Aucun push. Pause.
+
+### 31 décembre 2026 — Écho 16 bits et coût du bus (m0boy 04756531)
+
+CMP absolu $2140 suivi de BNE arrière, A16. Lecture basse puis haute avec synchronisation
+et observation par octet, cinq cycles avant branchement. Compteurs par octet.
+Reconstruction m0recomp -j2, essais locaux build/s9/wtest. Le test synthétique widecheck.c
+simule une différence sur le seul octet haut puis l’égalité et un arrêt avant BNE.
+Sur 200 trames, ^0299(ea|ed)$ reste synchrone (11 959 écritures), ^0299 et ^02(99|9a)
+divergent du fidèle sur $5C à 63. Contrôles bus forcé conformes.
+Sur 1 800 trames, desync audible widebus.dsy wideall.dsy donne 174 751 écritures
+synchrones sur 78 ports. 34 envois et 417 374 lectures directes. Avec le fidèle en A,
+$5C rang 320 à 59 contre 60, $00 à 126 contre 147, PCM toujours divergent.
+
+Chronométrage local build/s9/bench, Actraiser_host -O1 --frames 1800 --no-render,
+SDL factice, sans capture ni --io-log. Même code généré, variante bus obtenue en
+recompilant seulement snes_cpu.c avec retour immédiat par snes_gen_port_rd_s ou
+snes_gen_port_wr_s dans snes_gen_sound_access, puis réédition des liens.
+Temps mural du processus, huit passages par variante en ordre alterné, deux premiers
+écartés. Médianes bus/direct 9fd84254 1,4856/1,4525 s (−2,2 %), 04756531
+1,5082/1,4957 s (−0,8 %). Hash 458a169a partout. Plages finales 1,476–1,550 s
+et 1,470–1,508 s. Gain incertain, aucune mesure du coût isolé du SPC ni du gain
+global face au mode fidèle. Pas d’écoute ni de suite complète. Rebase deepeel à jour,
+m0boy bloqué par les modifications locales hors SNES. Aucun push. Pause.
