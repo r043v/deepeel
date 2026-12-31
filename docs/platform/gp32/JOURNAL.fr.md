@@ -1408,3 +1408,26 @@ Guarder et Little Wizard 1 460 chacun, tous identiques. Replis 0, 3 932, 206,
 A avant 13 765 616 738, 13 765 501 767, 13 765 213 603.
 B après 13 386 988 546, 13 385 276 003, 13 387 559 154.
 Médiane −2,75 %, médias et vblanks identiques sur les six passes.
+
+## 31 décembre 2026 — Étape 14, test IIS en ligne
+
+Départ memscan 0ebd8ff6 et m0boy 63b10607, résultat m0boy 995906fc.
+Sous /tmp/j59 avec SDL factice, perf record -e instructions:u -c 1000003
+puis 500009 sur 1801–2200, perf script -F ip,sym,symoff et line-count.py.
+audio_running représente 569/13 381 puis 962/26 769 échantillons.
+arm920t_aot_run en représente 8,36 puis 8,11 %. Le simple inline supprime
+l’appel à audio_running à -O1 (nm), pour 128 octets de texte en plus.
+
+bash iishot/run, compilation -j2 et GP32_VERIFY_MEDIA=1, DEEPEEL_EVLOG,
+deepeel desync evdiff. Sur 1801–1812 puis 1801–2200, 1 002 puis 33 506
+événements identiques, dont contrôle séparé de 24 puis 800 événements
+frame.audio et frame.pixels contre l’interpréteur avec --no-pc.
+Aucun décalage, repli ou exception sur j59. j58 499 événements, Dyhard,
+Dungeon and Guarder et Little Wizard 1 460 chacun, tous identiques.
+Replis respectifs 0, 3 932, 206 et 0. Médias, vblanks et états témoins
+disponibles identiques par cmp. test_s3c2400 et test_s3c2400_port passent.
+
+bash iishot/bench, perf stat -e instructions:u sur 400 trames, A B B A A B.
+A avant 13 384 535 488, 13 385 120 105, 13 386 638 222.
+B après 13 002 391 137, 13 001 788 240, 13 002 047 933.
+Médiane −2,86 %, médias et vblanks identiques aux six passages.

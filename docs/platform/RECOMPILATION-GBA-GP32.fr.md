@@ -88,7 +88,11 @@ d’instructions hôte (−1,75 %). Parité j59 conservée, j58 et trois ZPK inc
 La séparation du chemin cache de `near_line` dans m0boy `63b10607` abaisse la médiane
 de 13,766 à 13,387 milliards d’instructions hôte (−2,75 %). Parité j59 et témoins conservés.
 
-Prochaine action — profiler j59 1801–2200 aux deux périodes de perf record pour classer les coûts après séparation du chemin cache.
+Dans m0boy `995906fc`, le test IIS en ligne réduit encore la médiane sur j59
+1801–2200 de 13,385 à 13,002 milliards d’instructions hôte (−2,86 % à -O1).
+Parité audio et vidéo conservée, témoins inchangés.
+
+Prochaine action — mesurer la répartition des instructions dans arm920t_aot_run sur j59 1801–2200 aux deux périodes après intégration du test IIS.
 
 ### Historique des contrôles du 28 décembre
 
