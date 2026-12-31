@@ -2,8 +2,8 @@
 
 ## Reprise immédiate
 
-- **État au 28 décembre 2026** — [P01](JOURNAL.fr.md#p01) et [P02](JOURNAL.fr.md#p02) validées dans les périmètres consignés. Capture DSY4 sur hôte Linux. Aucune optimisation intégrée. [P03](JOURNAL.fr.md#p03a) en cours sur hôte Linux, P04 à P15 à faire.
-- **Prochaine action** — le jeu entier passe sur la META et toutes les salles tournent à [30 images par seconde](JOURNAL.fr.md#2026-12-31--pico-8--lua-évincé-des-chemins-chauds-vitesse-sur-la-meta). Suite : P07 ([`add`, `del`, `deli` natifs](JOURNAL.fr.md#2026-12-31--p07--add-del-et-deli-natifs) faits), P09 à P11, P13 et P15. `rrect`, `rrectfill` et `tline` sont [faits](JOURNAL.fr.md#p14a) ; load et cstore vont à P14 ; Super Oval [se compile](JOURNAL.fr.md#p14b).
+- **État au 31 décembre 2026** — plan terminé. Le film entier de Celeste se rejoue sur la META à 30 images par seconde dans toutes les salles ; les modes précis (`--meta-precise`) et spécialisé passent les mêmes contrôles ([clôture](JOURNAL.fr.md#2026-12-31--pico-8--clôture-du-plan)).
+- **Prochaine action** — aucune dans ce plan. Limites connues, à reprendre sur demande : `load` et `cstore` non écrits ; `cartdata` non persisté sur les consoles ; `all` et `foreach` restent en Lua ; pas de représentation intermédiaire séparée ni d'analyse d'échappement ; options de compilation mesurées sur META seulement (ESPboy, Pokitto, AKA non vérifiées).
 - **Ordre révisé** — traiter les suspensions, métatables et données persistantes avant de figer P05. Reprendre ensuite le budget ARM de P03 sur META et Pokitto.
 - **Décision actuelle** — conserver le lecteur et le compilateur Lua de femto8. Garder la traduction directe en C comme oracle sélectionnable. Spécialiser progressivement le programme cartouche par cartouche. Aucune hypothèse de type, d’immuabilité ou de disposition fondée sur le seul profil.
 - **Critère de passage** — une étape est validée quand ses contrôles spécifiques et les contrôles communs applicables sont documentés. Indiquer séparément la portée hôte, émulateur et console.

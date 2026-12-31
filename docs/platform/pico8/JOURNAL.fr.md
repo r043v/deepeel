@@ -1057,3 +1057,20 @@ spécialisé reste le défaut. Le code produit est identique à celui de `P8C_GE
 demandée par l'étape est déjà dans `p8c.c`, et le générateur de programmes à graine (`tests/pico8_random.py`, 60
 cartouches identiques à femto8) la contrôle. Une représentation intermédiaire séparée n'est pas écrite : les
 spécialisations actuelles n'en ont pas besoin.
+
+## 2026-12-31 — PICO-8 : clôture du plan
+
+| Étape | Issue |
+|---|---|
+| P05 | deux émissions au choix (`--meta-precise`) ; pas de représentation intermédiaire séparée |
+| P07 | `add`, `del`, `deli` natifs ; `all` et `foreach` écartés : ils rappellent du Lua, peu appelés par Celeste |
+| P09, P10 | champs à emplacement et enregistrements faits ; analyse d'échappement écartée, la cadence est tenue |
+| P11 | LTO et `-O3` mesurés sur META, `-O2` gardé ; autres consoles non vérifiées |
+| P13 | transfert de l'écran par DMA pendant l'image suivante, déjà en place |
+| P15 | les deux modes validés ; le spécialisé reste le défaut |
+
+Contrôles (hôte Linux) : `pico8_lib`, `pico8_api`, `pico8_desync`, `pico8_random` en modes spécialisé et précis ;
+`pico8_roots`, `pico8_sites` ; film de Celeste, même écran final (`99a97a61`) dans les deux modes. Console : film entier,
+3010 images, 100,2 s, 30 images par seconde dans toutes les salles (un premier passage avait donné 28 à 29 dans trois
+salles, non reproduit). La fenêtre PC garde désormais `cartdata` dans `NOM.p8d` (essai : la valeur survit à trois
+exécutions).
