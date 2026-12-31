@@ -6,18 +6,17 @@
 (MZ/COM en mode réel, ou LE/DPMI plat avec `dos explore-hle`) puis publie
 `<nom>-pc-release/` :
 
-- `dos_native_host`, binaire natif qui embarque la machine DOS de deepeel ;
-- le programme DOS copié à côté ;
-- `run.sh`, qui lance l'hôte sur ce programme.
+- `<nom>_host`, l'hôte **traduit** par `m0recomp` avec la couverture de la campagne (mode réel MZ/COM et LE),
+  le programme embarqué ;
+- `run.sh`, qui ouvre la fenêtre commune.
 
-C'est un **hôte natif interprété**, pas un binaire recompilé : le programme
-MZ/COM est exécuté par l'interpréteur de la machine de deepeel, comme le fait
-`dos_host` de m0boy. Le test de bout en bout génère une fixture DOS, construit
-cette publication et la lance :
+Le code absent de la couverture reste interprété. Si la construction échoue, deepeel le dit et publie l'hôte
+interprété `dos_native_host`. Le test de bout en bout construit et lance les deux formes, puis compare leurs
+captures avec `desync` :
 
 ```sh
 tests/dos_native_chain.sh build/deepeel build/tests/fix_dos.exe
-# steps=6 stopped=1
+# steps=6 ... status=1
 ```
 
 Pour les images **LE/DPMI plates**, `m0recomp --system dos` produit en plus un
