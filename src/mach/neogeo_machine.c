@@ -636,7 +636,7 @@ DpMachine *dp_machine_neogeo(const NgRoms *roms, int sound_cpu)
         .vector_seeds = sound_cpu ? NULL : vector_seeds, .seed_regs = sound_cpu ? seed_sound : NULL, .run = run, .pc = pc, .set_pc = set_pc, .invert_condition = invert,
         .data_dest = data_dest, .poke = poke, .option_domain = option_domain, .arm_read = arm_read, .mapper_reg = mapper_reg, .get_regs = sound_cpu ? sound_regs : get_regs,
         .port2 = 1, .input_bits = 0x37f, .input_bits_ext = NG_DP_COIN1 | NG_DP_COIN2 | NG_DP_SERVICE | NG_DP_TEST,
-        .play_pads = pads, .n_play_pads = sizeof pads / sizeof *pads, .set_input = input,
+        .play_pads = pads, .n_play_pads = sizeof pads / sizeof *pads, .set_input = input, .frame_ns = 16896000,
         .frame = frame, .advance_frame = advance, .watch = watch, .render = render,
         .observe = observe, .observed_fetch = 1, .clone = clone, .close = close_machine,
         .state_hash = dp_ng_state_hash, .ctx_reg_hash = dp_ng_context_hash,

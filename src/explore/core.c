@@ -812,7 +812,12 @@ void run_path(Worker *w, Pending *p) {
                 }
                 if (cfg->pad_file && rnd && m->set_input) {   // a human plays: the player window's pad, at the speed of the real machine
                     static __thread int pfd = -2; static __thread struct timespec due;
-                    if (pfd == -2) { pfd = open(cfg->pad_file, O_RDONLY); clock_gettime(CLOCK_MONOTONIC, &due); }
+                    if (pfd == -2) {
+                        pfd = open(cfg->pad_file, O_RDONLY); clock_gettime(CLOCK_MONOTONIC, &due);
+                        char rp[1400]; snprintf(rp, sizeof rp, "%s.rate", cfg->pad_file);   // the window's speed ratio is against this
+                        FILE *rf = fopen(rp, "w");
+                        if (rf) { fprintf(rf, "%u\n", m->frame_ns ? m->frame_ns : 16666667u); fclose(rf); }
+                    }
                     uint32_t w3[4] = { 0, 0, 0, 0 }; static __thread uint32_t last_seq, last_load; static __thread int seq_init;   // pad mask, flags (bit 0: mute), save counter, load counter
                     if (pfd >= 0 && pread(pfd, w3, sizeof w3, 0) != (ssize_t)sizeof w3) memset(w3, 0, sizeof w3);
                     m->set_input(m, m->human_pad ? m->human_pad(w3[0]) : w3[0]);
@@ -838,7 +843,7 @@ void run_path(Worker *w, Pending *p) {
                         lf = fopen(lp, "w");
                         if (lf) { fprintf(lf, "%u %d\n", last_load, ok); fclose(lf); }
                     }
-                    due.tv_nsec += 16666667; if (due.tv_nsec >= 1000000000L) { due.tv_nsec -= 1000000000L; due.tv_sec++; }
+                    due.tv_nsec += m->frame_ns ? (long)m->frame_ns : 16666667L; if (due.tv_nsec >= 1000000000L) { due.tv_nsec -= 1000000000L; due.tv_sec++; }
                     struct timespec nowt; clock_gettime(CLOCK_MONOTONIC, &nowt);
                     if (nowt.tv_sec > due.tv_sec + 1) due = nowt;   // far behind (a pause): do not run to catch up
                     else clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &due, NULL);

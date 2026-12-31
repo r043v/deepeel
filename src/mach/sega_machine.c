@@ -368,6 +368,7 @@ DpMachine *dp_machine_sega(const void *backend) {
     m->port_dest = sega_port_dest;
     m->poke = sega_poke;
     m->set_input = sega_set_input;
+    m->frame_ns = 16688154;
     if (b->frame_count) m->frame = sega_frame;
     m->observe = sega_observe;
     m->close = sega_close;

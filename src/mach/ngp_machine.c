@@ -311,6 +311,7 @@ DpMachine *dp_machine_ngp(void) {
     m->ctx_reg_hash = ngp_ctx_reg_hash;
     m->frame = ngp_wrap_frame;
     m->set_input = ngp_set_input;
+    m->frame_ns = 16600000;
     m->observe = ngp_observe;
     m->ctx_components = ngp_ctx_components;
     m->get_regs = ngp_get_regs;

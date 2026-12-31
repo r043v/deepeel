@@ -308,6 +308,7 @@ DpMachine *dp_machine_ws(void) {
     m->ctx_reg_hash = ws_ctx_reg_hash;
     m->frame = ws_wrap_frame;
     m->set_input = ws_set_input;
+    m->frame_ns = 13250000;
     m->play_pads = ws_pads; m->n_play_pads = sizeof ws_pads / sizeof *ws_pads;
     m->observe = ws_observe;
     m->ctx_components = ws_ctx_components;

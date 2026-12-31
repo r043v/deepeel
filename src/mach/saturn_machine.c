@@ -2444,7 +2444,7 @@ static DpMachine *saturn_machine(const SaturnImage *image, const uint8_t *bios,
         // SaturnState.pad: Up Down Left Right A B C Start X Y Z L R, bits 0 to 12
         .stream_progress = stream_progress,
         .play_pads = saturn_pads, .n_play_pads = sizeof saturn_pads / sizeof *saturn_pads, .input_start = 1u << 7,
-        .input_bits = 0x1FFFu, .human_pad = human_pad, .audio_read = audio_read, .events = events, .advance_frame = advance_frame, .set_input = set_input,
+        .input_bits = 0x1FFFu, .human_pad = human_pad, .audio_read = audio_read, .events = events, .advance_frame = advance_frame, .set_input = set_input, .frame_ns = 16683333,
         .clone = clone_machine, .close = close_machine,
     };
     const char *pcs = getenv("DEEPEEL_SAT_CHECKPOINTS");

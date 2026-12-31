@@ -1073,6 +1073,7 @@ static DpMachine *instance(GbaSource *src) {
     m->ctx_reg_hash = gba_ctx_reg_hash;
     m->frame = gba_frame;
     m->set_input = gba_set_input;
+    m->frame_ns = 16742706;
     m->play_pads = gba_pads; m->n_play_pads = sizeof gba_pads / sizeof *gba_pads;
     m->observe = gba_observe;
     m->get_regs = gba_get_regs;

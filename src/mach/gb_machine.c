@@ -732,6 +732,7 @@ static DpMachine *gb_wrap(DpMach *impl) {
     m->data_dest = gb_data_dest;
     m->poke = gb_poke;
     m->set_input = gb_set_input;
+    m->frame_ns = 16742706;
     m->frame = gb_frame;
     m->watch = gb_watch; m->render = gb_render;
     m->audio_read = gb_audio_read;

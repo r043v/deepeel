@@ -489,5 +489,6 @@ DpMachine *dp_machine_pce(void) {
     m->watch = pce_watch; m->render = pce_render;
     m->plat = dp_pce_platform();
     m->set_input = pce_set_input;
+    m->frame_ns = 16715000;
     return m;
 }

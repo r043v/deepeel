@@ -1859,6 +1859,13 @@ typedef struct {
 } Player;
 static pthread_mutex_t play_live_mu = PTHREAD_MUTEX_INITIALIZER;
 static Player g_pl = { .padfd = -1 };
+static unsigned play_frame_ns(void) {   // the console's, as the child wrote it
+    static unsigned ns;
+    char rp[1400]; snprintf(rp, sizeof rp, "%s.rate", g_pl.padf);
+    FILE *f = fopen(rp, "r"); unsigned v = 0;
+    if (f) { if (fscanf(f, "%u", &v) == 1 && v) ns = v; fclose(f); }
+    return ns ? ns : 16666667u;
+}
 static long long play_save_stamp(void) {
     struct stat st;
     return g_pl.quickp[0] && !stat(g_pl.quickp, &st) && st.st_size > 0 ? (long long)DP_MTIME_NS(st) : 0;
@@ -2183,7 +2190,7 @@ static void play_tick(const char *exe, const char *rom, const char *outdir, Unio
     }
     char l[200], l2[200];
     snprintf(l, sizeof l, "%.22s", g_pl.name);
-    snprintf(l2, sizeof l2, "f%llu %.1ffps x%.2f ui%.0f", (unsigned long long)g_pl.lf.frame, g_pl.emu, g_pl.emu / 60.0, g_pl.ui);
+    snprintf(l2, sizeof l2, "f%llu %.1ffps x%.2f ui%.0f", (unsigned long long)g_pl.lf.frame, g_pl.emu, g_pl.emu * play_frame_ns() * 1e-9, g_pl.ui);
     dp_canvas_text(c, 2, h + 12, l2, 1, 0xff9fd89fu);
     {   // the buttons: load (a folder), save (a floppy), mute (a speaker, crossed out when muted)
         const int bx = c->w - 3 * DP_PLAYWIN_BTN_W, by = h + 1; const uint32_t ink = 0xffd8d8e0u, dim = 0xff70707cu;
@@ -3217,6 +3224,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
         snprintf(path, sizeof path, "%s.st", g_pl.display.lfr); unlink(path);
         snprintf(path, sizeof path, "%s.load", g_pl.padf); unlink(path);
         snprintf(path, sizeof path, "%s.ack", g_pl.padf); unlink(path);
+        snprintf(path, sizeof path, "%s.rate", g_pl.padf); unlink(path);
     }
     free(g_pl.lf.px);
     for (size_t i = 0; i < g_pl.ns; i++) free(g_pl.snaps[i]);

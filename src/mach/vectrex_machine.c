@@ -361,6 +361,7 @@ DpMachine *dp_machine_vectrex(const uint8_t *cart, size_t size, const uint8_t *b
     m->cut_pc = vx_cut_pc;
     m->cut_sp = vx_cut_sp;
     m->set_input = vx_set_input;
+    m->frame_ns = 20000000;
     m->port2 = 1;
     m->domains = vx_domains;
     m->clone = vx_clone;
