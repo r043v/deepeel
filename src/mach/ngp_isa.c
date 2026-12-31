@@ -70,7 +70,7 @@ static int isa_length(uint8_t op) { return dp_tlcs900_length(op); }
 
 static int isa_flow(const uint8_t *bytes, uint32_t pc, DpFlowInfo *o) {
     DpTlcsInsn r;
-    if (!dp_tlcs900_decode(bytes, 10, pc, &r)) return 0;
+    if (!dp_tlcs900_analyze(bytes, 10, pc, &r)) return 0;
     memset(o, 0, sizeof *o);
     o->length = (uint8_t)r.len;
     o->cond = (int8_t)(r.cond == TLCS_DJNZ_COND ? TLCS_DJNZ_COND : r.cond);
@@ -153,7 +153,7 @@ static void isa_reg_effect(const uint8_t *bytes, uint32_t pc, const DpRegState *
     (void)rom;
     DpTlcsInsn r;
     *out = *in;
-    if (!dp_tlcs900_decode(bytes, 10, pc, &r)) { kill_all(out); return; }
+    if (!dp_tlcs900_analyze(bytes, 10, pc, &r)) { kill_all(out); return; }
     const uint8_t f = bytes[0];
     const uint8_t s2 = r.len >= 2 ? bytes[r.len >= 2 && ((f >= 0xC7 && f < 0xF0) && (f & 7) == 7) ? 2 : 1] : 0;
 
@@ -338,7 +338,7 @@ static unsigned first_byte_size(uint8_t f) {
 static int isa_mem_operand(const uint8_t *bytes, DpMemOp *out) {
     DpTlcsInsn r;
     memset(out, 0, sizeof *out);
-    if (!dp_tlcs900_decode(bytes, 10, 0, &r) || (!r.mem_is_abs && r.pair == 255)) return 0;
+    if (!dp_tlcs900_analyze(bytes, 10, 0, &r) || (!r.mem_is_abs && r.pair == 255)) return 0;
     out->access = r.mem_access;   // the decoder's 1/2/3 are the DP_MA_READ/WRITE/RW values
     out->width = (uint8_t)width_of(r.size == 3 ? 0 : r.size);
     if (r.mem_is_abs) { out->mode = DP_AM_ABS; out->addr = r.mem_addr; }
@@ -383,7 +383,7 @@ static int isa_acc_imm(const uint8_t *bytes, uint8_t *v) {
 // C3: LD (abs),A — the store forms whose register byte names A (0x41)
 static int isa_st_acc_abs(const uint8_t *bytes, uint32_t *addr) {
     DpTlcsInsn r;
-    if (!dp_tlcs900_decode(bytes, 10, 0, &r)) return 0;
+    if (!dp_tlcs900_analyze(bytes, 10, 0, &r)) return 0;
     if (!r.mem_is_abs || r.op_byte != 0x41) return 0;
     if (!((bytes[0] >= 0xB0 && bytes[0] < 0xC0) || (bytes[0] >= 0xF0 && bytes[0] < 0xF6))) return 0;
     *addr = r.mem_addr;
@@ -405,7 +405,7 @@ static int isa_entry_data_sig(const uint8_t *w, unsigned n) {
 // forms whose operation byte names a register destination)
 static int isa_ram_load(const uint8_t *bytes, uint32_t *addr, int *idx_reg, int *width, int *dreg) {
     DpTlcsInsn r;
-    if (!dp_tlcs900_decode(bytes, 10, 0, &r)) return 0;
+    if (!dp_tlcs900_analyze(bytes, 10, 0, &r)) return 0;
     if (!r.mem_is_abs || r.op_pos == 0) return 0;
     unsigned op = r.op_byte;
     /* the loads: src second bytes 0x20-0x27 (byte/word) and 0x30-0x37 (long,
@@ -444,7 +444,7 @@ static int isa_ram_signature_wide(struct DpMachine *m, uint32_t pc, const uint8_
     if (dl_width == 2 && dl_dreg >= 0) {   // a word load into a named register: CP reg,#imm16
         for (int i = 0; i < 10; i++) {
             DpTlcsInsn q;
-            if (dp_tlcs900_decode(f + i, 10 - i, 0, &q) && q.cls == DP_TLCS_OTHER &&
+            if (dp_tlcs900_analyze(f + i, 10 - i, 0, &q) && q.cls == DP_TLCS_OTHER &&
                 q.op_byte == 0xCF && (first_byte_size(f[i]) == 1) && (f[i] & 7) == (unsigned)dl_dreg) {
                 *addr = dl_addr; *val = (uint32_t)f[i + q.op_pos + 1] | (uint32_t)f[i + q.op_pos + 2] << 8;
                 *width = 2; return 1;
@@ -495,7 +495,7 @@ static int isa_rom_table_follows(const struct DpIsa *isa, struct DpMachine *m, u
 // B4: the tables are arrays of long 24-bit pointers
 static int isa_table_dispatch(const uint8_t *bytes, uint32_t *parameter) {
     DpTlcsInsn r;
-    if (!dp_tlcs900_decode(bytes, 10, 0, &r)) return 0;
+    if (!dp_tlcs900_analyze(bytes, 10, 0, &r)) return 0;
     if ((r.cls == DP_TLCS_JPMEM || r.cls == DP_TLCS_CALLCC) && !r.has_target && r.pair != 255) {
         *parameter = r.pair;
         return 1;

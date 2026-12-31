@@ -58,6 +58,9 @@ enum { DP_TLCSR_WA = 0, DP_TLCSR_BC, DP_TLCSR_DE, DP_TLCSR_HL,
  * bytes may be read.  Returns len, or 0 if the bytes run out. */
 unsigned dp_tlcs900_decode(const uint8_t *code, size_t avail, uint32_t pc, DpTlcsInsn *out);
 
+/* The same decode with `text` left empty, for the analyses. */
+unsigned dp_tlcs900_analyze(const uint8_t *code, size_t avail, uint32_t pc, DpTlcsInsn *out);
+
 /* length bound from the first byte only (flow()'s decode is the exact source) */
 int dp_tlcs900_length(uint8_t op);
 

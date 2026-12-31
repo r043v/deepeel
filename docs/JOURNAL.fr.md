@@ -3325,3 +3325,9 @@ Le 30 décembre 2026, `desync cyclediff --md-loop` compare les deux ordres de fa
 - Exploration : la clé de cellule hache la RAM lue 8 octets par pas (valeurs, positions lues, adresse) au lieu d'un
   octet par multiplication. Mega Drive, 20 M de pas : 30,9 s → 19,2 s, mêmes octets couverts. Les clés changent : un
   ensemble de cellules repris d'une version antérieure ne les reconnaît pas (ces états sont réexplorés).
+
+## 2026-12-31 — NGP : ne plus formater le désassemblage pendant l'analyse
+
+`dp_tlcs900_decode` écrivait le texte de chaque instruction avec `snprintf`, que seul le désassemblage lit :
+62 % du temps d'une exploration NGP, surtout dans le décodage spéculatif des trous. Les analyses passent par
+`dp_tlcs900_analyze`, sans texte. 3 M pas sur un jeu : 1,09 s → 0,44 s, rapport identique.
