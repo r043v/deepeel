@@ -3322,3 +3322,6 @@ Le 30 décembre 2026, `desync cyclediff --md-loop` compare les deux ordres de fa
   lecture RAM par blocs de 256 octets testées huit à la fois (toutes plateformes).
 - Exploration : la clé de cellule lit la RAM par blocs de 32 octets (`fetch_n`) sur les machines sans vue contiguë
   dont l'index RAM est l'adresse. PC Engine : −13 % d'instructions à sortie identique (20 M de pas).
+- Exploration : la clé de cellule hache la RAM lue 8 octets par pas (valeurs, positions lues, adresse) au lieu d'un
+  octet par multiplication. Mega Drive, 20 M de pas : 30,9 s → 19,2 s, mêmes octets couverts. Les clés changent : un
+  ensemble de cellules repris d'une version antérieure ne les reconnaît pas (ces états sont réexplorés).

@@ -85,32 +85,36 @@ uint32_t *site_count(SiteTab *t, uint32_t pc) {
     return &t->s[h].count;
 }
 
-// FNV-1a over the configured RAM range, mixed with the fork target
+// Key of the configured RAM range (FNV-1a) or of the read RAM (8 bytes per step), mixed with the fork target
 uint64_t cell_key(const DpCoreConfig *cfg, const uint8_t *ramread, DpMachine *m, uint32_t other) {
     uint64_t h = 1469598103934665603ull ^ other;
     const uint8_t *view = m->ram_view ? m->ram_view(m) : NULL;
-    if (!(cfg->cell_hi > cfg->cell_lo)) {   // semantic cell: the RAM bytes the code has been seen to read (at most 4096), no game knowledge
+    if (!(cfg->cell_hi > cfg->cell_lo)) {   // semantic cell: the RAM bytes the code has been seen to read (about 4096 at most), no game knowledge
         unsigned n = 0;
         // no contiguous view and indices that are addresses: read 32 bytes per fetch_n (one bank lookup, same bytes as fetch)
         uint8_t buf[32]; uint32_t base = UINT32_MAX;
         const int bulk = m->fetch_n && !m->ram_addr;
-        // the read-set is sparse: skip 8 bytes at a time while they are all zero (this scan runs under the shared lock at every fork)
+        // the read-set is sparse: skip whole unread blocks (this scan runs under the shared lock at every fork)
         for (uint32_t a = 0, rn = rsize(m); a < rn && n < 4096; ) {
-            uint64_t w;
+            uint64_t w = 0, v = 0;
             if (!(a & ((8u << RAMREAD_BLOCK) - 1)) && rn - a >= (8u << RAMREAD_BLOCK)) { memcpy(&w, ramread + rn + (a >> RAMREAD_BLOCK), 8); if (!w) { a += 8u << RAMREAD_BLOCK; continue; } }
             if (!(a & ((1u << RAMREAD_BLOCK) - 1)) && !ramread[(size_t)rn + (a >> RAMREAD_BLOCK)]) { a += rn - a > (1u << RAMREAD_BLOCK) ? 1u << RAMREAD_BLOCK : rn - a; continue; }
             if (rn - a >= 32) { uint64_t q[4]; memcpy(q, ramread + a, 32); if (!(q[0] | q[1] | q[2] | q[3])) { a += 32; continue; } }
-            if (rn - a >= 8) { memcpy(&w, ramread + a, 8); if (!w) { a += 8; continue; } }
-            uint32_t e = rn - a >= 8 ? a + 8 : rn;
-            for (; a < e && n < 4096; a++)
-                if (ramread[a]) {
-                    uint8_t v;
-                    if (bulk && !(view && a < m->ram_view_len) && (a | 31u) < rn) {
-                        if ((a & ~31u) != base) { base = a & ~31u; m->fetch_n(m, base, buf, 32); }
-                        v = buf[a & 31u];
-                    } else v = rbyte(m, view, a);
-                    h ^= v | ((uint64_t)n << 8); h *= 1099511628211ull; n++;
-                }
+            const uint32_t len = rn - a >= 8 ? 8 : rn - a;
+            memcpy(&w, ramread + a, len);   // one mark (0 or 1) per byte
+            if (!w) { a += len; continue; }
+            if (view && len == 8 && a + 8 <= m->ram_view_len) memcpy(&v, view + a, 8);
+            else if (bulk && len == 8 && !(view && a < m->ram_view_len) && (a | 31u) < rn) {
+                if ((a & ~31u) != base) { base = a & ~31u; m->fetch_n(m, base, buf, 32); }
+                memcpy(&v, buf + (a & 31u), 8);
+            } else
+                for (uint32_t k = 0; k < len; k++)
+                    if (ramread[a + k]) v |= (uint64_t)rbyte(m, view, a + k) << (8 * k);
+            h = (h ^ (v & (w * 0xFFu))) * 0x9E3779B97F4A7C15ull;
+            h = (h ^ (h >> 29) ^ w ^ ((uint64_t)a << 35)) * 0xD6E8FEB86659FD93ull;   // which bytes, and where
+            h ^= h >> 32;
+            n += (unsigned)((w * 0x0101010101010101ull) >> 56);   // the marks are 0 or 1
+            a += len;
         }
         return h | 1;
     }
