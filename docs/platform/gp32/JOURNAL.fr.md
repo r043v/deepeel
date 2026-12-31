@@ -1373,3 +1373,38 @@ Dyhard, Dungeon and Guarder et Little Wizard 1 460 chacun, replis 0, 3 932,
 A avant 14 011 359 547, 14 011 298 921, 14 011 211 377.
 B après 13 765 470 897, 13 767 824 596, 13 765 352 846.
 Médiane −1,75 %, médias et vblanks identiques sur les six passes.
+
+### 31 décembre 2026 — Étape 14, accès direct aux lignes d’instructions
+
+Après pull --ff-only, memscan `d7520398`, m0boy `ded47ea3`. Correctif publié
+sous `63b10607` après rebase sur `f40a55f7` (changements distants SNES seuls).
+Dans /tmp/j59, objdump -d de ranged/replay et profils window14/ranged-*.txt.
+Répartition de near_line aux périodes 1 000 003 et 500 009, bornes en hexadécimal
+relatives au symbole, seconde série pour la copie à 0x251806.
+
+| Plage | Autres copies | Copie 0x251806 | 1 000 003 | 500 009 |
+|---|---|---|---:|---:|
+| Entrée et mode | 00–2c | 00–33 | 418 | 869 |
+| Adresse et limites SDRAM | 2d–4c | 34–5b | 442 | 939 |
+| Pointeur et observateur | 4d–64 | 5c–77 | 158 | 315 |
+| Reste | dès 65 | dès 78 | 102 | 197 |
+
+Le générateur isole la recherche de cache dans near_cached, groupe les bits
+de contrôle et calcule la fin de ligne sur 32 bits après contrôle de banque.
+`python line/test.py` puis compilation -O1 et exécution de line/test comparent
+les pointeurs avant et après sur 10 488 320 cas synthétiques sans écart.
+`bash line/gen` reconstruit emit et les cinq replay à -j2, SDL factice,
+emit --port avec les mêmes traces et images, app.c identiques par cmp.
+Section text de j59 réduite de 42 176 octets.
+
+GP32_VERIFY_MEDIA=1, DEEPEEL_EVLOG et deepeel desync evdiff sur j59
+1801–1812 puis 1801–2200 donnent 1 002 puis 33 506 événements identiques,
+24 puis 800 événements audio et vidéo identiques à l’interpréteur (--no-pc).
+Aucun décalage, repli ou exception. j58 499 événements, Dyhard, Dungeon and
+Guarder et Little Wizard 1 460 chacun, tous identiques. Replis 0, 3 932, 206,
+0 respectivement. Médias, vblanks et états témoins disponibles identiques par cmp.
+
+`bash line/bench`, perf stat instructions:u, 400 trames, ordre A B B A A B.
+A avant 13 765 616 738, 13 765 501 767, 13 765 213 603.
+B après 13 386 988 546, 13 385 276 003, 13 387 559 154.
+Médiane −2,75 %, médias et vblanks identiques sur les six passes.
