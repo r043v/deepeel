@@ -295,3 +295,47 @@ Mesures : `desync audible` dans la tolérance sur les cinq jeux contre les réf�
 d'exécution (perf, 400 trames) : 12,01 % → 4,95 % sur Actraiser (÷2,4 — la porte du plan, « au moins divisée
 par deux », est tenue), et 2,21 % (Dr. Mario), 3,03 % (Illusion of Time), 2,92 % (Terranigma), 2,46 %
 (Yoshi's Island) à blocs.
+
+## 31 décembre 2026 — transferts directs (étape 5)
+
+La porte de l'étape (« mémoire du SPC700 identique après chaque transfert, plus aucune attente de port pendant »)
+est tenue par la forme preuve : la reconnaissance des boucles d'attente — déjà générique depuis l'étape 3
+(`smp_skip_port_poll`, `CMP dp,#imm` + `BNE`/`BEQ` sur soi-même sur `$F4-$F7`) — devient mesurable, et
+l'identité des transferts se mesure après coup sur les cinq jeux. Le récepteur avide écrit d'abord (arrêt de
+l'S-SMP à l'entrée de l'attente, réveil à l'écriture du 65816 pour que le récepteur consomme à l'accès) a été
+mesuré et retiré :
+
+- Ce qu'il atteignait : A-RAM trames 30/60 = 0 octet contre le fidèle, `romcopy` 0 zone, image identique,
+  cycles SPC +3 sur 600 trames, cycles par trame identiques au fidèle sur 200 trames.
+- Ce qui le cassait : `desync audible` DIFFERENT à la trame 133 (« 1 windows with another number of samples »,
+  niveau 1.000, spectre 0.0000) — le réveil exécute les instructions du récepteur en avance, leurs tops avancent
+  `dsp_acc` en avance, un échantillon DSP franchit le bord de trame. Pas un problème de temps SPC : un problème
+  de place de l'échantillon. La leçon de l'étape 3, mesurée une seconde fois : on ne réordonne pas un pilote
+  planifié par l'horloge.
+- La règle desync : l'outil a remonté le cas seul, génériquement (la fenêtre « another number of samples ») —
+  aucun enrichissement nécessaire. Retrait par `git checkout` ; la mesure reste la trace (cycles 41282296,
+  run_hash `9030acbf`, audio_hash `053c8dbb`, image_hash `4a94638c`).
+
+La forme retenue (poussée : `snes_smp.c`) : compteur `smp_stat_pollskips` incrémenté là où `smp_skip_port_poll`
+facture k itérations en lot (`debt -= k*iter`) — l'attente est chargée au prix fidèle, jamais exécutée
+littéralement ; colonne `skips=` de la ligne `SPCCORO` (`DEEPEEL_SNES_SPC_STATS=1`). Le fidèle n'exécute jamais
+le chemin.
+
+Commandes : hôtes portage regénérés (`m0recomp --system snes ROM --target desktop --output DIR --snes-port
+--spx PILOTE`, `nm` vérifiant `smp_stat_pollskips` avant mesure), hôtel avec
+`DEEPEEL_SNES_SPC_STATS=1 DEEPEEL_REF_PIPE=fichier` puis `desync ingest fichier out.dsy --aligned` après la
+sortie de l'hôtel (le motif sans rendez-vous de l'étape 4), `desync audible` contre les références fidèle de
+l'étape 0, `--aram` trames 30/60/600 fidèle contre portage, `desync romcopy ROM ref cand`.
+
+Mesures (600 trames, contre les hôtes fidèle de l'étape 3) : skips 34 383 (Actraiser), 2 480 (Dr. Mario),
+5 647 (Illusion of Time), 29 435 (Terranigma), 6 206 (Yoshi's Island) — posés au boot (signature puis
+transfert), figés ensuite ; cycles SPC/k/pc identiques au fidèle sur les cinq (41282293/02/a948,
+34775457/80/8d42, 41649865/82/8051, 41653118/86/8009, 40766887/00/80f1) ; A-RAM trame 30 et 60 (Actraiser),
+trame 60 (quatre autres) identiques ; audible dans la tolérance sur les cinq (niveau 0,044 au pire, spectre
+0,9929 au pire, écritures apparées à zéro trame) ; `romcopy` 600 : 0 zone ROM altérée partout (Yoshi's Island
+0 octet ; les autres, du workspace à la phase de temps près — la classe que la tolérance audible couvre).
+
+Écarts : le tmpfs partagé a saturé son quota en plein balayage — deux générations mortes sur « Débordement du
+quota d'espace disque » (même `pwd` échouait), diagnostic par `df`/`du`, arbres de projets passés libérés,
+hôtes de référence déplacés dans `/tmp/e5-hosts`, dumps `.aram` et journaux gardés. Leçon : l'espace de /tmp
+est une ressource du plan — le balayage regénère tout, ne garder que les binaires et les mesures.

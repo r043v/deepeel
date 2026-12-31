@@ -126,7 +126,7 @@ Le portage n'est pas tenu au son identique à l'octet. Pour chaque étape, contr
 | 2. SPC700 en C | **fait** (30 décembre 2026 ; cinq jeux à l'octet, part interprétée 13,8–95,9 %) |
 | 3. synchronisation | **fait** (31 décembre 2026 ; +36 retiré, coroutine mesurée hors par défaut, cinq jeux à l'octet) |
 | 4. DSP par blocs | **fait** (31 décembre 2026 ; SNES_DSP_BLOCK derrière --snes-port, coût ÷2,4, cinq jeux dans la tolérance) |
-| 5. transferts | à faire |
+| 5. transferts | **fait** (31 décembre 2026 ; A-RAM identique après chaque transfert sur les cinq jeux, attentes chargées sans être exécutées — `skips=` ; le récepteur avide mesuré et retiré) |
 | 6. API | à faire |
 
 ### Étape 0, ce qui existe (30 décembre 2026)
@@ -332,4 +332,53 @@ Prochaine action : étape 5 côté m0boy — transferts directs : reconnaître l
 récepteur modélisé (`smp_ipl_step`, l'entrée du récepteur `FFD6`) et le faire consommer à l'écriture du 65816
 (mêmes stores, même ordre — A-RAM identique par construction —, aucun tour de poll — aucune attente de port) ;
 fini quand : A-RAM identique après chaque transfert (`--aram` + `romcopy` des cinq jeux) et plus aucune attente
-de port pendant.
+de port pendant. *(Forme écrite avant mesure ; le récepteur avide a été mesuré et retiré — voir l'étape 5.)*
+
+### Étape 5, ce qui existe (31 décembre 2026, fait)
+
+- **La reconnaissance était déjà dans le modèle ; l'étape la rend mesurable.** Le récepteur IPL standard est
+  modélisé depuis l'étape 2 (`smp_ipl_step` : clear, signature `$AA/$BB`, récepteur `FFD6`, commande ; le chemin
+  interprété exécute les vrais octets de l'IPL) et `smp_skip_port_poll` (étape 3) reconnaît génériquement les
+  boucles d'attente sur `$F4-$F7` (`CMP dp,#imm` puis `BNE`/`BEQ` sur soi-même, quel que soit le jeu) : k
+  itérations facturées en lot au prix fidèle, aucune exécutée. L'étape 5 pose le compteur `smp_stat_pollskips`
+  (colonne `skips=` de la ligne `SPCCORO`) : « plus aucune attente de port pendant » devient un chiffre lisible,
+  pas une impression.
+- **Le récepteur avide a été mesuré et retiré.** La première forme (arrêter l'S-SMP à l'entrée de la boucle
+  d'attente, le réveiller à l'écriture du 65816 pour que le récepteur consomme à l'accès) atteignait l'identité
+  des transferts — A-RAM trames 30 et 60 = 0 octet de différence, `romcopy` 0 zone, cycles SPC +3 sur 600 trames —
+  mais cassait l'audible à la trame 133 (« 1 windows with another number of samples », niveau 1.000). Le
+  diagnostic : les cycles SPC par trame restaient identiques au fidèle sur 200 trames — le réveil exécute les
+  instructions du récepteur en avance, leurs tops avancent `dsp_acc` en avance, un échantillon DSP franchit le
+  bord de trame et une fenêtre reçoit « un autre nombre d'échantillons ». La leçon de l'étape 3, mesurée une
+  seconde fois : on ne réordonne pas un pilote planifié par l'horloge. `desync audible` a remonté le cas seul,
+  génériquement (la règle desync est tenue sans enrichissement) ; retrait par `git checkout`, la mesure reste la
+  trace.
+- **La forme retenue ne réordonne rien.** L'attente reconnue est chargée au prix fidèle, le récepteur s'exécute
+  quand l'horloge le dit — les transferts restent le chemin modélisé d'origine, identique à l'octet par
+  construction, et la mesure le confirme après coup.
+
+Sur les cinq jeux (600 trames, hôtes portage reconstruits depuis le runtime courant, contre les hôtes fidèle de
+l'étape 3) :
+
+| jeu | skips (attentes chargées) | cycles SPC (k, pc) | A-RAM après transferts | audible (niveau / spectre au pire) | romcopy 600 |
+|---|---|---|---|---|---|
+| Actraiser | 34 383 | 41282293 (02, a948) | trames 30 et 60 identiques | 0,044 / 0,9958 | 0 zone ROM |
+| Dr. Mario | 2 480 | 34775457 (80, 8d42) | trame 60 identique | 0,032 / 0,9929 | 0 zone ROM |
+| Illusion of Time | 5 647 | 41649865 (82, 8051) | trame 60 identique | 0,008 / 0,9979 | 0 zone ROM |
+| Terranigma | 29 435 | 41653118 (86, 8009) | trame 60 identique | 0,014 / 1,0000 | 0 zone ROM |
+| Yoshi's Island | 6 206 | 40766887 (00, 80f1) | trame 60 identique | 0,002 / 1,0000 | 0 octet, 0 zone |
+
+Les `skips` se posent au démarrage (attente de signature, attente de transfert — Actraiser : 0 → 34 383 entre
+les trames 1 et 29) puis se figent : pendant la lecture, aucun tour d'attente n'est jamais exécuté littéralement.
+Les cycles SPC, `k` et `pc` restent ceux du fidèle sur les cinq jeux ; l'audible garde les chiffres de l'étape 4
+(le chemin audio n'a pas bougé — le compteur ne fait que compter) ; la divergence résiduelle de fin de course
+(`romcopy` 600, sauf Yoshi's Island à 0 octet) est du workspace à la phase de temps près, la classe que la
+tolérance audible couvre déjà.
+
+Prochaine action : étape 6 — API du pilote : reconnaître le dialogue côté 65816 (les stores `$2140-$2143` du
+code traduit) et le faire passer par `sound_command`, derrière une reconnaissance générique du protocole
+(compteur encodé dans `$2140`, cf. étape 1), jamais par jeu ; décoder les commandes (musique, effet sonore,
+volume, fondu, arrêt) par pilote reconnu, le pilote traduit perdant alors ses lectures de ports ; un pilote non
+décodé reste à l'étape 3 ; fini quand : au moins le pilote Quintet passe par l'API, dans la tolérance — les
+trois Quintet ont trois pilotes distincts (empreintes `ac0a8d70…`, `1407dd38…`, `edbd5b54…`), c'est trois
+pilotes à reconnaître, pas un.
