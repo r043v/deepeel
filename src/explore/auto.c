@@ -1006,20 +1006,22 @@ static int read_tile(Task *t, LiveFrame *lf) {
         live_release(b);
         return read_live_frame(t->lfr, lf);
     }
-    if (lf->px && lf->source == b && lf->pid == (long)t->pid && lf->seq == b->seq) {
+    const uint32_t w = b->w, h = b->h;   // the writer is another process: bound what it says before copying
+    if ((lf->px && lf->source == b && lf->pid == (long)t->pid && lf->seq == b->seq) ||
+        !w || !h || (uint64_t)w * h > DP_PICTURE_MAX) {
         live_release(b);
-        return 1;
+        return lf->source == b && lf->px;
     }
-    if (!lf->px || lf->w != b->w || lf->h != b->h) {
+    if (!lf->px || lf->w != w || lf->h != h) {
         free(lf->px);
-        lf->px = malloc((size_t)b->w * b->h * sizeof *lf->px);
+        lf->px = malloc((size_t)w * h * sizeof *lf->px);
     }
     if (lf->px) {
         lf->source = b;
         lf->seq = b->seq; lf->pid = (long)t->pid;
-        lf->w = b->w; lf->h = b->h;
+        lf->w = w; lf->h = h;
         lf->frame = b->frame; lf->total = b->total;
-        memcpy(lf->px, b->pixels, (size_t)b->w * b->h * sizeof *lf->px);
+        memcpy(lf->px, b->pixels, (size_t)w * h * sizeof *lf->px);
     }
     live_release(b);
     return lf->px != NULL;

@@ -3360,3 +3360,7 @@ identique. `DEEPEEL_DOS_FULL_COPIES=1` revient aux copies entières. Sans le sui
 
 Le bloc partagé d'un worker porte un numéro de publication ; la fenêtre ne recopie ses pixels que si le numéro ou le
 worker a changé (elle les recopiait à chaque tick). 16 tests `play|live|campaign` passent.
+
+La fenêtre borne aussi la taille annoncée par un worker avant de copier son image : une valeur corrompue est ignorée et
+la dernière image valide reste affichée. Un worker tué pendant une publication ne bloque que sa tuile, le tampon étant
+recréé à chaque lancement.
