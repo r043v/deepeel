@@ -524,6 +524,10 @@ relevée, images et son égaux à `--interp` à 1 800 trames). Ce sont les instr
 code généré confie exprès à l’interpréteur : Flicky `$0D5E` (`DJNZ` après `EI`, 2 810 fois), `$038E` et `$0395` ;
 Girl’s Garden `$00E9` (`HALT` après `EI`, 946 fois). Environ 1,6 instruction par trame au plus : rien à traduire.
 
+Dépassé le 31 décembre pour le code en RAM (m0boy e0f5960b) : `EI` y est traduit ; la boucle native s'arrête dès que
+`EI` rend une interruption due ou que son délai court encore, et l'instruction que `EI` n'intègre pas (un `CALL`)
+passe par le décodeur commun. Un second `EI` reste confié à l'interpréteur.
+
 **30 décembre 2026 — deux modes.** SG-1000, SMS, Game Gear et MSX génèrent désormais le mode précis par défaut (`--meta-precise` reste accepté) ; `--port` reste le mode rapide, l’intermédiaire n’est plus produit sans option. Vérifié : `z80_fidelity_sms`. Les autres cibles du groupe n’ont pas été relancées.
 
 ## Portage : blocage des attentes (30 décembre 2026)
