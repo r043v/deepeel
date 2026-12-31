@@ -108,7 +108,13 @@ Reclassement après la palette (31 décembre) : la région `0c21b000` arrivait e
 IIS rentrant dans la région à chaque instruction. Il enchaîne désormais sur place : sur j59 1801–2200, de 12,108 à
 8,097 milliards d’instructions hôte (−33 %), événements et médias identiques.
 
-Prochaine action — reclasser les coûts de j59 1801–2200 après cet enchaînement (deux périodes de perf record).
+Reclassement après enchaînement : le coût est réparti (première région 12,9 %, `stream_step` 10 %). Forcer son
+intégration donne −2,6 % d’instructions pour +8,7 % de code : rejeté. L’étape 14 est close.
+
+**Plan clos au 31 décembre 2026 (étapes 9 à 16). Prochaine action : aucune.** Limites consignées : fixture vidéo GBA,
+33 pixels à la première trame en port (étape 11) ; trois ZPK, images différentes du fidèle sur quelques trames ;
+pilote sonore du BIOS GBA non écrit, appels comptés (étape 15) ; `--polls` propre à la GBA, faute de module commun de
+rejeu des commandes ; carte GP32 en répertoire non synchronisée après écriture.
 
 ### Historique des contrôles du 28 décembre
 

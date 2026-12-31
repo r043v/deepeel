@@ -1535,3 +1535,8 @@ sur 12. perf stat -e instructions:u, A B B A A B :
 A avant 12 111 446 248, 12 107 469 642, 12 109 793 598.
 B après 8 096 661 235, 8 096 874 202, 8 096 618 505.
 Médiane −33,1 %.
+
+Après intégration, perf record aux deux périodes : region_arm_0c21b000 12,9 %,
+stream_step 10,0 à 10,3 %, puis une traîne. stream_step forcée en ligne
+(prototype hors dépôt) : 8,097 à 7,885 milliards d’instructions (−2,6 %),
+texte +674 Ko (+8,7 %). Rejeté. Étape 14 close.
