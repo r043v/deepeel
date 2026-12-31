@@ -18,6 +18,7 @@
 
 typedef struct DpLiveBuffer {
     unsigned busy, ready;
+    unsigned seq;        // counts the publications: a reader copies only a new one
     uint32_t w, h, total;
     uint64_t frame;
     uint64_t progress;   // what the attract stall watches: new code and data, and streams being read

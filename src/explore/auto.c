@@ -975,7 +975,8 @@ static int write_png(const Union *un, const char *png, const char *id, const cha
 // ---- live window: one tile per view (coverage, then one per running movie replay), composed on a canvas ----
 // A tile has a fixed size: the source machine's screen (learned from the first frame a child publishes) at zoom 2 (or 1 when the
 // window would not fit the display) plus an info strip; the coverage tile spans 2x2 cells.
-typedef struct { uint32_t w, h, total; uint64_t frame; DpLiveBuffer *source; uint32_t *px; } LiveFrame;
+typedef struct { uint32_t w, h, total; uint64_t frame; DpLiveBuffer *source; uint32_t *px;
+                 unsigned seq; long pid; } LiveFrame;   // the publication `px` holds, and whose it is
 static int read_live_frame(const char *path, LiveFrame *lf) {
     lf->source = NULL;
     FILE *f = fopen(path, "rb"); uint32_t hd[2]; if (!f) return 0;
@@ -1005,12 +1006,17 @@ static int read_tile(Task *t, LiveFrame *lf) {
         live_release(b);
         return read_live_frame(t->lfr, lf);
     }
+    if (lf->px && lf->source == b && lf->pid == (long)t->pid && lf->seq == b->seq) {
+        live_release(b);
+        return 1;
+    }
     if (!lf->px || lf->w != b->w || lf->h != b->h) {
         free(lf->px);
         lf->px = malloc((size_t)b->w * b->h * sizeof *lf->px);
     }
     if (lf->px) {
         lf->source = b;
+        lf->seq = b->seq; lf->pid = (long)t->pid;
         lf->w = b->w; lf->h = b->h;
         lf->frame = b->frame; lf->total = b->total;
         memcpy(lf->px, b->pixels, (size_t)b->w * b->h * sizeof *lf->px);

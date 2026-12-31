@@ -144,7 +144,7 @@ est construit dès qu'il y a du code et reconstruit quand la couverture grandit 
 
 ### P1 — Publication et concurrence
 
-- [ ] Versionner le bloc partagé. Publier une séquence sous synchronisation interprocessus, séparer vie du worker et cadence vidéo. Copier seulement une publication nouvelle. Ne jamais attendre le GPU sous le verrou. Invalider le cache au changement de génération, signaler attente, pause ou image ancienne.
+- [ ] Versionner le bloc partagé. Publier une séquence sous synchronisation interprocessus, séparer vie du worker et cadence vidéo. Copier seulement une publication nouvelle. Ne jamais attendre le GPU sous le verrou. Invalider le cache au changement de génération, signaler attente, pause ou image ancienne. (Fait le 2026-12-31 : numéro de publication et copie des seules publications nouvelles ; restent la vie du worker séparée de la cadence et le signalement d’attente, de pause ou d’image ancienne.)
 - [ ] Remplacer les parcours de toute la file par une liste stable des actifs et des compteurs tenus aux transitions. Sortir les E/S longues du verrou des tâches après capture de l’identité. Réconcilier la révision finale avec le fichier complet.
 - [ ] Tester sur publications répétées, redémarrage au même emplacement, écrivain tué, taille invalide, repli sans memfd et lecteur lent. Contrôler avec sanitizers les accès entre threads et par test multiprocessus les séquences partagées. Sortie — aucun mélange de générations, aucun transfert répété pour une séquence inchangée.
 

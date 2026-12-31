@@ -68,6 +68,7 @@ void core_live_frame(const DpCoreConfig *cfg, DpMachine *m, uint64_t f) {
             screen->progress = g_session_progress;
             screen->total = cfg->tas_frames;
             screen->ready = 1;
+            screen->seq++;
             live_release(screen);
             return;
         }

@@ -3355,3 +3355,8 @@ Reprise : `coverage.bin`, `disc.bin`, `cells.bin` et `exact.bin` sont écrits à
 la liste des parties de son état : seules les pages écrites depuis (suivi de `dirty.c`) sont copiées. DOS, dont l'état pèse
 environ 5 Mio, l'utilise. Exploration de `GANJAFRM.EXE` (`--jobs 1 --max-total 2000000`) : 1,22 s avant, 0,12 s après, rapport
 identique. `DEEPEEL_DOS_FULL_COPIES=1` revient aux copies entières. Sans le suivi (Linux < 6.7), rien ne change.
+
+### 2026-12-31 — Campagne : une image inchangée n'est plus recopiée
+
+Le bloc partagé d'un worker porte un numéro de publication ; la fenêtre ne recopie ses pixels que si le numéro ou le
+worker a changé (elle les recopiait à chaque tick). 16 tests `play|live|campaign` passent.
