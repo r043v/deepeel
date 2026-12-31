@@ -497,3 +497,24 @@ Avec /tmp/s6pc/ref/Actraiser.dsy en A, $0C synchrone à 19, premier écart hors 
 $5C rang 256 ($00 contre $FF à 56), puis $00 à 124 au lieu de 147 (128 avant).
 Niveau maximal 1, spectre minimal 0. Pas d’écoute ni de suite complète.
 Rebase deepeel à jour, m0boy bloqué par les modifications locales hors SNES. Aucun push. Pause.
+
+### 31 décembre 2026 — Durée des copies indexées vers WRAM (m0boy 9fd84254)
+
+Actraiser, SDL factice sans rendu. Avec 820317e4, couverture ^02c3(7e|82|86|87|8a)$
+seule, desync audible relève $5C à 59 et $00 à 143 contre 147. ^02c3(c3|c6|c7|c8|cb)$
+reste conforme. Le traducteur conserve maintenant les cycles de LDA long,X, STA long,X
+vers WRAM, INX, CPX immédiat, BNE arrière (A8, X16), avec les mêmes contrôles
+d’événements que pour STZ. Aucun PC de jeu dans le traducteur.
+
+Reconstruction avec TMPDIR=$PWD/build/s6tmp et cmake --build ../m0boy/build --target m0recomp -j2.
+Essais locaux bash build/s9/testten, filtres CPU ci-dessus sur game.cov et même game.spx.
+Sur 200 trames, 11 959 écritures synchrones pour la copie, à une trame près pour ^02c3.
+Avec ^02(99|9a), premier écart $5C rang 382 à 63, à 62 avec ^02(c3|99|9a).
+Les quatre sélections concordent avec le bus forcé par --io-log /dev/null.
+
+Sur 1 800 trames, build/deepeel desync audible build/s9/tenbus.dsy build/s9/tenall.dsy
+donne 174 751 écritures synchrones sur 78 ports, audio_hash 458a169a dans les deux cas.
+Avec /tmp/s6pc/ref/Actraiser.dsy en A, premier écart $5C rang 320 ($00 à 60 contre
+$FF à 59), $00 à 126 au lieu de 147 (124 avant), niveau 1 et spectre 0 à 125.
+Pas d’écoute ni de suite complète. Rebase deepeel à jour, m0boy bloqué par les
+modifications locales hors SNES. Aucun push. Pause.

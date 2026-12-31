@@ -25,10 +25,14 @@ prochaine action vérifiable). Modèle général : [RECOMPILATION-PORTAGE.fr.md]
 à l’API du pilote, acquittements compris. En portage, juger le son à l’oreille et avec `desync audible`.
 Le fidèle reste l’oracle. Aucun traitement propre à une ROM.
 
-**Prochaine action vérifiable.** Isoler le changement de valeur DSP $5C (rang 256, trame 56,
-$00 fidèle contre $FF portage). Commencer par les autres boucles de $02:C3xx, en particulier
-$02:C37E et $02:C3C3, puis comparer avec les pages $02:99xx et $02:9Axx. Mesurer aussi
-l’avance sur $00 (124 contre 147). Garder le contrôle direct contre bus avant les transferts 16 bits.
+**Prochaine action vérifiable.** Isoler ^0299(ea|ed)$ sur 200 trames (CMP $2140 16 bits,
+BNE, encore SNES_PORT_WAIT), puis ^0299 et ^02(99|9a). Vérifier la cadence avant de
+fusionner l’acquittement 16 bits via l’API directe. Contrôler les deux lectures, les événements
+entre octets et le repli bus, puis $5C et $00 en couverture complète sur 1 800 trames.
+
+**Jalon m0boy 9fd84254.** Copie indexée vers WRAM recalée. Page $02:C3 conforme sur
+200 trames. En couverture complète, premier écart $5C à 59 au lieu de 56, $00 à 126
+contre 147. Direct et bus identiques, PCM encore divergent du fidèle.
 
 **Jalon m0boy 820317e4.** L’attente d’écho 8 bits directe conserve la cadence CPU, y compris
 en fin de région. Actraiser, $02:9A62 seul conforme sur 200 trames. En couverture complète,
