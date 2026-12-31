@@ -1156,3 +1156,31 @@ ni de conclure que le chemin lent ne sert jamais. Le parcours des 16 indices
 dans armv4t_bus.h peut être testé isolément en conservant le traitement
 du masque vide, l’ordre des registres et les règles d’abandon.
 Aucun changement moteur, aucun rejeu de j59, j58 ou des ZPK.
+
+### 31 décembre 2026 — Étape 14, prototype de parcours des bits actifs
+
+Après pull --ff-only, memscan `58f963d8`, m0boy `77ca6124` (worktree
+/tmp/gp10-main). Sous /tmp/j59/bits uniquement, copie des runtime common
+et gp32. Dans armv4t_block, après traitement du masque vide, initialiser
+bits à list & 0xffffu, prendre __builtin_ctz(bits) tant que bits est non nul
+et effacer le bit bas par bits &= bits - 1. Ordre identique à la boucle
+initiale pour les 65 536 masques dans le contrôle isolé.
+
+```sh
+source /tmp/j59/env
+(cd bits && cc -O1 masks.c -o masks && ./masks)
+bash bits/build
+bash bits/bench
+```
+
+Compilation séquentielle -O1, SDL factice. Sur 1801–1812 puis 1801–2200,
+deepeel desync evdiff retrouve les 1 002 puis 33 506 événements du port
+et les 24 puis 800 événements audio et image de l’interpréteur, écart
+maximal nul. cmp media.tsv et vblanks identiques. Respectivement 2 512 252
+et 100 971 817 pas, zéro repli et zéro exception.
+
+perf stat instructions:u sur 400 trames, ordre A B B A A B, mêmes médias
+et vblanks à chaque passe. A (port) 14 933 654 122, 14 933 943 690,
+14 935 579 426. B (prototype) 14 323 640 092, 14 323 718 441,
+14 325 721 053. Médiane en baisse de 4,09 %, section text en hausse
+de 384 octets. Aucun changement moteur publié, j58 et ZPK non rejoués.

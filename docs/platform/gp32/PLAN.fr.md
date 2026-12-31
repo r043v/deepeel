@@ -53,7 +53,11 @@ Sur cette copie, le parcours des 16 registres représente 20,72 à 29,05 %
 des échantillons et la préparation et les contrôles SDRAM 22,76 à 26,83 %.
 Le classement varie avec la période.
 
-Prochaine action — mesurer hors dépôt sur j59 un prototype de `armv4t_block` qui parcourt uniquement les bits actifs du masque en ordre croissant, à événements et médias identiques.
+Sur j59 1801–2200, le prototype hors dépôt qui ne parcourt que les bits actifs
+réduit la médiane de 14,934 à 14,324 milliards d’instructions hôte (−4,09 %).
+Les événements et médias restent identiques sur 12 et 400 trames.
+
+Prochaine action — intégrer le parcours des bits actifs dans le port AOT GP32 de m0boy et vérifier la parité de j59 ainsi que les témoins j58 et trois ZPK.
 
 <a id="contexte-permanent"></a>
 ## Contexte permanent — audit GBA/GP32 du 28 décembre 2026
