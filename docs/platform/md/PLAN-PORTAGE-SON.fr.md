@@ -212,6 +212,9 @@ La table des mesures par jeu (étape 0) n'a pas été reprise sur le cœur final
 - Son comparé au Z80 interprété (WAV, fenêtres de 100 ms) : cosinus spectral moyen 0,996 (minimum 0,934), niveau
   1,000 ; image identique.
 
-Reste : deepeel doit exporter lui-même le code Z80 ; shunter les attentes du pilote sur le YM2612 (occupation,
-minuteries) ; vérifier d'autres jeux que Sonic.
+- YM2612 et PSG : en portage, les écritures vont déjà droit dans la bibliothèque (`md_chip_post`). Le bit
+  d'occupation n'est plus vu par le Z80 (WAV identique sur Sonic). Il reste vu par le 68000 : l'ôter aussi de son côté
+  décale le jeu (image différente à la trame 1 800, cosinus 0,968).
+
+Reste : deepeel doit exporter lui-même le code Z80 ; minuteries du YM2612 ; vérifier d'autres jeux que Sonic.
 
