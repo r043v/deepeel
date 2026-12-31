@@ -13,10 +13,8 @@ Pokitto (`lpc11u68.c`) ont écran, son, carte SD, mémoire non volatile et DMA, 
 les sources gm0 ([détail](#cartes-meta-et-pokitto-complétées-28-décembre-2026)). La visionneuse gm0 et les
 usages externes restent : voir ce qui manque encore.
 
-**Prochaine action — à relire avant de la lancer : étape 2.** Brancher les captures des deux hôtes sur
-`deepeel desync`, avec les banques SRAM1 et USB, les drapeaux, SysTick/NVIC et l'état des périphériques
-dans les domaines. Aujourd'hui seuls `wram` et `cpu_regs` sont des domaines.
-Cette page tient lieu de plan ; actualiser à chaque reprise la prochaine action, les révisions,
+**Prochaine action (31 décembre) : étape 5**, le mode portage. Les étapes 1 à 4 sont faites, avec les réserves
+notées à chacune. Cette page tient lieu de plan ; actualiser à chaque reprise la prochaine action, les révisions,
 commandes, résultats et écarts par carte.
 
 Suivre le [modèle fidèle](../RECOMPILATION-MODELE-SATURN.fr.md), conservé derrière une option,
@@ -359,3 +357,14 @@ DAC Pokitto (P1_28..31, P2_20..23) ressort en échantillon. Les deux hôtes pré
 commune (`pc_frontend`, RGB565), qui porte déjà les filtres et le rendu Vulkan ; l'identité d'image à l'échelle 1
 entre logiciel et shader n'est pas vérifiée à part pour ces cartes. Restent de l'étape : traces matérielles
 indépendantes (aucune disponible) ; les fixtures partagent le même bus, une erreur commune peut y passer.
+
+## Registres en variables locales — 31 décembre 2026
+
+Les pages natives gardent les registres et les drapeaux en variables locales, écrits dans la machine à chaque
+sortie (m0boy `b5bf7568`, mode exact inchangé). Instructions hôte par instruction d'origine, banc
+`bench_platforms.py` : META 12,44 → 11,67, Pokitto 18,67 → 15,76. Tests M0+ : 13/13 dans m0boy, 7/7 dans deepeel.
+
+Étape 5, mesure préalable : retirer le comptage de cycles et les tests d'échéance des pages (essai non exact,
+borne haute) n'ôte que 18 à 21 % des instructions, et un test d'évènement resterait nécessaire. Restent les
+appels directs entre pages (ils repassent par le répartiteur) et la traduction par fonctions. Ce n'est pas une
+limite technique : ce n'est pas fait.
