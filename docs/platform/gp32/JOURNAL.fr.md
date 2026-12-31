@@ -1513,3 +1513,25 @@ bash lcdpal/bench, perf stat -e instructions:u sur 400 trames, A B B A A B.
 A avant 12 667 810 072, 12 668 045 891, 12 667 792 378.
 B après 12 107 704 011, 12 107 351 440, 12 107 539 854.
 Médiane −4,42 %, médias et vblanks identiques aux six passages.
+
+## 31 décembre 2026 — Étape 14, gestionnaire sous IIS enchaîné dans la région
+
+Départ m0boy 3a8a4e91. perf record -e instructions:u -c 1000003 puis 500009 sur
+j59 1801–2200 : region_arm_0c21b000 en tête (11,72 et 11,93 %), devant
+armv4t_block. Une copie instrumentée hors dépôt montre la boucle
+0c21b6f0–0c21b754 entrant dans la région à chaque instruction (984 000 entrées
+par adresse) : pendant la transmission IIS, le port donnait au gestionnaire un
+budget d'une instruction, soit le dispatch et le cadre de pile de la région à
+chaque fois.
+
+stream_step() accorde l'instruction suivante sur place, avec les contrôles et le
+débit d'horloge de la boucle de s3c2400_run ; left reste à 1, donc les blocs
+fusionnés et les fonctions formées restent fermés. L'AOT fidèle est inchangé.
+
+Projets régénérés (emit --port), deepeel desync evdiff : j59 33 506 événements,
+j58 499, les trois ZPK 1 460 chacun, tous identiques ; médias, vblanks, SDRAM,
+EEPROM et cartes identiques par cmp. ctest -R 'gp32|arm|s3c|smc' de m0boy, 12
+sur 12. perf stat -e instructions:u, A B B A A B :
+A avant 12 111 446 248, 12 107 469 642, 12 109 793 598.
+B après 8 096 661 235, 8 096 874 202, 8 096 618 505.
+Médiane −33,1 %.

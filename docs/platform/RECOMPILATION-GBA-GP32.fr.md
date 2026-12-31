@@ -104,7 +104,11 @@ Dans m0boy `3a8a4e91`, le rendu 8 bits réutilise la palette convertie entre lig
 Sur j59 1801–2200 à -O1, médiane de 12,668 à 12,108 milliards d’instructions hôte (−4,42 %).
 Coût de 2 Kio par fil hors RAM externe. Parité conservée et témoins inchangés.
 
-Prochaine action — reclasser les coûts de j59 1801–2200 aux deux périodes de perf record après mise en cache de la palette.
+Reclassement après la palette (31 décembre) : la région `0c21b000` arrivait en tête (11,7 %), le gestionnaire sous
+IIS rentrant dans la région à chaque instruction. Il enchaîne désormais sur place : sur j59 1801–2200, de 12,108 à
+8,097 milliards d’instructions hôte (−33 %), événements et médias identiques.
+
+Prochaine action — reclasser les coûts de j59 1801–2200 après cet enchaînement (deux périodes de perf record).
 
 ### Historique des contrôles du 28 décembre
 
