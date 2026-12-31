@@ -582,6 +582,9 @@ static int cmd_explore(int argc, char **argv) {
     int vi = dp_mach_pick_variant(cart->rom);
     if (vi < 0) {
         fprintf(stderr, "deepeel: no machine variant compiled for MBC %s\n", dp_mbc_name(cart->mbc));
+        const DpPlatInfo *other = dp_platform_by_ext(path);   // not a Game Boy cartridge: name the command that reads it
+        if (other && other->cli[0] && strcmp(other->id, "gb") && strcmp(other->id, "gbc"))
+            fprintf(stderr, "deepeel: for this ROM use `deepeel %s %s%s%s ROM`\n", other->cli[0], other->cli[1], other->cli[2] ? " " : "", other->cli[2] ? other->cli[2] : "");
         dp_results_free(&res);
         dp_cart_free(cart);
         return 1;
