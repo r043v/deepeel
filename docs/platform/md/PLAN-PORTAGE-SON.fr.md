@@ -181,8 +181,20 @@ Réserves de lecture :
 | 4. PSG par blocs | **fait** (`psg76489.h`, frontés calculés, 3 variantes, Mega Drive + Sega 8 bits identiques) |
 | 5. mélange | **fait** (tuyau par blocs de `md_audio_core.h`, aucune division, NTSC+PAL identiques) |
 | 6. portage | **fait** (`md_chip_post`, accumulation par trame, journal Sonic identique au cœur immédiat) |
-| 7. vitesse | à faire |
+| 7. vitesse | **fait** (31/12 ; mémo de phase gardé, son sur le second cœur de l’AKA compilé et testé sur hôte, non essayé sur console ; SIMD non tentée) |
 
-Prochaine action : étape 7, vitesse — SIMD x86 si la mesure est gagnante (la version scalaire reste pour l'AKA),
-rendu sur le second cœur de l'AKA ; chaque variante mesurée **et** identique à l'octet, les perdantes retirées ;
-reprendre la mesure des trois jeux du tableau (banc `MD_PERF`, 1 800 trames) sur le cœur final.
+### Étape 7, ce qui existe (31 décembre 2026)
+
+- Commencée par GLM, reprise et publiée ensuite.
+- La base de phase est mémorisée par valeur de LFO dans le rendu par blocs : même `audio_hash`, 1,8 % d'instructions
+  hôte en moins sur 3 000 trames de Sonic (build précis PC), gardée.
+- AKA : `md_audio_thread.h` fait rendre le son au second cœur (mode portage). Tests
+  `megadrive_md_audio_thread` et `_tight` : mêmes octets d'état, minuteries et PCM que le cœur unique.
+- Le projet AKA ne se liait plus : drapeau du portage écrasé dans `md_config.h`, état de la machine trop grand pour la
+  RAM interne (placé en PSRAM), relevé de couverture du Z80 absent hors ordinateur. Les deux modes se lient désormais ;
+  **rien n'a été exécuté sur une AKA**, le gain du second cœur n'est donc pas mesuré.
+- SIMD x86 : non tentée. Les opérateurs d'un canal dépendent les uns des autres et la synthèse est faite de lectures
+  de tables ; le gain attendu ne justifiait pas la variante.
+
+Prochaine action : aucune dans ce plan ; mesurer le second cœur sur une AKA quand une console est disponible.
+La table des mesures par jeu (étape 0) n'a pas été reprise sur le cœur final.

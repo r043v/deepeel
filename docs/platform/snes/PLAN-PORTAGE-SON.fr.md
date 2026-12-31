@@ -127,7 +127,7 @@ Le portage n'est pas tenu au son identique à l'octet. Pour chaque étape, contr
 | 3. synchronisation | **fait** (31 décembre 2026 ; +36 retiré, coroutine mesurée hors par défaut, cinq jeux à l'octet) |
 | 4. DSP par blocs | **fait** (31 décembre 2026 ; SNES_DSP_BLOCK derrière --snes-port, coût ÷2,4, cinq jeux dans la tolérance) |
 | 5. transferts | **fait** (31 décembre 2026 ; A-RAM identique après chaque transfert sur les cinq jeux, attentes chargées sans être exécutées — `skips=` ; le récepteur avide mesuré et retiré) |
-| 6. API | à faire |
+| 6. API | **close sans remplacer le dialogue** (31/12 ; décodage en observation, voir ci-dessous) |
 
 ### Étape 0, ce qui existe (30 décembre 2026)
 
@@ -382,3 +382,14 @@ volume, fondu, arrêt) par pilote reconnu, le pilote traduit perdant alors ses l
 décodé reste à l'étape 3 ; fini quand : au moins le pilote Quintet passe par l'API, dans la tolérance — les
 trois Quintet ont trois pilotes distincts (empreintes `ac0a8d70…`, `1407dd38…`, `edbd5b54…`), c'est trois
 pilotes à reconnaître, pas un.
+
+### Étape 6, ce qui existe (31 décembre 2026)
+
+- Commencée par GLM, publiée ensuite. `snes_sound_command` observe toutes les écritures de ports et nomme les envois,
+  commandes et écritures isolées (ligne `sound:` de l'hôte) ; le récepteur traduit compte ses lectures de ports.
+- **Le critère n'est pas atteint** : aucun pilote ne passe par une API qui remplacerait ses lectures de ports.
+- Raison : les étapes 3 et 5 ont mesuré deux fois que faire consommer une valeur plus tôt réordonne un pilote cadencé
+  par ses minuteries et change le son. Un appel direct fait exactement cela.
+- Non vérifié sur les cinq jeux après cette étape (cartouches absentes de la machine) ; les tests SNES du dépôt passent.
+
+Prochaine action : aucune. Reprendre l'étape 6 seulement si un modèle de pilote sans cadence d'horloge est accepté.
