@@ -138,7 +138,7 @@ static int closure_prov_read(void *ctx, uint32_t addr, uint8_t *v) {
 // walk so it stops there with its own counter (closure_stopped_data).
 static int closure_entry_is_data(const DpCoreResult *r, const DpIsa *isa, const ClosureView *v, uint32_t pc, int64_t k) {
     uint8_t w[10] = {0};
-    if (v->m) for (unsigned i = 0; i < sizeof w; i++) w[i] = v->m->fetch(v->m, pc + i);
+    if (v->m) dp_window(v->m, pc, w, sizeof w);
     else for (unsigned i = 0; i < sizeof w && (size_t)k + i < v->cfg->rom_image_size; i++) w[i] = v->cfg->rom_image[k + i];
     if ((w[0] == 0x00 || w[0] == 0xFF) && w[1] == w[0] && w[2] == w[0] && w[3] == w[0] && w[4] == w[0] && w[5] == w[0] && w[6] == w[0] && w[7] == w[0]) return 0;   // padding: the in-walk guard stops the first step
     int hit = !isa->no_ptr16_guard;
@@ -181,7 +181,7 @@ unsigned code_table_targets(DpMachine *m, const DpIsa *isa, const DpCodeTable *t
         for (unsigned e = 0; e < limit && cnt < max; e++) {
             uint32_t ea = (t->base + e * w) & amask;
             if (m->fetch(m, ea + opb) != hi || m->rom_index(m, ea) < 0) break;
-            uint8_t b[10]; for (unsigned i = 0; i < sizeof b; i++) b[i] = m->fetch(m, ea + i);
+            uint8_t b[10]; dp_window(m, ea, b, sizeof b);
             DpFlowInfo f; memset(&f, 0, sizeof f);
             if (!isa->flow(b, ea, &f) || !f.length || f.kind == DP_FLOW_ILLEGAL) break;
             out[cnt++] = ea;
@@ -198,7 +198,7 @@ unsigned code_table_targets(DpMachine *m, const DpIsa *isa, const DpCodeTable *t
         else { if (v & ~amask) { if (e == 0) continue; break; } tg = v | (w == 2 ? t->hi : 0); }
         int bad = (tg & 1u) || m->rom_index(m, tg) < 0;
         if (!bad) {
-            uint8_t b[10]; for (unsigned i = 0; i < sizeof b; i++) b[i] = m->fetch(m, tg + i);
+            uint8_t b[10]; dp_window(m, tg, b, sizeof b);
             DpFlowInfo f; memset(&f, 0, sizeof f);
             bad = !isa->flow(b, tg, &f) || !f.length || f.kind == DP_FLOW_ILLEGAL;
         }
@@ -298,7 +298,7 @@ static void closure_run(DpCoreResult *r, const ClosureView *v, const DpIsa *isa,
             continue;
         }
         uint8_t b[10] = {0};
-        if (v->m) for (unsigned i = 0; i < sizeof b; i++) b[i] = v->m->fetch(v->m, pc + i);
+        if (v->m) dp_window(v->m, pc, b, sizeof b);
         else for (unsigned i = 0; i < sizeof b && (size_t)k + i < v->cfg->rom_image_size; i++) b[i] = v->cfg->rom_image[k + i];
         if (!trust && !isa->big_endian && !isa->no_ptr16_guard) {   // untrusted code stops inside a run of 3 pointer-like words (dispatch table), either alignment
             uint8_t w[12] = {0};   // bytes pc-4 .. pc+7
@@ -528,16 +528,11 @@ done:
 #undef CLOSURE_POP
 #undef CLOSURE_ROOM
 }
-// The window the B11 helpers decode: in one call where the machine offers it (the table scans ask millions of times).
-static inline void chain_window(DpMachine *m, uint32_t pc, uint8_t b[10]) {
-    if (m->fetch_n) m->fetch_n(m, pc, b, 10);
-    else for (unsigned i = 0; i < 10; i++) b[i] = m->fetch(m, pc + i);
-}
 // B11 helper (dispatch-confirmed entries): like chain_plausible but a single instruction before the terminator is enough
 // (`move.b x,d0 ; bra y` stubs); legal instructions only, a terminator within 24.
 int chain_short(DpMachine *m, const DpIsa *isa, uint32_t pc) {
     for (unsigned n = 0; n < 24; n++) {
-        uint8_t b[10]; chain_window(m, pc, b);
+        uint8_t b[10]; dp_window(m, pc, b, 10);
         DpFlowInfo f; memset(&f, 0, sizeof f);
         if (!isa->flow(b, pc, &f) || !f.length || f.kind == DP_FLOW_ILLEGAL) return 0;
         if (f.kind == DP_FLOW_RET || f.kind == DP_FLOW_JUMP || f.kind == DP_FLOW_INDIRECT) return n >= 1;
@@ -549,7 +544,7 @@ int chain_short(DpMachine *m, const DpIsa *isa, uint32_t pc) {
 // an unconditional or computed jump, with at least 3 instructions before it.
 int chain_plausible(DpMachine *m, const DpIsa *isa, uint32_t pc) {
     for (unsigned n = 0; n < 24; n++) {
-        uint8_t b[10]; chain_window(m, pc, b);
+        uint8_t b[10]; dp_window(m, pc, b, 10);
         DpFlowInfo f; memset(&f, 0, sizeof f);
         if (!isa->flow(b, pc, &f) || !f.length || f.kind == DP_FLOW_ILLEGAL) return 0;
         if (f.kind == DP_FLOW_RET || f.kind == DP_FLOW_JUMP || f.kind == DP_FLOW_INDIRECT) return n >= 2;
@@ -560,7 +555,7 @@ int chain_plausible(DpMachine *m, const DpIsa *isa, uint32_t pc) {
 // B11 helper: eight consecutive legal instructions (or a terminator first): a routine too long to reach its terminator inside chain_short's window.
 int chain_legal(DpMachine *m, const DpIsa *isa, uint32_t pc) {
     for (unsigned n = 0; n < 8; n++) {
-        uint8_t b[10]; chain_window(m, pc, b);
+        uint8_t b[10]; dp_window(m, pc, b, 10);
         DpFlowInfo f; memset(&f, 0, sizeof f);
         if (!isa->flow(b, pc, &f) || !f.length || f.kind == DP_FLOW_ILLEGAL) return 0;
         if (f.kind == DP_FLOW_RET || f.kind == DP_FLOW_JUMP || f.kind == DP_FLOW_INDIRECT) return 1;
@@ -570,7 +565,7 @@ int chain_legal(DpMachine *m, const DpIsa *isa, uint32_t pc) {
 }
 // B11 helper: the address is a bare transfer stub (`jmp d16(pc)` / `bra` as the very first instruction): an entry of a table the dispatcher proves.
 int chain_stub(DpMachine *m, const DpIsa *isa, uint32_t pc) {
-    uint8_t b[10]; chain_window(m, pc, b);
+    uint8_t b[10]; dp_window(m, pc, b, 10);
     DpFlowInfo f; memset(&f, 0, sizeof f);
     return isa->flow(b, pc, &f) && f.length && f.kind == DP_FLOW_JUMP;
 }
@@ -940,7 +935,7 @@ void closure_abs_table(DpCoreResult *r, DpMachine *m, const DpIsa *isa, uint32_t
         uint32_t t = (uint32_t)m->fetch(m, a) | ((uint32_t)m->fetch(m, a + 1) << 8);
         if (m->rom_index(m, t) < 0) break;   // outside the ROM: end of the table
         uint8_t b[10] = {0};
-        for (unsigned i = 0; i < sizeof b; i++) b[i] = m->fetch(m, t + i);
+        dp_window(m, t, b, sizeof b);
         DpFlowInfo f; memset(&f, 0, sizeof f);
         if (!isa->flow(b, t, &f) || !f.length || f.kind == DP_FLOW_ILLEGAL) break;
         cnt++;
@@ -999,7 +994,7 @@ void closure_jp_table(DpCoreResult *r, DpMachine *m, const DpCoreConfig *cfg, co
         for (int e = 0; e < 64; e++) {
             uint32_t t = m->fetch(m, base + e * 2) | (uint32_t)m->fetch(m, base + e * 2 + 1) << 8;
             if (!jp_target_ok(m, isa, t)) break;
-            uint8_t b[10]; for (unsigned i = 0; i < sizeof b; i++) b[i] = m->fetch(m, t + i);
+            uint8_t b[10]; dp_window(m, t, b, sizeof b);
             DpFlowInfo f; memset(&f, 0, sizeof f);
             if (!isa->flow(b, t, &f) || !f.length || f.kind == DP_FLOW_ILLEGAL) break;
             uint32_t ea = base + (uint32_t)e * 2; int fresh = 1;

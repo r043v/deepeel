@@ -154,6 +154,22 @@ static uint8_t fetch(DpMachine *m, uint32_t a)
     return (uint8_t)(word >> ((a & 1) ? 0 : 8));
 }
 
+// The same bytes as n calls of fetch, one bus word at a time (the static table scans ask millions of times).
+static void fetch_n(DpMachine *m, uint32_t a, uint8_t *o, unsigned n)
+{
+    DpNeoGeo *d = dp_ng(m);
+    for (unsigned i = 0; i < n;) {
+        const uint32_t x = bus_address(d, a + i);
+        if (x >= NG_DP_Z80 && x <= NG_DP_Z80 + 0xffff) { o[i] = fetch(m, a + i); ++i; continue; }
+        const uint16_t word = ng_peek16(d->ng, x & ~1u);
+        if (!(x & 1)) {
+            o[i++] = (uint8_t)(word >> 8);
+            if (i < n) o[i++] = (uint8_t)word;
+        } else
+            o[i++] = (uint8_t)word;
+    }
+}
+
 static void report_rom(DpNeoGeo *d, NgDomain domain, uint32_t offset, unsigned access)
 {
     int64_t i = index_of(d, domain, offset);
@@ -616,7 +632,7 @@ DpMachine *dp_machine_neogeo(const NgRoms *roms, int sound_cpu)
         .save_ram_en = 1, .save_ram_en_addr = sound_cpu ? NG_DP_MAIN + 0x3a001d : 0x3a001d,
         .ram_size = NG_DP_RAM, .ram_view_len = 0x10000, .ram_view = ram_view, .ram_index = ram_index,
         .ram_addr = ram_addr, .ram_source = source_get, .ram_source_set = source_set,
-        .state_bytes = state_bytes, .save = save, .load = load, .rom_index = rom_index, .fetch = fetch,
+        .state_bytes = state_bytes, .save = save, .load = load, .rom_index = rom_index, .fetch = fetch, .fetch_n = fetch_n,
         .vector_seeds = sound_cpu ? NULL : vector_seeds, .seed_regs = sound_cpu ? seed_sound : NULL, .run = run, .pc = pc, .set_pc = set_pc, .invert_condition = invert,
         .data_dest = data_dest, .poke = poke, .option_domain = option_domain, .arm_read = arm_read, .mapper_reg = mapper_reg, .get_regs = sound_cpu ? sound_regs : get_regs,
         .port2 = 1, .input_bits = 0x37f, .input_bits_ext = NG_DP_COIN1 | NG_DP_COIN2 | NG_DP_SERVICE | NG_DP_TEST,

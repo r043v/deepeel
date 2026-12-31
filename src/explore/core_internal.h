@@ -157,6 +157,18 @@ int regwalk_seen(RegWalk *rw, uint64_t key);
 int regwalk_insert(RegWalk *rw, uint64_t key);
 int code_table_resolve(DpMachine *m, const DpIsa *isa, DpCodeTable *t, const DpRegState *rs);
 unsigned code_table_targets(DpMachine *m, const DpIsa *isa, const DpCodeTable *t, uint32_t *out, unsigned max);
+// A window of bytes in one call where the machine offers it, and a big-endian word or long made of it.
+static inline void dp_window(DpMachine *m, uint32_t a, uint8_t *o, unsigned n) {
+    if (m->fetch_n) m->fetch_n(m, a, o, n);
+    else for (unsigned i = 0; i < n; i++) o[i] = m->fetch(m, a + i);
+}
+static inline uint32_t dp_be(DpMachine *m, uint32_t a, unsigned n) {
+    uint8_t b[4];
+    dp_window(m, a, b, n);
+    uint32_t v = 0;
+    for (unsigned i = 0; i < n; i++) v = v << 8 | b[i];
+    return v;
+}
 int chain_short(DpMachine *m, const DpIsa *isa, uint32_t pc);
 int chain_plausible(DpMachine *m, const DpIsa *isa, uint32_t pc);
 int chain_legal(DpMachine *m, const DpIsa *isa, uint32_t pc);

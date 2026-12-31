@@ -380,3 +380,16 @@ par ligne (`line`, `line_left`, `line_budget`, horloges VCE) ; `pce_state_io` du
 (`master_carry`, `cpu_target`). Un natif chargé d'un instantané d'exploration demanderait une conversion à
 mi-trame : non fait, et ce n'est pas une impossibilité. Reste possible sans conversion : le natif qui rejoue un
 film depuis le début (apport de couverture seul).
+
+### 2026-12-31 — Audit des performances de l'exploration
+
+Profil par plateforme (`--jobs 1`). Faits : NES, PCE, Mega Drive, NGP, GBA, Neo Geo (mesures dans
+`docs/JOURNAL.fr.md`). Rien à gratter à court terme : WonderSwan (0,8 s pour 3 M pas) et Vectrex (0,2 s).
+Leviers identifiés, non faits :
+
+- **DOS** : chaque fourche copie et compare un état d'environ 5 Mo (RAM et provenance), l'essentiel du profil.
+  Il faudrait `load_over`/`written_over` avec un suivi de toutes les écritures, services DOS compris ; aucune
+  machine ne les implémente encore. Les temps mesurés varient de 0,2 à 1,3 s d'un run à l'autre : banc à
+  stabiliser d'abord.
+- **Game Boy** : la file est balayée linéairement dans `worker_main` (~7 %).
+- **SMS** : `enqueue` (~21 %, défauts de cache de la table).

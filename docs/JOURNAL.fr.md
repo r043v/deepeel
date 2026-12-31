@@ -3338,3 +3338,7 @@ les lectures d'octets. Sonic 1, 3 M pas : 2,73 s → 2,14 s, rapport identique.
 Passes de fin de run sur les tables de sauts : les fenêtres se lisent en un appel (`fetch_n`) et les réponses
 de `chain_plausible`/`chain_short` sont mémorisées par adresse. Sonic 1, 3 M pas : 2,14 s → 1,62 s, rapport
 identique. `ctest -R 'core|md|ngp|neogeo|68k'` : 153/153 (un test sauté, BIOS Neo Geo).
+
+Neo Geo n'avait pas de `fetch_n` : ajouté, et les passes de tables ainsi que la fermeture lisent leurs mots et
+leurs fenêtres en un appel. Exploration de 3 M pas : 2,02 s → 1,90 s, `fetch` passe de 40 % à 19 % du profil,
+rapport identique. `ctest -R 'core|md|neogeo|68k|sms|z80|msx'` : 159/159 (un test sauté, BIOS Neo Geo).

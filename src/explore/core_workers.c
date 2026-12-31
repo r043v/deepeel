@@ -473,14 +473,14 @@ int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, D
             for (uint32_t a = 0x200; a + stp <= lim + stp; a += 2) {
                 uint32_t v = 0; int valid = 0, zero = 0;
                 if (a + stp <= lim) {
-                    v = wide ? ((uint32_t)wm0->fetch(wm0, a) << 24 | (uint32_t)wm0->fetch(wm0, a + 1) << 16 | (uint32_t)wm0->fetch(wm0, a + 2) << 8 | wm0->fetch(wm0, a + 3))
-                             : ((uint32_t)wm0->fetch(wm0, a) << 8 | wm0->fetch(wm0, a + 1));
+                    v = wide ? (dp_be(wm0, a, 4))
+                             : (dp_be(wm0, a, 2));
                     zero = v == 0; if (!wide && !zero) v |= hik << 16;
                     if (!zero && !(v & 1u) && v >= 0x200 && v < lim && wm0->rom_index(wm0, v) >= 0) {
-                        unsigned pw = (unsigned)(wm0->fetch(wm0, v - 2) << 8 | wm0->fetch(wm0, v - 1));
+                        unsigned pw = (unsigned)dp_be(wm0, v - 2, 2);
                         valid = MEMO(plausible, 0) || pw == 0x4E75 || pw == 0x4E73 || pw == 0x4E77 || (pw & 0xFF00u) == 0x6000u || pw == 0x4EF9 || pw == 0x4EFA || pw == 0x4EF8 || (pw & 0xFFF8u) == 0x4ED0u;
                         if (!valid) {   // a terminator with an extension word right before the entry: jmp d16(pc) / jmp abs.w / bra.w (opcode 4 bytes before), jmp abs.l (6 bytes before)
-                            unsigned w4 = v >= 4 ? (unsigned)(wm0->fetch(wm0, v - 4) << 8 | wm0->fetch(wm0, v - 3)) : 0, w6 = v >= 6 ? (unsigned)(wm0->fetch(wm0, v - 6) << 8 | wm0->fetch(wm0, v - 5)) : 0;
+                            unsigned w4 = v >= 4 ? (unsigned)dp_be(wm0, v - 4, 2) : 0, w6 = v >= 6 ? (unsigned)dp_be(wm0, v - 6, 2) : 0;
                             valid = w4 == 0x4EFA || w4 == 0x4EF8 || w4 == 0x6000 || w6 == 0x4EF9;
                         }
                         if (!valid && MEMO(short, 2)) valid = 2;   // inside a running table a stub (`lea table(pc),An ; jmp dispatcher`) is an entry too
@@ -492,8 +492,8 @@ int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, D
                 if (run_start && bad < 1 && a + stp <= lim && !zero && wide == 0) { bad++; continue; }   // one stray word tolerated in a 16-bit run
                 if (run_start && good >= 12) {
                     for (uint32_t t = run_start; t < a; t += stp) {
-                        uint32_t tv = stp == 4 ? ((uint32_t)wm0->fetch(wm0, t) << 24 | (uint32_t)wm0->fetch(wm0, t + 1) << 16 | (uint32_t)wm0->fetch(wm0, t + 2) << 8 | wm0->fetch(wm0, t + 3))
-                                                : ((uint32_t)wm0->fetch(wm0, t) << 8 | wm0->fetch(wm0, t + 1));
+                        uint32_t tv = stp == 4 ? (dp_be(wm0, t, 4))
+                                                : (dp_be(wm0, t, 2));
                         if (!wide && tv) tv |= hik << 16;
                         if (tv >= 0x200 && !(tv & 1u) && tv < lim && wm0->rom_index(wm0, tv) >= 0) { closure_walk_untrusted(&w0->loc, wm0, m->isa, tv, w0->regwalk); w0->loc.closure_ptr_stores++; }
                     }
@@ -511,9 +511,9 @@ int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, D
         uint8_t *okp = lim > 0x204 ? calloc(lim / 2 + 2, 1) : NULL;
         if (okp) {
             for (uint32_t a = 0x200; a + 4 <= lim; a += 2) {
-                uint32_t v = (uint32_t)wm0->fetch(wm0, a) << 24 | (uint32_t)wm0->fetch(wm0, a + 1) << 16 | (uint32_t)wm0->fetch(wm0, a + 2) << 8 | wm0->fetch(wm0, a + 3);
+                uint32_t v = dp_be(wm0, a, 4);
                 if (v >= 0x200 && v < lim && !(v & 1u) && wm0->rom_index(wm0, v) >= 0) {
-                    unsigned pw = (unsigned)(wm0->fetch(wm0, v - 2) << 8 | wm0->fetch(wm0, v - 1));
+                    unsigned pw = (unsigned)dp_be(wm0, v - 2, 2);
                     okp[a / 2] = MEMO(plausible, 0) || pw == 0x4E75 || pw == 0x4E73 || pw == 0x4E77 || (pw & 0xFF00u) == 0x6000u || pw == 0x4EF9 || pw == 0x4EFA || pw == 0x4EF8 || (pw & 0xFFF8u) == 0x4ED0u;
                 }
             }
@@ -525,7 +525,7 @@ int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, D
                     if (n < 4) continue;
                     for (unsigned i = 0; i < n; i++) {
                         uint32_t t = a + i * stride;
-                        uint32_t tv = (uint32_t)wm0->fetch(wm0, t) << 24 | (uint32_t)wm0->fetch(wm0, t + 1) << 16 | (uint32_t)wm0->fetch(wm0, t + 2) << 8 | wm0->fetch(wm0, t + 3);
+                        uint32_t tv = dp_be(wm0, t, 4);
                         closure_walk_untrusted(&w0->loc, wm0, m->isa, tv, w0->regwalk); w0->loc.closure_ptr_stores++;
                     }
                 }
