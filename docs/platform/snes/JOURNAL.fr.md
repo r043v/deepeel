@@ -230,3 +230,39 @@ laissée à l'interpréteur) doivent imprimer la même ligne `frames=`. PASS Act
 Écarts du jour : le premier passage du test a buté sur le script lui-même (driver déposé dans le dossier projet que
 m0recomp nettoie avant lecture) ; et le message de commit annonce 1,3 % pour Actraiser — c'est le chiffre faux d'une
 mesure intermédiaire, la part vérifiée est 13,8 % (cf. plan, tableau de l'étape 2).
+
+## 31 décembre 2026 — Synchronisation aux ports, +36 retiré (étape 3)
+
+m0boy (snes_smp.c, snes.c, snes_cpu.c) et deepeel 0.626.0 (`desync dedup`). Le +36 horloges par accès port
+(`snes_gen_port_time`) est supprimé : une fois l'étape 2 exacte, le portage au pas du fidèle est à l'octet près sans
+aucune compensation — le réglage mesuré du 30 décembre était devenu de la sur-compensation pure. L'oracle « aucune
+valeur perdue » : `DEEPEEL_SNES_SPC_PORTREADS` (quatre octets par lecture de `$F4-$F7` : port, valeur, pc du lecteur)
+des deux moteurs, comparés par `deepeel desync dedup` (flux bruts, doublons consécutifs exclus, verdict exact).
+Transferts : `--aram` 450 trames des deux hôtesses + `deepeel desync romcopy ROM REF CAND` sur les cinq jeux.
+
+- La coroutine aux ports est écrite et mesurée, et reste derrière `DEEPEEL_SNES_SPC_PARK` (hors par défaut) :
+  `smp_park_note` reconnaît l'attente (même instruction/port/valeur deux fois), `snes_smp_coro_grant` (sur chaque
+  accès `$214x`) court le pilote jusqu'au parc contre la seule dette murale, sans inventer de temps. La mesure
+  Actraiser a rejeté les variantes actives : la fenêtre (côté écriture comme côté lecture) fait consommer au pilote
+  sa passe de planificateur en avance — ~0,07 % des lectures se réordonnent, le son glisse (audio_hash différent) ;
+  rejouer les boucles d'attente en bloc perd les instructions du corps sans note. Un pilote à planificateur timer ne
+  parc jamais sur le port ; le pas du fidèle est exact à l'octet. Le réveil attend les pilotes qui parquent sur port
+  et le modèle par blocs des étapes 4-6.
+- Écarts de la session : les appels du grant étaient sous `#ifdef SNES_PORT` dans `snes.c`, qui ne voit jamais cette
+  macro (`snes.h` ne tire pas `snes_config.h`) — compilaient hors, `grants=0` silencieux ; l'entrée de
+  `smp_run_master` réécrivait `smp_park_mode` à chaque appel et annulait la fenêtre du grant ; une version de la
+  fenêtre doublait l'avance (sync murale + don de 2048 ticks) et l'SPC courait ~700 fois trop vite (1,54 G de cycles
+  SPC en 130 trames) ; l'écriture d'un tableau d'observé appendait au lieu de réécrire (39 Mo de vidages A-RAM). Le
+  lien LTO deepeel a débordé deux fois le quota tmpfs (/tmp en usrquota) — caches ~/.cache et arbres /tmp libérés.
+  La reconstruction de deepeel pendant la matrice de validation a remplacé le binaire sous ses appels — drmario,
+  La reconstruction de deepeel pendant la matrice de validation a remplacé le binaire sous ses appels — drmario,
+  terranigma, yoshisland rejoués ensuite. Le tuyau DRP1 a sa course : `desync ingest` lancé avant l'hôtel perd le
+  mkfifo quand le fopen de l'hôtel crée le fichier d'abord — l'ingest lit un fichier en croissance et s'arrête aux
+  premières trames ; les .pipe bruts restent complets, ingest et audible rejoués après coup.
+
+Résultats (600 trames) — les cinq jeux, portage contre fidèle du même m0recomp : `frames=` à l'octet (cycles,
+hashes run/image/audio identiques), audible dans la tolérance (niveau 0,000, spectre 1,0000, écart 0 trame ; 4 à
+115 fenêtres audibles, 41 135 à 54 089 écritures apparées sur 22 à 86 ports), lectures du pilote égales doublons
+exclus (`desync dedup`, de 486 719 à 968 055 octets gardés, mêmes doublons des deux côtés), `romcopy` sans zone
+altérée. Part S-SMP interprétée après le retrait du +36 : 11,7 % (Actraiser), 11,8 % (Illusion of Time), 22,4 %
+(Dr. Mario), 95,0 % (Terranigma), 14,4 % (Yoshi's Island).

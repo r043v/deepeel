@@ -123,8 +123,8 @@ Le portage n'est pas tenu au son identique à l'octet. Pour chaque étape, contr
 |---|---|
 | 0. instruments | **fait** (30 décembre 2026) |
 | 1. découverte | **fait** (30 décembre 2026 ; `--spx` écrit, cinq jeux vérifiés) |
-| 2. SPC700 en C | **fait** (30 décembre 2026 ; cinq jeux à l'octet, part interprétée 1,3–95,9 %) |
-| 3. synchronisation | à faire (contournement : 36 horloges par accès) |
+| 2. SPC700 en C | **fait** (30 décembre 2026 ; cinq jeux à l'octet, part interprétée 13,8–95,9 %) |
+| 3. synchronisation | **fait** (31 décembre 2026 ; +36 retiré, coroutine mesurée hors par défaut, cinq jeux à l'octet) |
 | 4. DSP par blocs | à faire |
 | 5. transferts | à faire |
 | 6. API | à faire |
@@ -251,3 +251,49 @@ Prochaine action : étape 3 côté m0boy — coroutine aux ports dans le mode po
 `snes_gen_port_time`, réveiller le S-SMP sur une écriture du 65816 et le laisser répondre sur lecture, boucles
 d'attente sur port/timer reconnues ; preuve « aucune valeur perdue » (suite des lectures du pilote égale à celle du
 fidèle, doublons exclus) et transferts intacts sur les cinq jeux.
+### Étape 3, ce qui existe (31 décembre 2026, fait)
+
+- **Le +36 est retiré** (`snes_gen_port_time`, `snes_cpu.c`) et il ne manquait de rien : une fois l'étape 2 exacte
+  (points de rendement, longueurs d'instructions), le portage au pas du fidèle est à l'octet près sans aucune
+  compensation — le +36 était devenu de la sur-compensation pure. Le titre de l'étape (« sans compter de cycles »)
+  est tenu : plus un seul cycle inventé sur les accès ports.
+- **L'oracle « aucune valeur perdue » est un mode desync générique** : l'instrument `DEEPEEL_SNES_SPC_PORTREADS`
+  (`snes_smp.c`) écrit quatre octets par lecture de `$F4-$F7` (port, valeur, pc du lecteur), des deux moteurs, et
+  `deepeel desync dedup A B` (v0.626.0) compare les deux flux bruts, doublons consécutifs exclus, verdict exact
+  (séquence égale, ou l'octet et la position de la première divergence). Aucun cas propre à une ROM.
+- **La coroutine aux ports existe, mesurée, et reste derrière `DEEPEEL_SNES_SPC_PARK` (hors par défaut).** Le
+  mécanisme : `smp_park_note` reconnaît l'attente (même instruction, même port, même valeur deux fois de suite),
+  `smp_park_mode 2` dans la fenêtre `snes_smp_coro_grant` (posée sur chaque accès `$214x` côté 65816, lecture et
+  écriture) court le pilote contre sa dette murale jusqu'au parc — le parc est le retour —, sans jamais inventer de
+  temps (aucun don de budget, la dette restante va aux tranches). La mesure sur Actraiser a rejeté les deux
+  variantes actives : rejouer les boucles d'attente en bloc (mode 1) perd les instructions du corps sans note et
+  décale la rotation externe ; réveiller le pilote à l'accès (fenêtre, côté écriture ou côté lecture) lui fait
+  consommer sa passe de planificateur en avance — ~0,07 % des lectures se réordonnent et le son glisse
+  (`audio_hash` différent) : un pilote à planificateur timer ne parc jamais sur le port, le réveil lui court tout
+  le tour d'avance. Le pas du fidèle (avance au temps mur, boucles exécutées instruction par instruction) est
+  exact à l'octet. Le réveil reste pour les pilotes qui parquent sur un port (IPL, poignées de main) et pour le
+  modèle par blocs des étapes 4-6 ; écarts tracés dans le journal du jour.
+- Trois pièges trouvés et fixés en route (journal) : les appels `snes_smp_coro_grant` étaient sous
+  `#ifdef SNES_PORT` dans `snes.c` qui ne voit jamais cette macro (`snes.h` ne tire pas `snes_config.h`) — ils
+  compilaient hors, `grants=0` ; l'entrée de `smp_run_master` réécrivait `smp_park_mode` et annulait la fenêtre
+  ; la fenêtre doublait l'avance (sync murale + don de 2048 ticks) et l'SPC courait 700 fois trop vite.
+
+Sur les cinq jeux (600 trames, `--snes-port --spx`, `DEEPEEL_SNES_SPC_PORTREADS`, contre la référence fidèle de
+l'étape 0) :
+
+| jeu | écritures apparées | ports | part interprétée |
+|---|---|---|---|
+| Actraiser | 52 605 | 78 | 11,7 % |
+| Illusion of Time | 50 038 | 86 | 11,8 % |
+| Terranigma | 53 234 | 60 | 95,0 % |
+| Dr. Mario | 41 135 | 64 | 22,4 % |
+| Yoshi's Island | 54 089 | 22 | 14,4 % |
+
+Les cinq : audible dans la tolérance (niveau 0,000, spectre 1,0000, écart 0 trame), suite des lectures du pilote
+égale à celle du fidèle doublons exclus (`desync dedup`, mêmes doublons des deux côtés), cycles et `frames=`
+identiques, `romcopy` sans zone altérée (les transferts du plan).
+
+Prochaine action : étape 4 côté m0boy — DSP par blocs : rendre la trame d'un coup (huit voix BRR, enveloppes,
+bruit, modulation de hauteur, écho et son filtre, écritures de registres datées à l'échantillon), l'écho visible
+dans l'A-RAM relue par le pilote, `ENVX`/`OUTX`/`ENDX` aux attentes du pilote ; fini quand : `desync audible`
+dans la tolérance et coût du DSP au moins divisé par deux.
