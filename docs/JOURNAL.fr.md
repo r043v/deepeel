@@ -3334,3 +3334,7 @@ Le 30 décembre 2026, `desync cyclediff --md-loop` compare les deux ordres de fa
 
 Même défaut dans le décodeur 68000 (Mega Drive, Neo Geo) : `dp_m68k_analyze` saute le formatage sans sauter
 les lectures d'octets. Sonic 1, 3 M pas : 2,73 s → 2,14 s, rapport identique.
+
+Passes de fin de run sur les tables de sauts : les fenêtres se lisent en un appel (`fetch_n`) et les réponses
+de `chain_plausible`/`chain_short` sont mémorisées par adresse. Sonic 1, 3 M pas : 2,14 s → 1,62 s, rapport
+identique. `ctest -R 'core|md|ngp|neogeo|68k'` : 153/153 (un test sauté, BIOS Neo Geo).

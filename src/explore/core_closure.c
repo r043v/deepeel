@@ -528,11 +528,16 @@ done:
 #undef CLOSURE_POP
 #undef CLOSURE_ROOM
 }
+// The window the B11 helpers decode: in one call where the machine offers it (the table scans ask millions of times).
+static inline void chain_window(DpMachine *m, uint32_t pc, uint8_t b[10]) {
+    if (m->fetch_n) m->fetch_n(m, pc, b, 10);
+    else for (unsigned i = 0; i < 10; i++) b[i] = m->fetch(m, pc + i);
+}
 // B11 helper (dispatch-confirmed entries): like chain_plausible but a single instruction before the terminator is enough
 // (`move.b x,d0 ; bra y` stubs); legal instructions only, a terminator within 24.
 int chain_short(DpMachine *m, const DpIsa *isa, uint32_t pc) {
     for (unsigned n = 0; n < 24; n++) {
-        uint8_t b[10]; for (unsigned i = 0; i < sizeof b; i++) b[i] = m->fetch(m, pc + i);
+        uint8_t b[10]; chain_window(m, pc, b);
         DpFlowInfo f; memset(&f, 0, sizeof f);
         if (!isa->flow(b, pc, &f) || !f.length || f.kind == DP_FLOW_ILLEGAL) return 0;
         if (f.kind == DP_FLOW_RET || f.kind == DP_FLOW_JUMP || f.kind == DP_FLOW_INDIRECT) return n >= 1;
@@ -544,7 +549,7 @@ int chain_short(DpMachine *m, const DpIsa *isa, uint32_t pc) {
 // an unconditional or computed jump, with at least 3 instructions before it.
 int chain_plausible(DpMachine *m, const DpIsa *isa, uint32_t pc) {
     for (unsigned n = 0; n < 24; n++) {
-        uint8_t b[10]; for (unsigned i = 0; i < sizeof b; i++) b[i] = m->fetch(m, pc + i);
+        uint8_t b[10]; chain_window(m, pc, b);
         DpFlowInfo f; memset(&f, 0, sizeof f);
         if (!isa->flow(b, pc, &f) || !f.length || f.kind == DP_FLOW_ILLEGAL) return 0;
         if (f.kind == DP_FLOW_RET || f.kind == DP_FLOW_JUMP || f.kind == DP_FLOW_INDIRECT) return n >= 2;
@@ -555,7 +560,7 @@ int chain_plausible(DpMachine *m, const DpIsa *isa, uint32_t pc) {
 // B11 helper: eight consecutive legal instructions (or a terminator first): a routine too long to reach its terminator inside chain_short's window.
 int chain_legal(DpMachine *m, const DpIsa *isa, uint32_t pc) {
     for (unsigned n = 0; n < 8; n++) {
-        uint8_t b[10]; for (unsigned i = 0; i < sizeof b; i++) b[i] = m->fetch(m, pc + i);
+        uint8_t b[10]; chain_window(m, pc, b);
         DpFlowInfo f; memset(&f, 0, sizeof f);
         if (!isa->flow(b, pc, &f) || !f.length || f.kind == DP_FLOW_ILLEGAL) return 0;
         if (f.kind == DP_FLOW_RET || f.kind == DP_FLOW_JUMP || f.kind == DP_FLOW_INDIRECT) return 1;
@@ -565,7 +570,7 @@ int chain_legal(DpMachine *m, const DpIsa *isa, uint32_t pc) {
 }
 // B11 helper: the address is a bare transfer stub (`jmp d16(pc)` / `bra` as the very first instruction): an entry of a table the dispatcher proves.
 int chain_stub(DpMachine *m, const DpIsa *isa, uint32_t pc) {
-    uint8_t b[10]; for (unsigned i = 0; i < sizeof b; i++) b[i] = m->fetch(m, pc + i);
+    uint8_t b[10]; chain_window(m, pc, b);
     DpFlowInfo f; memset(&f, 0, sizeof f);
     return isa->flow(b, pc, &f) && f.length && f.kind == DP_FLOW_JUMP;
 }

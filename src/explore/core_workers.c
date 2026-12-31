@@ -455,6 +455,12 @@ int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, D
     if (started < nw && ok) out->workers_short = nw - started;
     ok = ok && started > 0;
 
+    // The table passes ask the same question about the same target again and again: two bits an answer, by address.
+    const uint32_t memo_lim = rom_size < 0x400000u ? (uint32_t)rom_size : 0x400000u;
+    uint8_t *chain_memo = ok && !cfg->no_closure && m->isa->code_ptr_store && memo_lim ? calloc(memo_lim, 1) : NULL;
+#define MEMO(kind, bit) (!chain_memo ? chain_##kind(wm0, m->isa, v) : \
+    (chain_memo[v] >> (bit) & 1 ? chain_memo[v] >> ((bit) + 1) & 1 : \
+     (chain_memo[v] |= (uint8_t)(1u << (bit) | (unsigned)!!chain_##kind(wm0, m->isa, v) << ((bit) + 1)), chain_memo[v] >> ((bit) + 1) & 1)))
     // B11: ROM tables of routine addresses recognised by shape (68000 family): a run of >= 6 aligned 16- or 32-bit entries
     // that all land on a ROM address right after a terminator (rts/rte/rtr/bra/jmp) is a table of code pointers, even when
     // the game's reader is never run.  Each entry is walked as an untrusted entry (provisional code, never "executed").
@@ -472,12 +478,12 @@ int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, D
                     zero = v == 0; if (!wide && !zero) v |= hik << 16;
                     if (!zero && !(v & 1u) && v >= 0x200 && v < lim && wm0->rom_index(wm0, v) >= 0) {
                         unsigned pw = (unsigned)(wm0->fetch(wm0, v - 2) << 8 | wm0->fetch(wm0, v - 1));
-                        valid = chain_plausible(wm0, m->isa, v) || pw == 0x4E75 || pw == 0x4E73 || pw == 0x4E77 || (pw & 0xFF00u) == 0x6000u || pw == 0x4EF9 || pw == 0x4EFA || pw == 0x4EF8 || (pw & 0xFFF8u) == 0x4ED0u;
+                        valid = MEMO(plausible, 0) || pw == 0x4E75 || pw == 0x4E73 || pw == 0x4E77 || (pw & 0xFF00u) == 0x6000u || pw == 0x4EF9 || pw == 0x4EFA || pw == 0x4EF8 || (pw & 0xFFF8u) == 0x4ED0u;
                         if (!valid) {   // a terminator with an extension word right before the entry: jmp d16(pc) / jmp abs.w / bra.w (opcode 4 bytes before), jmp abs.l (6 bytes before)
                             unsigned w4 = v >= 4 ? (unsigned)(wm0->fetch(wm0, v - 4) << 8 | wm0->fetch(wm0, v - 3)) : 0, w6 = v >= 6 ? (unsigned)(wm0->fetch(wm0, v - 6) << 8 | wm0->fetch(wm0, v - 5)) : 0;
                             valid = w4 == 0x4EFA || w4 == 0x4EF8 || w4 == 0x6000 || w6 == 0x4EF9;
                         }
-                        if (!valid && chain_short(wm0, m->isa, v)) valid = 2;   // inside a running table a stub (`lea table(pc),An ; jmp dispatcher`) is an entry too
+                        if (!valid && MEMO(short, 2)) valid = 2;   // inside a running table a stub (`lea table(pc),An ; jmp dispatcher`) is an entry too
                         if (!valid && run_start && ((wide && good >= 4) || (!wide && good >= 8) || (!wide && m->isa->big_endian && good >= 4 && chain_legal(wm0, m->isa, v)))) valid = 2;   // inside a running 32-bit table (>= 4 shape-proven entries) any even in-ROM pointer is an entry: handlers preceded by data headers (Ristar $41F4: $519AC)
                     }
                 }
@@ -508,7 +514,7 @@ int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, D
                 uint32_t v = (uint32_t)wm0->fetch(wm0, a) << 24 | (uint32_t)wm0->fetch(wm0, a + 1) << 16 | (uint32_t)wm0->fetch(wm0, a + 2) << 8 | wm0->fetch(wm0, a + 3);
                 if (v >= 0x200 && v < lim && !(v & 1u) && wm0->rom_index(wm0, v) >= 0) {
                     unsigned pw = (unsigned)(wm0->fetch(wm0, v - 2) << 8 | wm0->fetch(wm0, v - 1));
-                    okp[a / 2] = chain_plausible(wm0, m->isa, v) || pw == 0x4E75 || pw == 0x4E73 || pw == 0x4E77 || (pw & 0xFF00u) == 0x6000u || pw == 0x4EF9 || pw == 0x4EFA || pw == 0x4EF8 || (pw & 0xFFF8u) == 0x4ED0u;
+                    okp[a / 2] = MEMO(plausible, 0) || pw == 0x4E75 || pw == 0x4E73 || pw == 0x4E77 || (pw & 0xFF00u) == 0x6000u || pw == 0x4EF9 || pw == 0x4EFA || pw == 0x4EF8 || (pw & 0xFFF8u) == 0x4ED0u;
                 }
             }
             for (unsigned stride = 6; stride <= 10; stride += 2)
@@ -526,6 +532,8 @@ int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, D
             free(okp);
         }
     }
+#undef MEMO
+    free(chain_memo);
 
     // B11 (relative tables): `lea table(pc),An ... adda.l Dn,An ; jmp/jsr (An)` — the table holds signed 16-bit offsets from its
     // own start (the `move.w -2(a1,d0.w),d0 ; adda.l d0,a1 ; jmp (a1)` dispatcher).  A `lea d16(pc),An` followed within 24
