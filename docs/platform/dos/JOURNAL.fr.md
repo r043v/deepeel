@@ -51,3 +51,14 @@ Les chiffres sont des observations de l'outil, pas des mesures de matériel.
 `deepeel programme.com|.exe` construit désormais l'hôte traduit par `m0recomp` en mode réel aussi ;
 l'hôte interprété reste le repli annoncé si la construction échoue.
 
+## Instructions réelles manquantes (31 décembre 2026)
+
+L'interpréteur x86 réel s'arrêtait (`UNSUPPORTED`) sur des instructions courantes, désormais implémentées dans
+m0boy (`targets/dos/runtime/dos_x86.c`) : appels et retours lointains (9A, CA, CB, groupes FE/FF), LES/LDS,
+ENTER (niveau 7 au plus : au-delà, le tampon d'écriture de 32 octets ne suffit pas, l'arrêt reste explicite),
+XLAT, CMC, INT3/INTO, DAA/DAS/AAA/AAS, AAM/AAD. Le traducteur les laisse au repli interpréteur.
+
+Vérifications : `tests/test_dos_real_random.py` (nouveau, CTest `dos_real_random`) compare l'hôte traduit à
+`--interp` sur des programmes COM aléatoires (16 graines sur 16 identiques) ; DAA/DAS/AAA/AAS comparés au
+processeur réel en mode 32 bits sur toutes les valeurs de AX et états CF/AF (0 divergence) ; `dos_end_to_end`,
+`dos_real`, `dos_random`, `x86_decoder` et `dos_window_state` passent.
