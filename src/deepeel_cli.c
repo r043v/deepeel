@@ -381,7 +381,7 @@ static int build_dos_host(const char *rom, const char *name, const char *outdir)
     snprintf(script, sizeof script,
              "%s - DOS native host built by deepeel\n\nRun: %s [--steps N | --frames N]\n"
              "The host embeds deepeel's DOS machine (MZ/COM real mode, flat LE/DPMI); the program runs interpreted\n"
-             "because m0boy has no x86 recompiler yet. Counts are observations of this tool.\n", name, launcher);
+             "because its translated build failed. Counts are observations of this tool.\n", name, launcher);
     if (!du_write_file(file, script, strlen(script))) { fprintf(stderr, "deepeel: %s\n", du_err); free(hb); free(rb); return 1; }
     fprintf(stderr, "deepeel: DOS native host and program packed into %s/\n", rel);
     free(hb); free(rb);
@@ -393,21 +393,15 @@ static int build_dos_host(const char *rom, const char *name, const char *outdir)
 // registry (src/profiles): this function knows no platform but the DOS host exception.
 static int build_recompiled(const char *rom, const char *platform, const char *outdir, const char *name) {
     if (!strcmp(platform, "dos")) {
-        // m0recomp translates flat LE programs; real mode, and an LE it cannot build, stay on the interpreting host
-        size_t n = 0;
-        uint8_t *image = du_read_file(rom, &n);
-        const int le = image && dp_dos_is_le(image, n);
-        free(image);
-        if (le) {
-            char out[1100]; snprintf(out, sizeof out, "%s/build", outdir);
-            fprintf(stderr, "deepeel: recompiling the LE program into %s/\n", out);
-            fflush(NULL);
-            unsetenv("M0_COVERAGE");
-            const M0BuildRequest request = { .rom = rom, .system = "dos", .coverage_dir = outdir, .out = out,
-                                             .coverage_only = 1 };
-            if (!m0recomp_build(&request, NULL)) return 0;
-            fprintf(stderr, "deepeel: the LE build failed, publishing the interpreting host\n");
-        }
+        // m0recomp translates MZ/COM real mode and flat LE; what it cannot build stays on the interpreting host
+        char out[1100]; snprintf(out, sizeof out, "%s/build", outdir);
+        fprintf(stderr, "deepeel: recompiling the DOS program into %s/\n", out);
+        fflush(NULL);
+        unsetenv("M0_COVERAGE");
+        const M0BuildRequest request = { .rom = rom, .system = "dos", .coverage_dir = outdir, .out = out,
+                                         .coverage_only = 1 };
+        if (!m0recomp_build(&request, NULL)) return 0;
+        fprintf(stderr, "deepeel: the DOS build failed, publishing the interpreting host\n");
         return build_dos_host(rom, name, outdir);
     }
     const DpPlatInfo *info = dp_platform_find(platform);

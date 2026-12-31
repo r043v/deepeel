@@ -525,3 +525,13 @@ budgets de pas ; 52 et 54 instructions traduites, 2 têtes restent interprétée
 dont les services DOS sont plus nombreux (FCB, DTA, attributs, répertoire) que ceux de l'hôte traduit. **Prochaine
 action** : reprendre ces services dans le runtime DOS de m0boy, puis publier l'hôte traduit en mode réel avec une
 comparaison `desync`.
+
+## Publication du natif en mode réel — 31 décembre 2026
+
+La « Prochaine action » de l'étape 4 est faite : les services DOS sont repris dans le runtime de m0boy
+(`4f5994eb`) et `deepeel programme.com|.exe` publie l'hôte **traduit** en mode réel comme en LE ; l'hôte interprété
+`dos_native_host` ne sert plus qu'en cas d'échec de construction, annoncé. `dos_native_chain` couvre un COM
+synthétique (3 instructions traduites depuis la couverture de la campagne) et compare natif et `--interp` avec
+`desync`. Le test était resté sur l'ancien format de sortie (`stopped=1`, captures DRP1 non ingérées) : corrigé.
+Aucun jeu réel essayé. Restent : les fonctions DOS chaudes en portage (étape 5) et l'étape 3 (port WS).
+

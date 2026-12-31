@@ -45,3 +45,9 @@ Les chiffres sont des observations de l'outil, pas des mesures de matériel.
   `dos_x86_test`.
 - Tests : `dos_random` (nouveau, 6 graines, 9 budgets de pas dont des arrêts en pleine boucle,
   empreintes et RAM identiques à `--interp`), `dos_end_to_end`, `cov_loop_dos` verts.
+
+## Publication : le mode réel passe au natif traduit (31 décembre 2026)
+
+`deepeel programme.com|.exe` construit désormais l'hôte traduit par `m0recomp` en mode réel aussi ;
+l'hôte interprété reste le repli annoncé si la construction échoue.
+
