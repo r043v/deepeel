@@ -266,3 +266,32 @@ hashes run/image/audio identiques), audible dans la tolérance (niveau 0,000, sp
 exclus (`desync dedup`, de 486 719 à 968 055 octets gardés, mêmes doublons des deux côtés), `romcopy` sans zone
 altérée. Part S-SMP interprétée après le retrait du +36 : 11,7 % (Actraiser), 11,8 % (Illusion of Time), 22,4 %
 (Dr. Mario), 95,0 % (Terranigma), 14,4 % (Yoshi's Island).
+
+## 31 décembre 2026 — DSP par blocs (étape 4)
+
+m0boy (snes_dsp.c, snes.h, generator.cpp). `SNES_DSP_BLOCK`, posé par `--snes-port` dans la config générée
+(jamais chez le fidèle) : les échantillons dus se rendent d'un coup à la borne suivante — un pli par échantillon
+(`dsp_sample_fold`, les 32 phases du chart inlinées avec le numéro de phase littéral, les mêmes opérations dans
+le même ordre) remplace 32 appels de `snes_dsp_clock` et leur aiguillage. La dette (`machine.dsp_block_owed`,
+portée par les instantanés) est vidée avant chaque accès `$F2/$F3` et au bord de trame : écritures de registres
+datées à l'échantillon, `ENVX`/`OUTX`/`ENDX` répondent aux bornes, l'écho tombe avant la vidange de la trame.
+`snes_dsp_echo_hit` nomme la fenêtre d'écho (posée, hors du chemin : aucun pilote des cinq ne relit la fenêtre
+en trame — la garde s'ajoutera le jour où un pilote le fait). Les cycles SPC ne bougent pas (identiques à
+l'étape 3 sur les cinq jeux), l'image A-RAM non plus ; l'audio glisse dans la tolérance.
+
+- Écart de la session : sans `__has_include("snes_config.h")`, `snes_dsp.c` ne voyait jamais la macro — le code
+  bloc compilait hors et la première mesure courait encore le grain (audio_hash identique au fidèle, signe
+  révélateur). Leçon de l'étape 3 (`#ifdef SNES_PORT` mort dans snes.c) réapprise ; les symboles se vérifient
+  au `nm` avant chaque mesure maintenant.
+- Écart d'outillage : le premier balayage a perdu le rendez-vous du tuyau trois fois de suites — l'hôtel sans
+  `DEEPEEL_REF_PIPE` dans son environnement (run muet de 2 s, .dsy de 13 octets, ingest « producer silent »
+  300 s), puis l'ingest lancé avant l'hôtel qui crée le fichier avant le mkfifo. Le motif retenu : l'hôtel écrit
+  un fichier plein, l'ingest le lit après coup — zéro course.
+- Écart ctest : `dos_desync` échoue sur master pour une cause préexistante (le m0recomp embarqué de deepeel ne
+  copie pas `dos_mz.h`, drift de templates) — hors du périmètre desync, à reprendre à la passe de tests finale.
+
+Mesures : `desync audible` dans la tolérance sur les cinq jeux contre les références fidèle de l'étape 0
+(niveau 0,044 au pire, spectre 0,9927 au pire, écritures apparées à zéro trame) ; part du DSP dans le temps
+d'exécution (perf, 400 trames) : 12,01 % → 4,95 % sur Actraiser (÷2,4 — la porte du plan, « au moins divisée
+par deux », est tenue), et 2,21 % (Dr. Mario), 3,03 % (Illusion of Time), 2,92 % (Terranigma), 2,46 %
+(Yoshi's Island) à blocs.

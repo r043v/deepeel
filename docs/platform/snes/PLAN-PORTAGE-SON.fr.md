@@ -125,7 +125,7 @@ Le portage n'est pas tenu au son identique à l'octet. Pour chaque étape, contr
 | 1. découverte | **fait** (30 décembre 2026 ; `--spx` écrit, cinq jeux vérifiés) |
 | 2. SPC700 en C | **fait** (30 décembre 2026 ; cinq jeux à l'octet, part interprétée 13,8–95,9 %) |
 | 3. synchronisation | **fait** (31 décembre 2026 ; +36 retiré, coroutine mesurée hors par défaut, cinq jeux à l'octet) |
-| 4. DSP par blocs | à faire |
+| 4. DSP par blocs | **fait** (31 décembre 2026 ; SNES_DSP_BLOCK derrière --snes-port, coût ÷2,4, cinq jeux dans la tolérance) |
 | 5. transferts | à faire |
 | 6. API | à faire |
 
@@ -297,3 +297,39 @@ Prochaine action : étape 4 côté m0boy — DSP par blocs : rendre la trame d'u
 bruit, modulation de hauteur, écho et son filtre, écritures de registres datées à l'échantillon), l'écho visible
 dans l'A-RAM relue par le pilote, `ENVX`/`OUTX`/`ENDX` aux attentes du pilote ; fini quand : `desync audible`
 dans la tolérance et coût du DSP au moins divisé par deux.
+### Étape 4, ce qui existe (31 décembre 2026, fait)
+
+- **Le rendement par blocs existe, portage seulement.** `SNES_DSP_BLOCK` (posé par `--snes-port` dans la config
+  générée, jamais chez le fidèle) : les échantillons dus se rendent d'un coup à la borne suivante au lieu du
+  grain horloge par horloge dans les boucles de l'S-SMP. Un pli par échantillon — `dsp_sample_fold`, les 32 phases
+  du chart inlinées avec le numéro de phase littéral, les mêmes opérations dans le même ordre — remplace 32 appels
+  de `snes_dsp_clock` et leur aiguillage par phase.
+- **La dette est datée** (`machine.dsp_block_owed`, portée par les instantanés comme `dsp_idle_pending`) : vidée
+  avant chaque accès `$F2/$F3` et au bord de trame — une écriture de registre est datée à l'échantillon, `ENVX`,
+  `OUTX` et `ENDX` répondent aux bornes comme le pilote l'attend, l'écho tombe en A-RAM avant la vidange de la
+  trame. `snes_dsp_echo_hit` nomme la fenêtre d'écho pour un accès S-SMP qui la partage (posée, hors du chemin :
+  aucun pilote des cinq ne relit la fenêtre en trame — la garde s'ajoutera le jour où un pilote le fait).
+- **Un piège de plus** (même leçon que l'étape 3) : sans `__has_include("snes_config.h")`, `snes_dsp.c` ne voyait
+  jamais la macro — le code bloc compilait hors et la mesure courait encore le grain par cycle. Le tirage posé,
+  les symboles vérifiés par `nm` avant chaque mesure.
+- **Les portes sont tenues** : `desync audible` dans la tolérance sur les cinq jeux contre les références fidèle
+  de l'étape 0, et le coût du DSP au moins divisé par deux.
+
+Sur les cinq jeux (600 trames, `--snes-port --spx`, contre les références fidèle de l'étape 0) :
+
+| jeu | audible (niveau au pire) | spectre au pire | part DSP (perf, 400 trames) |
+|---|---|---|---|
+| Actraiser | 0,044 | 0,9958 | 12,01 % → 4,95 % (÷2,4) |
+| Dr. Mario | 0,032 | 0,9929 | 2,21 % |
+| Illusion of Time | 0,010 | 0,9948 | 3,03 % |
+| Terranigma | 0,014 | 0,9999 | 2,92 % |
+| Yoshi's Island | 0,002 | 1,0000 | 2,46 % |
+
+Les cinq : cycles SPC et image A-RAM identiques au fidèle (les `frames=` de l'étape 3, `audio_hash` à part),
+écritures apparées à zéro trame (41 135 à 54 089, sur 22 à 86 ports).
+
+Prochaine action : étape 5 côté m0boy — transferts directs : reconnaître le protocole IPL standard dans le
+récepteur modélisé (`smp_ipl_step`, l'entrée du récepteur `FFD6`) et le faire consommer à l'écriture du 65816
+(mêmes stores, même ordre — A-RAM identique par construction —, aucun tour de poll — aucune attente de port) ;
+fini quand : A-RAM identique après chaque transfert (`--aram` + `romcopy` des cinq jeux) et plus aucune attente
+de port pendant.
