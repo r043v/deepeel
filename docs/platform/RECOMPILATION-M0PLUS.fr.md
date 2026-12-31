@@ -368,3 +368,9 @@ sortie (m0boy `b5bf7568`, mode exact inchangé). Instructions hôte par instruct
 borne haute) n'ôte que 18 à 21 % des instructions, et un test d'évènement resterait nécessaire. Restent les
 appels directs entre pages (ils repassent par le répartiteur) et la traduction par fonctions. Ce n'est pas une
 limite technique : ce n'est pas fait.
+
+Essai du 31 décembre, retiré : une fonction native par 4 Kio de code au lieu de 1 Kio, pour que plus de sauts
+restent dans la fonction. Les fixtures du banc tiennent dans une page et ne peuvent rien montrer (Pokitto 15,76
+inchangé). **Pour avancer sur cette étape, il faut un firmware réel** (ou un compilateur `arm-none-eabi` pour
+construire un banc avec appels entre pages) ; aucun des deux n'est présent sur la machine d'essai.
+
