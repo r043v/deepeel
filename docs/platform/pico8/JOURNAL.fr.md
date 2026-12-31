@@ -962,3 +962,57 @@ TAS des niveaux 1 à 4 : tas 17 408, échec à l'image 452 (443 avant) ; 18 432,
 **Écart** : le pic vivant mesuré est de 17 792 octets, au-dessus des 17 408 de la META : le compactage seul ne suffit
 pas. Leviers chiffrés au pic : fermetures de 12 octets au lieu de 16 (161 blocs, environ 640 octets), nœuds de 8 octets
 au lieu de 10 (395 nœuds, environ 790 octets).
+
+## 2026-12-31 — PICO-8 : méthodes en ROM et enregistrements
+
+Deux changements génériques de `p8c` et `p8rt`, tirés de la seule analyse statique (désactivés par `P8C_GENERIC=1` ou
+quand le programme manipule `_ENV`).
+
+- **Méthodes en ROM.** Une suite `obj.nom = function … end` sur une table créée là, où chaque fonction ne capture que
+  `obj` et où chaque nom n'est affecté nulle part ailleurs, ne crée plus ni fermetures ni champs : la lecture du champ
+  rend une valeur qui contient la table et le numéro de la méthode, sans allocation.
+- **Enregistrements.** Les clés constantes écrites sur une table créée par le programme sont en ROM ; la table ne garde
+  que les valeurs (4 octets + 1 octet de type par champ en 32 bits). Toute autre clé va dans la partie hachée : une
+  prévision fausse ne coûte que la place, la sémantique ne change pas.
+
+Mesures PC 32 bits, TAS des niveaux 1 à 4, 700 images, `screen_hash=884b85bd` à chaque réussite :
+
+| Étape | Pic vivant | Plus petit tas essayé qui passe |
+|---|---|---|
+| compactage seul | 17 792 o | 20 480 |
+| méthodes en ROM | 13 136 o | 15 360 |
+| enregistrements | 10 192 o | 11 264 |
+
+Sous `P8_GC_STRESS` et `P8_HEAP_DEBUG` : même empreinte. `tests/pico8_lib.py` couvre les méthodes et les
+enregistrements (`rawset`, clé calculée, `__index`, `__newindex`, `pairs`), avec et sans `P8C_GENERIC=1`.
+Sur la META (tas de 17 408 octets), les 459 entrées du TAS sont rejouées par USB sans erreur et le jeu continue
+à environ 30 images par seconde.
+
+## 2026-12-31 — PICO-8 : Lua évincé des chemins chauds (vitesse sur la META)
+
+Jeu entier rejoué par USB sur la META (3 010 entrées, aucune lecture hors file, salle finale (6,3) sans mort comme sur
+PC). Tout est déduit de la cartouche par le recompilateur, rien n'est propre à Celeste.
+
+- Envoi de l'écran en parallèle du dessin de l'image suivante.
+- Accès direct aux champs par emplacement connu ; chemins courts pour l'égalité, les éléments de tableau.
+- Parcours d'objets : les éléments rejetés par un test d'égalité sur un champ sont sautés en C.
+- Suites « champs, additions, comparaison » compilées en C, avec repli sur le code normal si un type diffère.
+- `abs`, `flr`, `max`, `min` en ligne quand la cartouche ne les redéfinit pas.
+- `count` natif : la version Lua appelait `type()` et créait une chaîne à chaque test de collision
+  (ramassages sur PC : 2029 → 1178).
+
+| Étape | Durée du TAS | Salle 400 m | Salle 500 m |
+|---|---|---|---|
+| envoi parallèle | 112,8 s | 23 | 17 |
+| accès directs et chemins courts | 102,3 s | 27 | 22 |
+| parcours d'objets en C | 101,7 s | 27 | 23 |
+| comparaisons en C | 101,2 s | 27 | 23 |
+| `count` natif | 100,8 s | 29 | 27 |
+
+(salles en images par seconde, cadence visée : 30). Flash : 216 448 octets sur 245 760.
+PC, tas de 17 408 octets : `frames=3300 peak_live=12404 screen_hash=99a97a61`, identique sous `P8_GC_STRESS` et
+`P8_HEAP_DEBUG`. `ctest -R pico8` (m0boy) et `tests/pico8_lib.py` passent.
+
+Pistes suivantes : test de boîte entier dans le parcours C avec les lectures invariantes sorties de la boucle ;
+`mget`/`fget` en ligne ; `add`, `del`, `all`, `foreach` natifs.
+
