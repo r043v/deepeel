@@ -216,5 +216,8 @@ La table des mesures par jeu (étape 0) n'a pas été reprise sur le cœur final
   d'occupation n'est plus vu par le Z80 (WAV identique sur Sonic). Il reste vu par le 68000 : l'ôter aussi de son côté
   décale le jeu (image différente à la trame 1 800, cosinus 0,968).
 
-Reste : deepeel doit exporter lui-même le code Z80 ; minuteries du YM2612 ; vérifier d'autres jeux que Sonic.
+- deepeel 0.626.1 exporte le code Z80 : avec la seule couverture deepeel (500 M de pas), 8 118 pas interprétés sur
+  1 800 trames et 97 M de cycles traduits, même `run_hash` qu'avec la couverture augmentée.
+
+Reste : minuteries du YM2612 ; vérifier d'autres jeux que Sonic.
 
