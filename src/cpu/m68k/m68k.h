@@ -33,5 +33,7 @@ typedef struct {
 /* Decodes the instruction at `pc`; `code` points at its first byte and
  * `avail` bytes may be read.  Returns len, or 0 if the bytes run out. */
 unsigned dp_m68k_decode(const uint8_t *code, size_t avail, uint32_t pc, DpM68kInsn *out);
+/* The same decode with `text` left empty, for the analyses. */
+unsigned dp_m68k_analyze(const uint8_t *code, size_t avail, uint32_t pc, DpM68kInsn *out);
 
 #endif

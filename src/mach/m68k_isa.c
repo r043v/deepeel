@@ -8,14 +8,14 @@
 static int isa_length(uint8_t op) {
     DpM68kInsn in;
     uint8_t bytes[10] = { op, 0 };
-    return dp_m68k_decode(bytes, sizeof bytes, 0, &in) ? (int)in.len : 2;
+    return dp_m68k_analyze(bytes, sizeof bytes, 0, &in) ? (int)in.len : 2;
 }
 
 static int isa_flow_raw(const uint8_t *bytes, uint32_t pc, DpFlowInfo *o) {
     DpM68kInsn in;
     o->kind = DP_FLOW_SEQ; o->fall = 1; o->call = 0; o->rst = 0; o->halt = 0;
     o->target = -1; o->cond = -1; o->length = 2; o->pair = DP_REG_PAIR_NONE;
-    unsigned len = dp_m68k_decode(bytes, 10, pc, &in);
+    unsigned len = dp_m68k_analyze(bytes, 10, pc, &in);
     if (!len) { o->kind = DP_FLOW_ILLEGAL; o->fall = 0; return 2; }
     o->length = (uint8_t)len;
     o->cond = in.cond;
@@ -92,7 +92,7 @@ static int isa_illegal(uint8_t op) {
     // is the authority
     DpM68kInsn in;
     uint8_t bytes[10] = { op, 0 };
-    if (!dp_m68k_decode(bytes, sizeof bytes, 0, &in)) return 1;
+    if (!dp_m68k_analyze(bytes, sizeof bytes, 0, &in)) return 1;
     return in.cls == DP_M68K_ILLEGAL;
 }
 

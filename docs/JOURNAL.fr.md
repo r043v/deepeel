@@ -3331,3 +3331,6 @@ Le 30 décembre 2026, `desync cyclediff --md-loop` compare les deux ordres de fa
 `dp_tlcs900_decode` écrivait le texte de chaque instruction avec `snprintf`, que seul le désassemblage lit :
 62 % du temps d'une exploration NGP, surtout dans le décodage spéculatif des trous. Les analyses passent par
 `dp_tlcs900_analyze`, sans texte. 3 M pas sur un jeu : 1,09 s → 0,44 s, rapport identique.
+
+Même défaut dans le décodeur 68000 (Mega Drive, Neo Geo) : `dp_m68k_analyze` saute le formatage sans sauter
+les lectures d'octets. Sonic 1, 3 M pas : 2,73 s → 2,14 s, rapport identique.
