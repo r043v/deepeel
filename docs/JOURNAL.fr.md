@@ -3320,3 +3320,5 @@ Le 30 décembre 2026, `desync cyclediff --md-loop` compare les deux ordres de fa
 - Exploration NES : −15 % d'instructions à sortie identique (60 M de pas : 331 → 282 milliards). Vue RAM contiguë pour
   `cell_key` / `proj_key`, ouverture paresseuse du clone sortie de `nes_fetch` (plus de canari par octet lu), marques de
   lecture RAM par blocs de 256 octets testées huit à la fois (toutes plateformes).
+- Exploration : la clé de cellule lit la RAM par blocs de 32 octets (`fetch_n`) sur les machines sans vue contiguë
+  dont l'index RAM est l'adresse. PC Engine : −13 % d'instructions à sortie identique (20 M de pas).

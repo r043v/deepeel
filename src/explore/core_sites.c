@@ -91,6 +91,9 @@ uint64_t cell_key(const DpCoreConfig *cfg, const uint8_t *ramread, DpMachine *m,
     const uint8_t *view = m->ram_view ? m->ram_view(m) : NULL;
     if (!(cfg->cell_hi > cfg->cell_lo)) {   // semantic cell: the RAM bytes the code has been seen to read (at most 4096), no game knowledge
         unsigned n = 0;
+        // no contiguous view and indices that are addresses: read 32 bytes per fetch_n (one bank lookup, same bytes as fetch)
+        uint8_t buf[32]; uint32_t base = UINT32_MAX;
+        const int bulk = m->fetch_n && !m->ram_addr;
         // the read-set is sparse: skip 8 bytes at a time while they are all zero (this scan runs under the shared lock at every fork)
         for (uint32_t a = 0, rn = rsize(m); a < rn && n < 4096; ) {
             uint64_t w;
@@ -100,7 +103,14 @@ uint64_t cell_key(const DpCoreConfig *cfg, const uint8_t *ramread, DpMachine *m,
             if (rn - a >= 8) { memcpy(&w, ramread + a, 8); if (!w) { a += 8; continue; } }
             uint32_t e = rn - a >= 8 ? a + 8 : rn;
             for (; a < e && n < 4096; a++)
-                if (ramread[a]) { h ^= rbyte(m, view, a) | ((uint64_t)n << 8); h *= 1099511628211ull; n++; }
+                if (ramread[a]) {
+                    uint8_t v;
+                    if (bulk && !(view && a < m->ram_view_len) && (a | 31u) < rn) {
+                        if ((a & ~31u) != base) { base = a & ~31u; m->fetch_n(m, base, buf, 32); }
+                        v = buf[a & 31u];
+                    } else v = rbyte(m, view, a);
+                    h ^= v | ((uint64_t)n << 8); h *= 1099511628211ull; n++;
+                }
         }
         return h | 1;
     }
