@@ -189,6 +189,7 @@ static void show(DpMachine *m, unsigned step, unsigned ran, const uint8_t *state
 int main(int argc, char **argv) {
     const unsigned seeds = argc > 1 ? (unsigned)strtoul(argv[1], NULL, 0) : 10;
     const unsigned steps = argc > 2 ? (unsigned)strtoul(argv[2], NULL, 0) : 3000;
+    setenv("DP_GBA_ASK_AFTER", "1", 0);   // the test loops are short
     isa = dp_isa_arm920t();
     trace = getenv("DP_GBA_CHECK_TRACE") != NULL;
     unsigned long long blocks = 0, core = 0, total = 0, rewritten = 0;

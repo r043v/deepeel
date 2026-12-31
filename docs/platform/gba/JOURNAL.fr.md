@@ -2407,3 +2407,13 @@ Passage long (`--max-total 30000000`, même ROM) : natif 95 s et 160 s de CPU, s
 rapporte environ 5 % de temps réel avec un cœur libre et coûte 60 % de CPU en plus : quand tous les cœurs sont occupés par
 une campagne, `DP_GBA_NO_NATIVE=1` est probablement préférable (non mesuré). À revoir : compiler moins (seuls les blocs
 chauds) ou réutiliser les modules d'un processus à l'autre.
+
+### 2026-12-31 — Ne compiler que ce qui est chaud
+
+Un site inconnu du compilateur n'est plus demandé à sa première exécution mais à la 256e (`ASK_AFTER`,
+`DP_GBA_ASK_AFTER` pour le régler). Mesures sur la même ROM : 2 millions de pas en 6,5 s au lieu de 7,8 s ;
+30 millions en 81 s au lieu de 95 s (101 s sans natif), pour 114 s de CPU au lieu de 160 s. Seuils essayés : 8, 32, 64,
+256, 4 096, 100 000 ; 8 à 256 se valent en temps, au-delà le gain disparaît.
+
+`test_arm_poll` suit l'interface d'attente ARM issue de l'étape E7 de m0boy (boucle complète fournie à l'analyseur
+commun) ; `deepeel` ne compilait plus ses tests avec le m0boy courant.

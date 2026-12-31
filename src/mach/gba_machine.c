@@ -51,6 +51,7 @@ enum { GBA_VIDEO_SOFT, GBA_VIDEO_VULKAN, GBA_VIDEO_COMPARE };
 #define RECENT 16u                         // an LDM holds at most that many words
 #define RUN_MIN 4u                         // transfers at one distance that make a copy
 #define IRQ_SOURCES 14u
+#define ASK_AFTER 256u                     // entries of an unknown site before it is worth compiling
 
 _Static_assert((offsetof(GbaBus, pixels) - MEM_OFF) % PAGE == 0, "the memories are whole pages");
 _Static_assert(offsetof(GbaBus, iwram) == offsetof(GbaBus, ewram) + 0x40000, "IWRAM follows EWRAM");
@@ -59,6 +60,7 @@ _Static_assert(offsetof(GbaBus, iwram) == offsetof(GbaBus, ewram) + 0x40000, "IW
 typedef struct {
     int refs;
     GbaNative *native;
+    unsigned ask_after;             // entries of an unknown site before it is worth compiling
     DpPageStore *pages;
     uint8_t *image; size_t image_size, rom_size;   // cartridge or multiboot image, then BIOS
     const uint8_t *bios;                  // NULL: HLE
@@ -80,6 +82,7 @@ typedef struct {
     unsigned looks, seen, abandons; // the kernel looks made over the block; the interrupts ready meanwhile
     int rom, covered, requested;               // cartridge or BIOS image; a run the compiler was told about holds it
     int entry, last;                // a run starts here; the kernel steps in here after a run
+    unsigned hits; int wanted;      // unknown to the compiler: asked for once it has run often enough
 } Hot;
 
 typedef struct {
@@ -605,7 +608,7 @@ static Hot *learn(Gba *g, DpMachine *m, Hot *h, uint32_t tag, uint32_t word, int
         h->entry = site.entry;
         h->last = site.last;
     } else if (known < 0) {
-        ask(g, m, tag, rom);
+        h->wanted = 1;
         h->covered = 1;
         h->entry = 1;
     }
@@ -697,6 +700,11 @@ static int native_step(Gba *g, DpMachine *m, unsigned *ran) {
     const uint32_t word = gba_load(code, size);
     Hot *h = line(g, tag);
     if (h->key != (uint64_t)tag + 1 || (!h->rom && h->word != word)) h = learn(g, m, h, tag, word, rom, code);
+    if (h->wanted && ++h->hits >= g->src->ask_after) {
+        GbaSite site;
+        if (gba_native_site(g->src->native, tag, word, &site) < 0) ask(g, m, tag, rom);
+        h->wanted = 0;
+    }
     if ((!h->step || (h->last && !h->entry)) && h->site) {   // known to the compiler: its code may have arrived (never waited for)
         GbaSite site = { h->site };
         if (gba_native_poll(&site)) {
@@ -1142,6 +1150,7 @@ DpMachine *dp_machine_gba(const DpGbaOptions *o) {
     if (m) video_setup((Gba *)m->impl, (unsigned)video_mode);
 #ifdef DP_GBA_NATIVE
     s->blocks = !getenv("DP_GBA_SINGLE_STEP");
+    s->ask_after = getenv("DP_GBA_ASK_AFTER") ? (unsigned)strtoul(getenv("DP_GBA_ASK_AFTER"), NULL, 0) : ASK_AFTER;
     if (m && !getenv("DP_GBA_NO_NATIVE"))
         s->native = gba_native_open((unsigned)(sizeof(GbaBus) ^ sizeof(GbaNativeView) * 2654435761u));
 #endif

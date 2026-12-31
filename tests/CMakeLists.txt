@@ -1153,9 +1153,9 @@ add_test(NAME neogeo_launch COMMAND test_neogeo_launch)
 add_test(NAME typemap COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/typemap.py $<TARGET_FILE:deepeel> ${CMAKE_CURRENT_BINARY_DIR})
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-  add_executable(test_arm_poll arm_poll.cpp)
+  add_executable(test_arm_poll arm_poll.cpp ${M0BOY_DIR}/recompiler/src/patterns/loop.cpp)
   target_compile_features(test_arm_poll PRIVATE cxx_std_17)
-  target_include_directories(test_arm_poll PRIVATE ${M0BOY_DIR}/recompiler/src/cpu/armv4t)
+  target_include_directories(test_arm_poll PRIVATE ${M0BOY_DIR}/recompiler/src/cpu/armv4t ${M0BOY_DIR}/recompiler/include)
   add_test(NAME arm_poll COMMAND test_arm_poll)
 
   # The code compiled during a run against the core, instruction for instruction.

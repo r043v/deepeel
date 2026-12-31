@@ -1,4 +1,4 @@
-#include "emitter.h"
+#include "patterns.h"
 #undef NDEBUG
 #include <cassert>
 #include <initializer_list>
@@ -11,15 +11,17 @@ static bool invariant(std::initializer_list<uint32_t> words, bool thumb = false)
     LocalAlu local;
     local.regs[0] = "sample";
     PollInputs inputs;
-    uint32_t pc = 0x100;
+    inputs.load(0x100, 7, 0, 4);        // the analyser wants the whole loop: the watched read,
+    uint32_t pc = 0x100 + (thumb ? 2 : 4);
     for (auto word : words) {
         Armv4tArm op;
         assert(LocalAlu::decode(thumb, word, op));
-        inputs.observe(local, op);
+        inputs.observe(pc, op);
         local.emit(op, pc);
         pc += thumb ? 2 : 4;
     }
-    return inputs.invariant(local);
+    inputs.branch(pc, 0x100);           // and the way back
+    return inputs.invariant();
 }
 
 int main()
