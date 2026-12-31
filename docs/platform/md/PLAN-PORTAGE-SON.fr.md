@@ -219,5 +219,17 @@ La table des mesures par jeu (étape 0) n'a pas été reprise sur le cœur final
 - deepeel 0.626.1 exporte le code Z80 : avec la seule couverture deepeel (500 M de pas), 8 118 pas interprétés sur
   1 800 trames et 97 M de cycles traduits, même `run_hash` qu'avec la couverture augmentée.
 
-Reste : minuteries du YM2612 ; vérifier d'autres jeux que Sonic.
+- Autres jeux (31 décembre 2026, couverture deepeel seule, 500 M de pas, 1 800 trames, portage contre `--interp`) :
+  image identique à la trame 1 800 dans les trois cas.
+
+| jeu | pas Z80 interprétés, portage | pas Z80, interprété | `run_hash` |
+|---|---|---|---|
+| Castle of Illusion | 125 061 | 9 328 970 | identique |
+| Streets of Rage | 8 118 | 12 416 129 | différent |
+| Ristar | 38 921 | 5 493 204 | différent |
+
+Le son de ces trois jeux n'est pas comparé (le harnais ne sort pas de WAV). Sonic 3 : exploration non terminée dans
+le délai, non mesuré.
+
+Reste : minuteries du YM2612 ; comparer le son sur ces jeux.
 
