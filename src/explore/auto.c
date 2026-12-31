@@ -1086,6 +1086,59 @@ static void tile_caption(DpCanvas *c, int x, int y, int width, char *line, uint3
     }
     dp_canvas_text(c, x, y, line, 1, color);
 }
+// The state Play would start from for this task: its newest snapshot, else the one it was launched from.
+static int task_state(const Task *t, char *out, size_t cap, unsigned long long *frame_out, time_t *when) {
+    out[0] = 0;
+    char dir[1200];
+    snprintf(dir, sizeof dir, "%s/snaps", t->dir);
+    DIR *d = opendir(dir);
+    if (d) {
+        struct dirent *entry;
+        long long latest = -1;
+        while ((entry = readdir(d))) {
+            const char *file = entry->d_name;
+            unsigned long long frame;
+            const char *ext = strrchr(file, '.');
+            if (!ext || strcmp(ext, ".state") ||
+                (sscanf(file, "s%llu", &frame) != 1 && sscanf(file, "d%*u-%*u-%llu", &frame) != 1)) continue;
+            char path[1400]; struct stat st;
+            if (snprintf(path, sizeof path, "%s/%s", dir, file) >= (int)sizeof path ||
+                stat(path, &st) || st.st_size <= 0 || DP_MTIME_NS(st) <= latest) continue;
+            latest = DP_MTIME_NS(st);
+            snprintf(out, cap, "%s", path);
+            *frame_out = frame;
+            if (when) *when = st.st_mtime;
+        }
+        closedir(d);
+    }
+    struct stat st;
+    if (!out[0] && t->snap[0] && !stat(t->snap, &st)) {
+        snprintf(out, cap, "%s", t->snap);
+        *frame_out = t->frame;
+        if (when) *when = st.st_mtime;
+    }
+    return out[0] != 0;
+}
+
+// What a click on the tile under the pointer would do, drawn at its top.
+static void hover_line(DpCanvas *c, const Movie *mv, size_t nm) {
+    int x, y;
+    if (!dp_livewin_hover(&x, &y)) return;
+    for (size_t i = 0; i < play_count; i++) {
+        const PlayHit *r = &play_hits[i];
+        if (x < r->x || x >= r->x + r->w || y < r->y || y >= r->y + r->h) continue;
+        const Task *t = r->task;
+        char l[64], path[1400]; unsigned long long frame = 0; time_t when = 0;
+        if ((size_t)t->movie < nm && mv[t->movie].rom[0]) snprintf(l, sizeof l, "other ROM: no play");
+        else if (task_state(t, path, sizeof path, &frame, &when))
+            snprintf(l, sizeof l, "play f%llu, %lds old", frame, (long)(time(NULL) - when));
+        else snprintf(l, sizeof l, "no state yet");
+        dp_canvas_rect(c, r->x, r->y, r->w, 11, 0xff000000u);
+        tile_caption(c, r->x + 2, r->y + 2, r->w, l, 0xffffd060u);
+        return;
+    }
+}
+
 static DpLiveWinStatus draw_live(const Union *un, const char *name, time_t t_start, const Stack *stk, const Movie *mv, size_t nm, long cap, uint32_t *sw, uint32_t *sh_) {
     Task *const tk = stk->tk; const size_t nt = stk->nt;
     enum { COVINFO = 130 + LOG_LINES * 10 + 4, GAP = 4, TILES = 64, TEXTW = 400 };   // COVINFO: the four text lines and the phases
@@ -1247,6 +1300,7 @@ static DpLiveWinStatus draw_live(const Union *un, const char *name, time_t t_sta
         for (int i = 0; i < 6; i++) dp_canvas_rect(c, bx + 9 + i, by + 3 + i, 1, 10 - 2 * i, 0xffe0e0e8u);
         g_play_btn_x = bx; g_play_btn_y = by;
     }
+    hover_line(c, mv, nm);
     DpLiveWinStatus status = dp_livewin_show(c, "deepeel - live coverage");
     dp_canvas_free(c);
     return status;
@@ -1903,32 +1957,7 @@ static int play_select(int x, int y, const Movie *mv, size_t nm) {
             note("play: this worker uses another ROM version\n");
             return 0;
         }
-        char dir[1200];
-        snprintf(dir, sizeof dir, "%s/snaps", t->dir);
-        DIR *d = opendir(dir);
-        if (d) {
-            struct dirent *entry;
-            long long latest = -1;
-            while ((entry = readdir(d))) {
-                const char *file = entry->d_name;
-                unsigned long long frame;
-                const char *ext = strrchr(file, '.');
-                if (!ext || strcmp(ext, ".state") ||
-                    (sscanf(file, "s%llu", &frame) != 1 && sscanf(file, "d%*u-%*u-%llu", &frame) != 1)) continue;
-                char path[1400]; struct stat st;
-                if (snprintf(path, sizeof path, "%s/%s", dir, file) >= (int)sizeof path ||
-                    stat(path, &st) || st.st_size <= 0 || DP_MTIME_NS(st) <= latest) continue;
-                latest = DP_MTIME_NS(st);
-                snprintf(g_pl.origin, sizeof g_pl.origin, "%s", path);
-                g_pl.origin_frame = frame;
-            }
-            closedir(d);
-        }
-        if (!g_pl.origin[0] && t->snap[0] && !access(t->snap, R_OK)) {
-            snprintf(g_pl.origin, sizeof g_pl.origin, "%s", t->snap);
-            g_pl.origin_frame = t->frame;
-        }
-        if (g_pl.origin[0]) return 1;
+        if (task_state(t, g_pl.origin, sizeof g_pl.origin, &g_pl.origin_frame, NULL)) return 1;
         note("play: no snapshot yet for this worker\n");
         break;
     }

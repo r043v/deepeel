@@ -70,6 +70,7 @@ int dp_livewin_area(int *w, int *h) {
 
 // --- the hands-on player ---------------------------------------------------------------------------------------------
 static int pclick, pbtn, mclick, mx, my, pshown;
+static int over, ox, oy;
 static SDL_GameController *pctl;
 static Uint8 held[SDL_NUM_SCANCODES];
 static int play_event(const SDL_Event *e) {
@@ -110,6 +111,7 @@ int dp_playwin_show(const DpCanvas *c, const char *title) {
 }
 int dp_playwin_open(void) { return win && pshown; }
 int dp_livewin_click(int *x, int *y) { if (!mclick) return 0; mclick = 0; *x = mx; *y = my; return 1; }
+int dp_livewin_hover(int *x, int *y) { if (!win || !over) return 0; *x = ox; *y = oy; return 1; }
 int dp_playwin_arrow(void) { int a = pclick; pclick = 0; return a; }
 int dp_playwin_button(void) { int b = pbtn; pbtn = 0; return b; }
 // The machine's sound, played by the child that runs it: a queue on the default device; what is too far ahead is dropped (latency).
@@ -260,6 +262,8 @@ DpLiveWinStatus dp_livewin_show(const DpCanvas *c, const char *title) {
             float lx = 0, ly = 0; lx = (float)e.button.x; ly = (float)e.button.y;
             mx = (int)lx; my = (int)ly; mclick = 1;
         }
+        if (win && e.type == SDL_MOUSEMOTION && e.motion.windowID == SDL_GetWindowID(win)) { ox = e.motion.x; oy = e.motion.y; over = 1; }
+        if (win && e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_LEAVE && e.window.windowID == SDL_GetWindowID(win)) over = 0;
         if (dp_sdl_close_event(&e)) {
             dp_livewin_close();
             dead = 1;
@@ -347,6 +351,7 @@ uint32_t dp_playwin_pad(void) { return 0; }
 int dp_playwin_arrow(void) { return 0; }
 int dp_playwin_button(void) { return 0; }
 int dp_livewin_click(int *x, int *y) { (void)x; (void)y; return 0; }
+int dp_livewin_hover(int *x, int *y) { (void)x; (void)y; return 0; }
 int dp_playwin_open(void) { return 0; }
 void dp_play_audio(const int16_t *st, unsigned frames, int mute) { (void)st; (void)frames; (void)mute; }
 void dp_playwin_close(void) {}

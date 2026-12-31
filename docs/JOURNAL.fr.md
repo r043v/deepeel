@@ -8,6 +8,8 @@ Notes communes à plusieurs plateformes, de la plus ancienne à la plus récente
 La légende d’une tuile dit « wait » tant que le processus n’a rien publié et « still Ns » quand son compteur de trames
 n’avance plus depuis 3 s, à la place de la cadence.
 
+Au survol d’une tuile, une ligne donne l’état que Play reprendrait (trame et âge du fichier), ou dit qu’il n’y en a pas.
+
 ## 2026-12-30 — suite complète : 371 tests, six échecs levés
 
 Première suite entière depuis la réparation du build : 365 réussis, 6 échecs.
