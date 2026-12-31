@@ -1344,3 +1344,32 @@ build/deepeel desync evdiff donnent les résultats suivants.
   A avant 14 324 012 252, 14 323 405 688, 14 323 511 239.
   B après 14 011 120 048, 14 013 047 784, 14 011 221 735.
   Médiane −2,18 %, médias et vblanks identiques sur les six passes.
+
+### 31 décembre 2026 — Étape 14, conversion LCD groupée
+
+Après pull --ff-only, memscan `892e5e85`, m0boy `33f7cd1c` puis `ded47ea3`.
+Sous /tmp/j59 avec SDL factice, j59 1801–2200, GP32_PERF=1 GP32_VERIFY_MEDIA=1,
+`perf record --no-buildid-cache --control=fifo:control,ack -D -1 -e instructions:u -c "$n"`
+sur port/replay puis `perf script -F ip,sym,symoff` et window14/ranged-count.py.
+Aux périodes 1 000 003 et 500 009, 14 006 et 28 020 échantillons.
+near_line pèse 8,00 et 8,28 %, color 5,82 et 5,67 %. Médias et vblanks identiques.
+Les profils ranged précèdent la modification du LCD.
+
+La conversion RGB555 place les composantes dans trois octets et réplique
+ensemble le bit d’intensité et les deux bits de poids fort par canal.
+`cc -O1 rgb/colors.c -o rgb/colors && rgb/colors` compare les deux fonctions
+sur les 65 536 entrées sans écart. Section text +128 octets.
+`cmake --build build --target test_s3c2400 test_s3c2400_port -j2` puis
+exécution des deux tests de build/runtime réussie.
+
+`bash rgb/run` (-j2, GP32_VERIFY_MEDIA=1, DEEPEEL_EVLOG, deepeel desync evdiff)
+valide 1 002 puis 33 506 événements du port sur 1801–1812 puis 1801–2200,
+24 puis 800 événements audio et image de l’interpréteur (--no-pc), sans décalage.
+Aucun repli ni exception sur j59. Témoins identiques, j58 499 événements,
+Dyhard, Dungeon and Guarder et Little Wizard 1 460 chacun, replis 0, 3 932,
+206 et 0 respectivement. cmp valide médias, vblanks et états témoins disponibles.
+
+`bash rgb/bench`, perf stat instructions:u, ordre A B B A A B, 400 trames.
+A avant 14 011 359 547, 14 011 298 921, 14 011 211 377.
+B après 13 765 470 897, 13 767 824 596, 13 765 352 846.
+Médiane −1,75 %, médias et vblanks identiques sur les six passes.

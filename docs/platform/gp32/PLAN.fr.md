@@ -74,7 +74,10 @@ Intégration m0boy `33f7cd1c` validée sur j59, j58 et trois ZPK. Sur j59
 1801–2200, la médiane passe de 14,324 à 14,011 milliards d’instructions
 hôte (−2,18 %). Les 420 864 contrôles de limites réussissent.
 
-Prochaine action — profiler j59 1801–2200 avec deux périodes de perf record pour localiser le principal coût restant après validation de plage SDRAM.
+La conversion LCD groupée de m0boy `ded47ea3` réduit la médiane de 14,011 à 13,765 milliards
+d’instructions hôte (−1,75 %). Parité j59 conservée, j58 et trois ZPK inchangés.
+
+Prochaine action — ventiler les échantillons de `near_line` par plage d’instructions sur les deux profils j59 1801–2200 pour identifier le contrôle le plus coûteux.
 
 <a id="contexte-permanent"></a>
 ## Contexte permanent — audit GBA/GP32 du 28 décembre 2026
