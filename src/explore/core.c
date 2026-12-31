@@ -6,6 +6,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include "core_internal.h"
+#include "play_record.h"
 #include "../core/tas_pad.h"
 #include "index_probe.h"
 #include "flightrec.h"
@@ -819,16 +820,19 @@ void run_path(Worker *w, Pending *p) {
                         if (rf) { fprintf(rf, "%u\n", m->frame_ns ? m->frame_ns : 16666667u); fclose(rf); }
                     }
                     uint32_t w3[4] = { 0, 0, 0, 0 }; static __thread uint32_t last_seq, last_load; static __thread int seq_init;   // pad mask, flags (bit 0: mute, bit 1: pause, above bit 8: frame steps), save counter, load counter
-                    static __thread uint32_t last_step;
+                    static __thread uint32_t last_step, last_replay;
+                    static __thread DpPlayRecord rec;
                     for (;;) {
                     if (pfd >= 0 && pread(pfd, w3, sizeof w3, 0) != (ssize_t)sizeof w3) memset(w3, 0, sizeof w3);
-                    m->set_input(m, m->human_pad ? m->human_pad(w3[0]) : w3[0]);
                     if (m->audio_read) {   // always drained (the buffer must not fill); heard unless muted
                         int16_t au[2 * 1024]; unsigned n = m->audio_read(m, au, 1024);
                         if (n && dp_play_audio) dp_play_audio(au, n, (int)(w3[1] & 1));
                     }
                     int loaded = 0;
-                    if (!seq_init) { seq_init = 1; last_seq = w3[2]; last_load = w3[3]; last_step = w3[1] >> 8; }
+                    if (!seq_init) {
+                        seq_init = 1; last_seq = w3[2]; last_load = w3[3]; last_step = (w3[1] >> 8) & 0xFFFFu; last_replay = w3[1] >> 24;
+                        play_record_start(&rec, m, dp_state_alloc, sh->sbytes);
+                    }
                     else if (w3[2] != last_seq) {   // the player asked for a quick save
                         last_seq = w3[2];
                         const char *qs = getenv("DEEPEEL_PLAY_SAVE");
@@ -842,16 +846,22 @@ void run_path(Worker *w, Pending *p) {
                         path[strcspn(path, "\r\n")] = 0;
                         const int ok = path[0] && core_load_state(m, path);
                         loaded = ok;
+                        if (ok) play_record_start(&rec, m, dp_state_alloc, sh->sbytes);
                         if (!ok) fprintf(stderr, "deepeel: cannot load %s\n", path);
                         snprintf(lp, sizeof lp, "%s.ack", cfg->pad_file);   // the window says what became of the request
                         lf = fopen(lp, "w");
                         if (lf) { fprintf(lf, "%u %d\n", last_load, ok); fclose(lf); }
                     }
-                    // paused: wait here, saves and loads still served; a step or a load lets one frame run, so it is shown
-                    if (!(w3[1] & 2) || w3[1] >> 8 != last_step || loaded || (cfg->stop_requested && *cfg->stop_requested)) break;
+                    if (seq_init && w3[1] >> 24 != last_replay) {   // the player asked to watch the session again
+                        last_replay = w3[1] >> 24;
+                        loaded |= play_record_replay(&rec, m);
+                    }
+                    // paused: wait here, saves and loads still served; a step, a load or a replay lets one frame run, so it is shown
+                    if (!(w3[1] & 2) || ((w3[1] >> 8) & 0xFFFFu) != last_step || loaded || (cfg->stop_requested && *cfg->stop_requested)) break;
                     usleep(10000);
                     }
-                    last_step = w3[1] >> 8;
+                    last_step = (w3[1] >> 8) & 0xFFFFu;
+                    { const uint32_t pad = play_record_pad(&rec, m, w3[0]); m->set_input(m, m->human_pad ? m->human_pad(pad) : pad); }
                     due.tv_nsec += m->frame_ns ? (long)m->frame_ns : 16666667L; if (due.tv_nsec >= 1000000000L) { due.tv_nsec -= 1000000000L; due.tv_sec++; }
                     struct timespec nowt; clock_gettime(CLOCK_MONOTONIC, &nowt);
                     if (nowt.tv_sec > due.tv_sec + 1) due = nowt;   // far behind (a pause): do not run to catch up

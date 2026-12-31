@@ -10,6 +10,10 @@ n’avance plus depuis 3 s, à la place de la cadence.
 
 Au survol d’une tuile, une ligne donne l’état que Play reprendrait (trame et âge du fichier), ou dit qu’il n’y en a pas.
 
+Play : la touche R revient à l’état de départ (lancement, ou dernier état chargé) et rejoue les manettes enregistrées,
+puis rend la main. Les manettes sont indexées par numéro de trame : après un retour en arrière, la boucle passe deux fois
+sur la même trame. `play_pause` compare l’état octet à octet avant et après rejeu. L’enregistrement reste en mémoire.
+
 ## 2026-12-30 — suite complète : 371 tests, six échecs levés
 
 Première suite entière depuis la réparation du build : 365 réussis, 6 échecs.

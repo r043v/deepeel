@@ -1926,7 +1926,7 @@ typedef struct {
     char live[1100], padf[1100], sdir[1250], log[1300], name[300];
     char **snaps; time_t *mt; size_t ns, cap; time_t listed;
     LiveFrame lf; uint64_t f0; double t0, emu, ui; int ticks;
-    char origin[1400]; unsigned long long origin_frame; int mute, quick, paused; uint32_t steps; uint32_t load_seq;
+    char origin[1400]; unsigned long long origin_frame; int mute, quick, paused; uint32_t steps, replays; uint32_t load_seq;
     uint32_t save_seq; char quickp[1300]; time_t msg_t; char msg[40];   // quick: restart from the quick save
     int saving; long long saving_from;   // F5 asked for, and the stamp the quick save had then
     int loading; time_t loading_t;       // a snapshot asked for, waiting for the child's <pad file>.ack
@@ -2087,7 +2087,7 @@ static void play_stop(Union *un) {
     dp_trace_span("play_stop", span0, 1.0);
 }
 // the word of the pad file the child reads: mute, pause and the count of frame steps asked
-static uint32_t play_flags(void) { return (uint32_t)g_pl.mute | (uint32_t)g_pl.paused << 1 | g_pl.steps << 8; }
+static uint32_t play_flags(void) { return (uint32_t)g_pl.mute | (uint32_t)g_pl.paused << 1 | (g_pl.steps & 0xFFFFu) << 8 | g_pl.replays << 24; }
 static void play_start(const char *exe, const char *rom, const char *outdir, int idx, Union *un) {
     const double span0 = dp_trace_ms();
     play_stop(un);
@@ -2165,11 +2165,12 @@ static void play_tick(const char *exe, const char *rom, const char *outdir, Unio
         const long long stamp = play_save_stamp();
         if (stamp && stamp != saved) dp_trace("state_written", NULL);
         saved = stamp;
-        if (btn) dp_trace("play_command", "\"button\":\"%s\",\"frame\":%llu", btn == 1 ? "load" : btn == 2 ? "save" : btn == 3 ? "mute" : btn == 4 ? "pause" : btn == 5 ? "step" : "restart", (unsigned long long)g_pl.lf.frame);
+        if (btn) dp_trace("play_command", "\"button\":\"%s\",\"frame\":%llu", btn == 1 ? "load" : btn == 2 ? "save" : btn == 3 ? "mute" : btn == 4 ? "pause" : btn == 5 ? "step" : btn == 7 ? "replay" : "restart", (unsigned long long)g_pl.lf.frame);
     }
     if (btn == 3) g_pl.mute = !g_pl.mute;
     if (btn == 4) { g_pl.paused = !g_pl.paused; snprintf(g_pl.msg, sizeof g_pl.msg, g_pl.paused ? "paused" : "resumed"); g_pl.msg_t = time(NULL); }
     if (btn == 5) { g_pl.paused = 1; g_pl.steps++; snprintf(g_pl.msg, sizeof g_pl.msg, "frame step"); g_pl.msg_t = time(NULL); }
+    if (btn == 7) { g_pl.replays++; snprintf(g_pl.msg, sizeof g_pl.msg, "replay"); g_pl.msg_t = time(NULL); }
     if (btn == 2) { g_pl.save_seq++; g_pl.saving = 1; g_pl.saving_from = play_save_stamp(); snprintf(g_pl.msg, sizeof g_pl.msg, "saving"); g_pl.msg_t = time(NULL); }
     if (g_pl.saving) {   // the child writes it aside then renames: a new stamp is a whole save, an old one is kept otherwise
         const long long stamp = play_save_stamp();
@@ -2263,7 +2264,7 @@ static void play_tick(const char *exe, const char *rom, const char *outdir, Unio
     }
     if (g_pl.msg[0] && (g_pl.paused || time(NULL) - g_pl.msg_t < 3)) dp_canvas_text(c, 142, h + 2, g_pl.msg, 1, 0xffffd060u);
     dp_canvas_text(c, 2, h + 2, l, 1, 0xffc8c8d0u);
-    dp_canvas_text(c, 2, h + 23, "Esc back  PgUp/Dn  F5 save  F9 load  M mute", 1, 0xff96c8ffu);
+    dp_canvas_text(c, 2, h + 23, "Esc F5/F9 M mute P pause N step R replay", 1, 0xff96c8ffu);
     char title[160];
     snprintf(title, sizeof title, "deepeel - play | %s", campaign_phase);
     if (!dp_playwin_show(c, title)) g_stop = 1;
