@@ -2402,3 +2402,8 @@ de compilation, et la fermeture compilait encore toute la file. L'attente est re
 code ; `settle` reste pour le banc de comparaison), la file restante est abandonnée et le compilateur en cours interrompu
 (groupe de processus à part, `SIGTERM`). Même passage : 7,8 s. Les 8 tests GBA passent. Le gain du natif sur une longue
 campagne reste à mesurer.
+
+Passage long (`--max-total 30000000`, même ROM) : natif 95 s et 160 s de CPU, sans natif 101 s et 100 s de CPU. Le natif
+rapporte environ 5 % de temps réel avec un cœur libre et coûte 60 % de CPU en plus : quand tous les cœurs sont occupés par
+une campagne, `DP_GBA_NO_NATIVE=1` est probablement préférable (non mesuré). À revoir : compiler moins (seuls les blocs
+chauds) ou réutiliser les modules d'un processus à l'autre.
