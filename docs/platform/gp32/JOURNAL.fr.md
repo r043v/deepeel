@@ -1461,3 +1461,29 @@ A avant 13 002 048 349, 13 001 673 530, 13 005 651 925.
 B après 12 970 436 714, 12 970 431 171, 12 970 610 876.
 Médiane −0,24 %, médias et vblanks identiques aux six passages.
 size indique 3 668 puis 2 564 octets de données, texte inchangé en taille.
+
+## 31 décembre 2026 — Étape 14, sortie IRQ sur écriture IIS
+
+Départ memscan 919d458d et m0boy 4b140267, intégration 7bcfa3c4.
+Sous /tmp/j59, SDL factice, perf record -e instructions:u -c 1000003
+puis 500009, perf script -F ip,sym,symoff et objdump -d. La zone
++0x3b0 à +0x47f de s3c2400_run concentre 897/979 puis 1 779/1 970
+échantillons de la fonction. Les écritures de contrôle et de mode IIS
+passent par s3c2400_sync qui annule idle_budget. Le test du budget suffit
+donc à sortir de la boucle avant de réévaluer le flux.
+
+cmake --build build --target test_s3c2400 test_s3c2400_port -j2 et les
+deux exécutables passent, y compris le nouvel arrêt IIS en pleine IRQ.
+Après saturation du quota temporaire, compression de copies de travail
+sous /tmp puis bash iisguard/run à -j2. GP32_VERIFY_MEDIA=1, DEEPEEL_EVLOG
+et deepeel desync evdiff sur j59 1801–1812 puis 1801–2200 donnent
+1 002 puis 33 506 événements identiques, 24 puis 800 événements audio et
+vidéo identiques à l’interpréteur (--no-pc). Aucun décalage, repli ou
+exception. j58 499 événements, Dyhard, Dungeon and Guarder et Little
+Wizard 1 460 chacun, tous identiques. Replis respectifs 0, 3 932, 206, 0.
+Médias, vblanks et états témoins disponibles identiques par cmp.
+
+bash iisguard/bench, perf stat -e instructions:u sur 400 trames, A B B A A B.
+A avant 12 970 694 311, 12 970 498 482, 12 970 609 291.
+B après 12 667 791 006, 12 673 273 605, 12 667 879 631.
+Médiane −2,33 %, médias et vblanks identiques aux six passages.

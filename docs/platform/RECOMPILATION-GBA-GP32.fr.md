@@ -96,7 +96,11 @@ Dans m0boy `f40752dc`, les plages exclusivement ARM ou Thumb utilisent un pointe
 Sur j59 1801–2200 à -O1, médiane de 13,002 à 12,970 milliards d’instructions hôte (−0,24 %),
 1 104 octets de données économisés. Parité et témoins conservés.
 
-Prochaine action — profiler s3c2400_run aux deux périodes sur j59 1801–2200 pour localiser le coût de la boucle IRQ après compactage.
+Dans m0boy `7bcfa3c4`, la boucle IRQ détecte les changements IIS par le budget périphérique.
+Sur j59 1801–2200 à -O1, médiane de 12,971 à 12,668 milliards d’instructions hôte (−2,33 %).
+Parité conservée et témoins inchangés.
+
+Prochaine action — profiler lcd_scanline aux deux périodes sur j59 1801–2200 pour localiser le coût du rendu après optimisation IRQ.
 
 ### Historique des contrôles du 28 décembre
 
