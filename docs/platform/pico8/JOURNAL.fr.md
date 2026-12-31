@@ -1036,3 +1036,16 @@ Pistes suivantes, plus nécessaires pour la cadence de Celeste : `mget`/`fget` e
 
 `-O2` reste le réglage : les gains sont de 2 à 3 %. LTO se lie depuis le remplacement des sauts courts des fonctions assembleur, avec `-Wl,-u,meta_fault_c -Wl,-u,SysTick_body -Wl,-u,meta_usb_msc_run`. Pas de PGO : rien ne rapatrie les profils de la console.
 
+
+## 2026-12-31 — P07 : `add`, `del` et `deli` natifs
+
+`add`, `del` et `deli` étaient les fonctions Lua de l'API de référence, compilées avec la cartouche. Ce sont
+maintenant des natifs de `p8lib.c`, qui lisent et écrivent dans le même ordre qu'une boucle Lua (métaméthodes et trous
+identiques). `all` et `foreach` restent en Lua : ils rappellent du code de la cartouche, qui peut se suspendre.
+
+- Cartouche d'essai (ajouts, insertions, suppressions, `nil`, métatable, parcours avec suppression) : sortie
+  identique à femto8.
+- Cartouche qui vit de ces trois fonctions, 600 images, hôte Linux : 210,9 M instructions → 99,7 M (2,1×), même écran.
+- Film entier de Celeste : écran identique, gain de 0,1 % seulement (le jeu les appelle peu).
+- Correctif au passage : un profil compte de nouveau tous les accès (chemins directs des champs) et les collectes des
+  compactages ; `tests/pico8_sites.py` repasse.
