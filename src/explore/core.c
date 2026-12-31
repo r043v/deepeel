@@ -832,7 +832,11 @@ void run_path(Worker *w, Pending *p) {
                         FILE *lf = fopen(lp, "r");
                         if (lf) { if (!fgets(path, sizeof path, lf)) path[0] = 0; fclose(lf); }
                         path[strcspn(path, "\r\n")] = 0;
-                        if (path[0] && !core_load_state(m, path)) fprintf(stderr, "deepeel: cannot load %s\n", path);
+                        const int ok = path[0] && core_load_state(m, path);
+                        if (!ok) fprintf(stderr, "deepeel: cannot load %s\n", path);
+                        snprintf(lp, sizeof lp, "%s.ack", cfg->pad_file);   // the window says what became of the request
+                        lf = fopen(lp, "w");
+                        if (lf) { fprintf(lf, "%u %d\n", last_load, ok); fclose(lf); }
                     }
                     due.tv_nsec += 16666667; if (due.tv_nsec >= 1000000000L) { due.tv_nsec -= 1000000000L; due.tv_sec++; }
                     struct timespec nowt; clock_gettime(CLOCK_MONOTONIC, &nowt);

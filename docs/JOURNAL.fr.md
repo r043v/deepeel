@@ -3344,3 +3344,4 @@ leurs fenêtres en un appel. Exploration de 3 M pas : 2,02 s → 1,90 s, `fetch`
 rapport identique. `ctest -R 'core|md|neogeo|68k|sms|z80|msx'` : 159/159 (un test sauté, BIOS Neo Geo).
 
 Fenêtre de campagne : après F5, elle affiche « saved » quand la sauvegarde rapide est réécrite, ou « not saved » au bout de 3 s ; l’ancienne est conservée (écriture à côté puis renommage).
+Après F9 ou un changement d’instantané, le processus répond dans `<fichier manette>.ack` et la fenêtre affiche « loaded » ou « load failed ».

@@ -1855,6 +1855,7 @@ typedef struct {
     char origin[1400]; unsigned long long origin_frame; int mute, quick; uint32_t load_seq;
     uint32_t save_seq; char quickp[1300]; time_t msg_t; char msg[40];   // quick: restart from the quick save
     int saving; long long saving_from;   // F5 asked for, and the stamp the quick save had then
+    int loading; time_t loading_t;       // a snapshot asked for, waiting for the child's <pad file>.ack
 } Player;
 static pthread_mutex_t play_live_mu = PTHREAD_MUTEX_INITIALIZER;
 static Player g_pl = { .padfd = -1 };
@@ -2083,7 +2084,8 @@ static int play_jump(const char *path, const char *label) {
     FILE *f = fopen(tmp, "w"); if (!f) return 0;
     fprintf(f, "%s\n", path); fclose(f);
     if (rename(tmp, lp)) return 0;
-    g_pl.load_seq++;
+    snprintf(lp, sizeof lp, "%s.ack", g_pl.padf); unlink(lp);
+    g_pl.load_seq++; g_pl.loading = 1; g_pl.loading_t = time(NULL);
     g_pl.t0 = 0; g_pl.emu = 0;
     snprintf(g_pl.name, sizeof g_pl.name, "%s", label);
     return 1;
@@ -2118,6 +2120,16 @@ static void play_tick(const char *exe, const char *rom, const char *outdir, Unio
         }
     }
     { uint32_t w3[4] = { dp_playwin_pad(), (uint32_t)g_pl.mute, g_pl.save_seq, g_pl.load_seq }; if (g_pl.padfd >= 0 && pwrite(g_pl.padfd, w3, sizeof w3, 0) != (ssize_t)sizeof w3) {} }
+    if (g_pl.loading) {
+        char ap[1400]; unsigned seq = 0; int ok = 0, got = 0;
+        snprintf(ap, sizeof ap, "%s.ack", g_pl.padf);
+        FILE *af = fopen(ap, "r");
+        if (af) { got = fscanf(af, "%u %d", &seq, &ok) == 2 && seq == g_pl.load_seq; fclose(af); }
+        if (got || time(NULL) - g_pl.loading_t >= 3) {
+            snprintf(g_pl.msg, sizeof g_pl.msg, got && ok ? "loaded" : "load failed");
+            g_pl.msg_t = time(NULL); g_pl.loading = 0;
+        }
+    }
     if (btn == 1) {
         int loaded = 0; struct stat qs;
         if (stat(g_pl.quickp, &qs) || qs.st_size <= 0) snprintf(g_pl.msg, sizeof g_pl.msg, "no save yet");
@@ -3204,6 +3216,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
         unlink(g_pl.display.lfr);
         snprintf(path, sizeof path, "%s.st", g_pl.display.lfr); unlink(path);
         snprintf(path, sizeof path, "%s.load", g_pl.padf); unlink(path);
+        snprintf(path, sizeof path, "%s.ack", g_pl.padf); unlink(path);
     }
     free(g_pl.lf.px);
     for (size_t i = 0; i < g_pl.ns; i++) free(g_pl.snaps[i]);
