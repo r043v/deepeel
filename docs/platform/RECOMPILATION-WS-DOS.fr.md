@@ -535,3 +535,6 @@ synthétique (3 instructions traduites depuis la couverture de la campagne) et c
 `desync`. Le test était resté sur l'ancien format de sortie (`stopped=1`, captures DRP1 non ingérées) : corrigé.
 Aucun jeu réel essayé. Restent : les fonctions DOS chaudes en portage (étape 5) et l'étape 3 (port WS).
 
+Banc `dos_com` (31 décembre) : COM réel traduit 29,46 instructions hôte par instruction d’origine, `--interp` 322,77
+(boucle synthétique de 6 instructions, couverture `deepeel dos explore`). L’ancien chiffre, 228,15, était l’hôte
+interprété de deepeel.

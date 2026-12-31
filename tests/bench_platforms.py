@@ -1581,7 +1581,7 @@ def bench_ws(args, port=False):
 
 
 # --------------------------------------------------------------------------
-# DOS real mode (COM): no recompiler yet, deepeel's host interprets
+# DOS real mode (COM): translated code against the same host with --interp
 # --------------------------------------------------------------------------
 def com_program(outer):
     """COM loop of 6 instructions, 1000 laps per outer lap, then INT 20h."""
@@ -1595,21 +1595,27 @@ def com_program(outer):
 def bench_dos_com(args):
     work = pathlib.Path(args.work) / "dos_com"
     work.mkdir(parents=True, exist_ok=True)
-    host = args.deepeel.with_name("dos_native_host")
-    if not host.is_file():
-        raise RuntimeError(f"{host} missing")
     O1, O2 = 500, 1000
     vals = {}
     for outer in (O1, O2):
         prog = work / f"loop{outer}.com"
         prog.write_bytes(com_program(outer))
-        out = run(host, prog, "--steps", str(outer * 6100 + 100))
-        if "stopped=1" not in out:
-            raise RuntimeError(f"COM fixture did not terminate: {out}")
-        vals[outer] = perf_instructions([host, prog, "--steps", str(outer * 6100 + 100)])
+        cov = work / f"loop{outer}.cov"
+        run(args.deepeel, "dos", "explore", prog, "--cov", cov)
+        exe = build_project(args.m0recomp, "dos", "desktop", prog, work / f"p{outer}", cov)
+        steps = ["--steps", str(outer * 6100 + 100)]
+        vals[outer] = {}
+        for mode in ("native", "interp"):
+            cmd = [exe, *steps] + (["--interp"] if mode == "interp" else [])
+            out = run(*cmd)
+            if "status=1" not in out:
+                raise RuntimeError(f"COM fixture did not terminate: {out}")
+            vals[outer][mode] = perf_instructions(cmd)
     guest = (O2 - O1) * (1000 * 6 + 3)
-    return {"native": (vals[O2] - vals[O1]) / guest, "interp": None, "guest_delta": guest,
-            "fixture": "DOS COM synthetic 6-instruction loop, dos_native_host (interpreted, no recompiler)"}
+    return {"native": (vals[O2]["native"] - vals[O1]["native"]) / guest,
+            "interp": (vals[O2]["interp"] - vals[O1]["interp"]) / guest,
+            "guest_delta": guest,
+            "fixture": "DOS COM synthetic 6-instruction loop, translated by m0recomp, deepeel explore coverage"}
 
 
 # --------------------------------------------------------------------------
