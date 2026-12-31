@@ -536,3 +536,24 @@ Deux causes figeaient le temps dans le portage (MSX, m0boy 4991eb89) :
 
 Essai sur 1800 trames : Gradius affiche la même intro qu'en interprété et se joue ; Aleste (ROM MSX2 sur machine
 MSX1) reste dans son attente dans les deux modes. Tests `*_port_end_to_end` Z80 : 4/4.
+
+## Portage : attentes à travers un appel et temporisations (31 décembre 2026)
+
+Deux défauts relevés en rejouant des cartouches SG-1000 et SMS en portage, sur 1800 trames avec leur propre
+couverture :
+
+- une boucle d'attente qui **appelle une routine** avant de relire son compteur n'était pas reconnue : le temps
+  n'avançait plus (Championship Lode Runner, blocage vers la trame 1150). Le filet des boucles courtes traverse
+  désormais les appels ;
+- une boucle qui ne touche **que des registres** est une temporisation. Elle était traitée comme une attente (un
+  évènement tous les 1024 tours, soit 14 trames au lieu de 6 sur Flicky). Son temps avance maintenant de sa durée
+  (`sg_gen_port_delay`).
+
+Après correction, les 14 cartouches de l'essai se terminent. Les images à la trame 1800 diffèrent de
+l'interpréteur là où le jeu a pris de l'avance, ce qui est attendu sans comptage de cycles.
+
+**Limite.** Un écran dont la durée vient seulement du temps de calcul, sans attente ni temporisation, passe
+instantanément en portage (écran titre de Flicky, fait d'écritures VRAM). Le mode fidèle le montre.
+
+Coût relevé : le rendu domine (80 % et plus sur Lode Runner et Aladdin). Le repli d'Aladdin vient des `OUTI`
+déroulés en RAM, déjà traités à part (moins de 2 % du temps).
