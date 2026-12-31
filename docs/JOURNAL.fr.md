@@ -3346,3 +3346,5 @@ rapport identique. `ctest -R 'core|md|neogeo|68k|sms|z80|msx'` : 159/159 (un tes
 Fenêtre de campagne : après F5, elle affiche « saved » quand la sauvegarde rapide est réécrite, ou « not saved » au bout de 3 s ; l’ancienne est conservée (écriture à côté puis renommage).
 Après F9 ou un changement d’instantané, le processus répond dans `<fichier manette>.ack` et la fenêtre affiche « loaded » ou « load failed ».
 La session jouée suit la cadence de la console (`DpMachine.frame_ns`, NTSC) au lieu de 60 Hz, et le rapport de vitesse de la fenêtre s’y réfère. DOS, GP32 et les autres machines sans valeur restent à 60 Hz.
+
+Reprise : `coverage.bin`, `disc.bin`, `cells.bin` et `exact.bin` sont écrits à côté puis renommés. Si l’un échoue (disque plein), le précédent reste, `frontier.bin` n’est pas remplacé, le run le signale et rend un code d’erreur.

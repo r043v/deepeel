@@ -285,6 +285,20 @@ static void drop_inner_starts(DpCoreResult *r, const DpMachine *m, const DpCoreC
     }
 }
 
+// A resume file is written beside then renamed: a full disk keeps the previous one, and says so.
+static FILE *state_open(const char *path) {
+    char tmp[620]; snprintf(tmp, sizeof tmp, "%s.tmp", path);
+    return fopen(tmp, "wb");
+}
+static int state_commit(FILE *f, const char *path) {
+    char tmp[620]; snprintf(tmp, sizeof tmp, "%s.tmp", path);
+    int ok = f && !ferror(f);
+    if (f && fclose(f)) ok = 0;
+    if (ok && rename(tmp, path)) ok = 0;
+    if (!ok) { unlink(tmp); fprintf(stderr, "deepeel: cannot write %s\n", path); }
+    return ok;
+}
+
 int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, DpCoreResult *out) {
     DpCoreConfig cfg_unb = *cfg_in;
     if (cfg_unb.unbounded) {
@@ -971,17 +985,20 @@ cleanup:
     // Do not publish any new state after detecting an unreadable spool: even
     // later reads could return holes after a subsequent append extended it.
     if (sh.spool_read_failed || sh.checkpoint_failed) ok = 0;
+    int lost = 0;   // a resume file that could not be written: the previous one stays, and the run fails
     if (ok && cfg->state_dir && sh.celln && !cfg->lean_state) {   // archived (target, RAM) cells for --resume
         char kp[600]; snprintf(kp, sizeof kp, "%s/cells.bin", cfg->state_dir);
         mkdir(cfg->state_dir, 0777);
-        FILE *kf = fopen(kp, "wb");
-        if (kf) { for (size_t i = 0; i < sh.cellcap; i++) if (sh.cellset[i]) fwrite(&sh.cellset[i], sizeof sh.cellset[i], 1, kf); fclose(kf); }
+        FILE *kf = state_open(kp);
+        if (kf) for (size_t i = 0; i < sh.cellcap; i++) if (sh.cellset[i]) fwrite(&sh.cellset[i], sizeof sh.cellset[i], 1, kf);
+        lost |= !state_commit(kf, kp);
     }
     if (ok && cfg->state_dir && !cfg->lean_state) {   // discovery log for --resume
         char dp[600]; snprintf(dp, sizeof dp, "%s/disc.bin", cfg->state_dir);
         mkdir(cfg->state_dir, 0777);
-        FILE *df = fopen(dp, "wb");
-        if (df) { uint32_t hd[2] = { 0x31435344u, (uint32_t)rom_size }; fwrite(hd, 4, 2, df); fwrite(out->first_seen, sizeof *out->first_seen, rom_size, df); fclose(df); }
+        FILE *df = state_open(dp);
+        if (df) { uint32_t hd[2] = { 0x31435344u, (uint32_t)rom_size }; fwrite(hd, 4, 2, df); fwrite(out->first_seen, sizeof *out->first_seen, rom_size, df); }
+        lost |= !state_commit(df, dp);
     }
     if (ok && cfg->state_dir) {   // coverage map for --resume
         char cp[600]; snprintf(cp, sizeof cp, "%s/coverage.bin", cfg->state_dir);
@@ -1019,20 +1036,26 @@ cleanup:
             uint32_t osec[2] = { COV_ONE_TEST, (uint32_t)rom_size };
             fwrite(osec, sizeof *osec, 2, cf);
             for (size_t i = 0; i < rom_size; i++) fputc((out->src_flags[i] & SRC_ONE_TEST) != 0, cf);
-            fclose(cf);
+        }
+        int bad = !cf || ferror(cf);
+        if (cf && fclose(cf)) bad = 1;   // dp_zopen publishes at fclose
+        if (bad) {
+            fprintf(stderr, "deepeel: cannot write %s\n", cp);
+            lost = 1;
         }
     }
     out->exact_states = sh.exactn;
     if (ok && cfg->state_dir && sh.exactn && !cfg->lean_state) {   // B5: exact.bin, the states reached, reloaded by --resume
         char ep[600]; snprintf(ep, sizeof ep, "%s/exact.bin", cfg->state_dir);
-        FILE *ef = fopen(ep, "wb");
+        FILE *ef = state_open(ep);
         if (ef) {
             uint64_t hd[2] = { 0x3143455845504445ull, sh.exactn };
             fwrite(hd, sizeof *hd, 2, ef);
             for (size_t i = 0; i < sh.exactcap; i++) if (sh.exactset[i]) fwrite(&sh.exactset[i], sizeof *sh.exactset, 1, ef);
-            fclose(ef);
         }
+        lost |= !state_commit(ef, ep);
     }
+    if (lost) ok = 0;   // the frontier on disk still matches the coverage on disk: not replaced
     out->pending_dropped += sh.spool_dropped;
     if (ok && cfg->state_dir && !cfg->no_frontier) {   // the pending frontier (RAM queue, then the disk spool) for --resume
         char fp[600]; snprintf(fp, sizeof fp, "%s/frontier.bin", cfg->state_dir);
