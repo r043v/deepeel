@@ -1184,3 +1184,28 @@ et vblanks à chaque passe. A (port) 14 933 654 122, 14 933 943 690,
 14 935 579 426. B (prototype) 14 323 640 092, 14 323 718 441,
 14 325 721 053. Médiane en baisse de 4,09 %, section text en hausse
 de 384 octets. Aucun changement moteur publié, j58 et ZPK non rejoués.
+
+### 31 décembre 2026 — Étape 14, intégration du parcours des bits actifs
+
+Après pull --ff-only, memscan `1e3a7979`, m0boy `77ca6124` puis `60d11060`.
+M0_ARMV4T_SPARSE_LIST active le parcours uniquement sous M0_ARM_PORT,
+M0_GP32_AOT et __GNUC__. Les autres configurations gardent la boucle initiale.
+
+Sous /tmp/j59, SDL factice, `bash active/run` reconstruit les cinq replay
+avec -j2 et lance GP32_VERIFY_MEDIA=1, DEEPEEL_EVLOG et build/deepeel
+desync evdiff. `cmp active/replay bits/replay` confirme le binaire du prototype.
+
+- j59 1801–1812 et 1801–2200, 1 002 et 33 506 événements identiques au
+  port précédent, 24 et 800 événements frame.audio,frame.pixels identiques
+  à l’interpréteur avec --no-pc. Aucun décalage. Médias et vblanks identiques.
+  2 512 252 et 100 971 817 pas, zéro repli, zéro exception.
+- j58 499 événements, Dyhard, Dungeon and Guarder et Little Wizard 1 460
+  chacun, identiques à table/irq.ev. Replis inchangés (0, 3 932, 206, 0),
+  aucune exception. cmp valide médias, pixels, SDRAM, vblanks, EEPROM et
+  empreintes de carte disponibles.
+- `cmake --build build --target test_armv4t_exec test_arm920t test_s3c2400_port -j2`
+  puis exécution des trois tests de build/runtime réussie.
+- `bash active/bench`, perf stat instructions:u, ordre A B B A A B.
+  A avant 14 934 882 302, 14 944 986 936, 14 942 124 431.
+  B après 14 323 507 064, 14 323 653 179, 14 323 400 271.
+  Médiane en baisse de 4,14 %, médias et vblanks identiques à chaque passe.

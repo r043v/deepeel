@@ -57,7 +57,10 @@ Sur j59 1801–2200, le prototype hors dépôt qui ne parcourt que les bits acti
 réduit la médiane de 14,934 à 14,324 milliards d’instructions hôte (−4,09 %).
 Les événements et médias restent identiques sur 12 et 400 trames.
 
-Prochaine action — intégrer le parcours des bits actifs dans le port AOT GP32 de m0boy et vérifier la parité de j59 ainsi que les témoins j58 et trois ZPK.
+Intégration m0boy `60d11060` validée sur j59, j58 et trois ZPK. Sur les 400 trames
+de j59, la médiane passe de 14,942 à 14,324 milliards d’instructions hôte (−4,14 %).
+
+Prochaine action — refaire le profil de j59 1801–2200 avec deux périodes de perf record pour localiser le principal coût restant du port intégré.
 
 <a id="contexte-permanent"></a>
 ## Contexte permanent — audit GBA/GP32 du 28 décembre 2026
