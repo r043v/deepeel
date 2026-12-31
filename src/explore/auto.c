@@ -2124,7 +2124,7 @@ static void play_tick(const char *exe, const char *rom, const char *outdir, Unio
         const long long stamp = play_save_stamp();
         if (stamp && stamp != saved) dp_trace("state_written", NULL);
         saved = stamp;
-        if (btn) dp_trace("play_command", "\"button\":\"%s\",\"frame\":%llu", btn == 1 ? "load" : btn == 2 ? "save" : btn == 3 ? "mute" : btn == 4 ? "pause" : "step", (unsigned long long)g_pl.lf.frame);
+        if (btn) dp_trace("play_command", "\"button\":\"%s\",\"frame\":%llu", btn == 1 ? "load" : btn == 2 ? "save" : btn == 3 ? "mute" : btn == 4 ? "pause" : btn == 5 ? "step" : "restart", (unsigned long long)g_pl.lf.frame);
     }
     if (btn == 3) g_pl.mute = !g_pl.mute;
     if (btn == 4) { g_pl.paused = !g_pl.paused; snprintf(g_pl.msg, sizeof g_pl.msg, g_pl.paused ? "paused" : "resumed"); g_pl.msg_t = time(NULL); }
@@ -2156,6 +2156,11 @@ static void play_tick(const char *exe, const char *rom, const char *outdir, Unio
         else { const int keep = g_pl.cur; g_pl.quick = 1; play_start(exe, rom, outdir, keep, un); loaded = 1; snprintf(g_pl.name, sizeof g_pl.name, "quick save"); snprintf(g_pl.msg, sizeof g_pl.msg, "loading"); }
         g_pl.msg_t = time(NULL);
         if (loaded) return;
+    }
+    if (btn == 6) {   // back to the start: a fresh machine
+        play_start(exe, rom, outdir, 0, un);
+        g_pl.msg_t = time(NULL); snprintf(g_pl.msg, sizeof g_pl.msg, "power-on");
+        return;
     }
     int arrow = dp_playwin_arrow();
     if (arrow && time(NULL) != g_pl.listed) play_list(outdir);   // a click before the first snapshot exists: look again now

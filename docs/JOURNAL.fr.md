@@ -3368,5 +3368,5 @@ recréé à chaque lancement.
 ### 2026-12-31 — Session jouée : pause et avance d'une trame
 
 Dans la session jouée, P met en pause ou reprend et N avance d'une trame (et met en pause). La sauvegarde F5, le
-chargement F9, le changement d'état et l'arrêt restent servis en pause. Test `play_pause` (processus joueur piloté par
+chargement F9, le changement d'état et l'arrêt restent servis en pause. La touche Origine (Home) repart de la mise sous tension. Test `play_pause` (processus joueur piloté par
 son fichier de manette, sans fenêtre).
