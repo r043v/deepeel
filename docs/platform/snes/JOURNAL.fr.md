@@ -590,3 +590,34 @@ huit ports, verdict différent malgré niveau max 0,021 et spectre min 0,9804.
 Face au fidèle, $5C trame 59 et $00 à 126 contre 147 persistent. Pas de nouveau
 chrono, d’écoute ni de suite complète. Rebase deepeel à jour, m0boy bloqué par
 les modifications hors SNES. Commits locaux, pause.
+
+## 2026-12-31 — Actraiser, réduction de la couverture CPU autour du retard DSP
+
+m0boy 180f15d0, 200 trames sans rendu, audio factice. Chaque sous-plage de
+16 octets de $02:9A80 à 9AFF passe isolément. Les paires 8x+9x et 9x+Ax
+passent aussi. Les trois ensemble reproduisent le retard.
+
+`tools/snes_sound_reduce.py` rogne les deux extrémités par dichotomie répétée.
+Il garde tous les contextes d’un PC et réessaie les bornes après réduction.
+La traduction dépend des voisins, donc aucun minimum global garanti.
+Essai synthétique de toutes les paires de bornes sur 1 à 29 PC réussi.
+Commande locale depuis memscan avec TMPDIR=$PWD/build/s6tmp exporté :
+
+    python3 tools/snes_sound_reduce.py build/s9/sector3.cov '^029a[89a]' 'A 69, B 92' bash build/s9/reduceprobe
+
+La sonde locale reçoit la regex en dernier argument, filtre la colonne 5 de
+game.cov sans le @ (conserve les données), régénère avec --snes-port et le
+même game.spx, compile snes_gen.c à -O0, rejoue puis imprime le rapport
+`deepeel desync audible` contre le fidèle après ingest --aligned. Pour une
+campagne complète, la sortie du réducteur sert de SNES_CPU_PC_RE à
+tools/snes_sound_port.sh. Filtre obtenu en 13 essais sur 25 PC :
+
+    ^(029a81|029a82|029a83|029a85|029a86|029a87|029a8a|029a8c|029a8f|029a91|029a92)$
+
+Sans 81 ou sans 92, le retard ciblé disparaît. Contrôle tight11 avec et sans
+--io-log /dev/null, zéro envoi et zéro lecture directs dans les deux cas.
+Entre eux, 11 959 écritures synchrones sur 58 ports. Contre le fidèle,
+$0D rang 229 à 92 au lieu de 69 sur neuf ports, puis $00 à 145 contre 147.
+Le shunt des accès n’est donc pas nécessaire pour déclencher ce retard.
+Aucun nouveau chrono. Rebase deepeel à jour, m0boy bloqué par les changements
+locaux laissés intacts. Pause après commit local.

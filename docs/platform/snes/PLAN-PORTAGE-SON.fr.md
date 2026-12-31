@@ -25,10 +25,14 @@ prochaine action vérifiable). Modèle général : [RECOMPILATION-PORTAGE.fr.md]
 à l’API du pilote, acquittements compris. En portage, juger le son à l’oreille et avec `desync audible`.
 Le fidèle reste l’oracle. Aucun traitement propre à une ROM.
 
-**Prochaine action vérifiable.** Réduire ^029a[8-f] sur 200 trames (Actraiser).
-Seul ce secteur reproduit le retard $0D de 69 à 92 sur neuf ports, puis $00 à
-145 contre 147. Contrôler ensuite ^02(99|9a) et la couverture complète, dont
-les écritures à 99/112, avant de fusionner le transfert en appel pilote.
+**Prochaine action vérifiable.** Recaler la traduction CPU sur les 11 PC
+$02:9A81–9A92 (filtre et témoins dans la dernière entrée du journal).
+Vérifier la disparition du retard $0D de 69 à 92 sur 200 trames, puis tester
+^029a, ^02(99|9a) et la couverture complète (99/112) avant la fusion du transfert.
+
+**Réduction CPU.** `tools/snes_sound_reduce.py` resserre la sélection autour
+d’un diagnostic de `desync audible`. Les 11 PC suffisent à reproduire le retard
+sans aucun accès direct. Enlever une borne le masque. Aucun changement du moteur.
 
 **Jalon m0boy 180f15d0.** Parcours de blocs 16 bits recalé. Page $02:99
 conforme seule sur 200 trames. En couverture complète, direct et bus identiques,
