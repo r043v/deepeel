@@ -1008,11 +1008,15 @@ PC). Tout est déduit de la cartouche par le recompilateur, rien n'est propre à
 | parcours d'objets en C | 101,7 s | 27 | 23 |
 | comparaisons en C | 101,2 s | 27 | 23 |
 | `count` natif | 100,8 s | 29 | 27 |
+| boucles de rejet compilées en C | 99,9 s | 30 | 30 |
 
-(salles en images par seconde, cadence visée : 30). Flash : 216 448 octets sur 245 760.
+(salles en images par seconde, cadence visée : 30). Flash : 217 356 octets sur 245 760.
+
+Dernière étape : quand le corps d’une boucle sur une liste ne fait que lire, additionner et comparer avant de passer à
+l’élément suivant, les éléments rejetés sont parcourus en C ; ce qui ne dépend pas de l’élément (`obj.x`, `hitbox`, `ox`)
+n’est lu qu’une fois. Toutes les salles tournent à 30 images par seconde.
 PC, tas de 17 408 octets : `frames=3300 peak_live=12404 screen_hash=99a97a61`, identique sous `P8_GC_STRESS` et
 `P8_HEAP_DEBUG`. `ctest -R pico8` (m0boy) et `tests/pico8_lib.py` passent.
 
-Pistes suivantes : test de boîte entier dans le parcours C avec les lectures invariantes sorties de la boucle ;
-`mget`/`fget` en ligne ; `add`, `del`, `all`, `foreach` natifs.
+Pistes suivantes, plus nécessaires pour la cadence de Celeste : `mget`/`fget` en ligne ; `add`, `del`, `all`, `foreach` natifs.
 
