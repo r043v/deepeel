@@ -299,7 +299,7 @@ static inline uint32_t rsize(DpMachine *m) { return m->ram_size ? m->ram_size : 
 static inline uint32_t raddr(DpMachine *m, uint32_t i) { return m->ram_addr ? m->ram_addr(m, i) : i; }
 // the byte of RAM index i: straight from the platform's contiguous view when it has one, else through fetch
 static inline uint8_t rbyte(DpMachine *m, const uint8_t *view, uint32_t i) { return view && i < m->ram_view_len ? view[i] : m->fetch(m, raddr(m, i)); }
-#define RAMREAD_BLOCK 12u
+#define RAMREAD_BLOCK 8u   // one mark per 256 bytes; the scan tests eight marks at once
 
 // Per-site tables and the worker state, shared by core.c, core_sites.c and core_workers.c
 // A3: per-site tables (visits, capped, rng) keyed on the ROM index (bank-aware), folded when the ROM exceeds the table

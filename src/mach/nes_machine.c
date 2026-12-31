@@ -21,9 +21,13 @@ typedef struct {
     int skip;          // operand-byte reads still to ignore for the running instruction
     uint8_t dmc_addr, dmc_len;   // $4012 / $4013 as last written (B11: the DMC sample DMA is a hardware copy)
 } NesMachWrap;
+// out of line: the error buffer would give every fetch a stack frame and a canary check
+static __attribute__((noinline, cold)) void nes_open_lazy(NesMachWrap *w) {
+    char err[64]; w->m = dp_nesmach_open(w->img, w->img_size, w->mapper, err, sizeof err);
+}
 static DpNesMach *nes_impl(DpMachine *m) {
     NesMachWrap *w = m->impl;
-    if (!w->m && w->img) { char err[64]; w->m = dp_nesmach_open(w->img, w->img_size, w->mapper, err, sizeof err); }
+    if (__builtin_expect(!w->m && w->img, 0)) nes_open_lazy(w);
     return w->m;
 }
 
@@ -40,6 +44,11 @@ static unsigned nes_domains(DpMachine *m, DpDomain *out, unsigned max) {
     unsigned n = 0; const uint8_t *d; uint32_t l; const char *nm;
     while (n < max && (nm = dp_nesmach_domain(nes_impl(m), n, &d, &l))) { out[n].name = nm; out[n].data = d; out[n].len = l; n++; }
     return n;
+}
+// the 2 KiB of work RAM sit at indices 0..$7FF: the kernel hashes them without a fetch per byte
+static const uint8_t *nes_ram_view(DpMachine *m) {
+    const uint8_t *data; uint32_t len;
+    return dp_nesmach_domain(nes_impl(m), 0, &data, &len) ? data : NULL;
 }
 static uint8_t nes_fetch(DpMachine *m, uint32_t a) { return dp_nesmach_read(nes_impl(m), a); }
 static int64_t nes_rom_index(DpMachine *m, uint32_t a) { return dp_nesmach_rom_index(nes_impl(m), a); }
@@ -208,6 +217,7 @@ DpMachine *dp_machine_nes(const uint8_t *rom, size_t size, int mapper, char *err
     m->input_bits = 0xFF;   // d-pad, A, B, Start, Select
     m->domains = nes_domains;
     m->work_ram_base = 0; m->work_ram_len = 0x800u;
+    m->ram_view = nes_ram_view; m->ram_view_len = 0x800u;
     m->cov_windows = mapper ? 2 : 0;   // the last bank also shows through the switchable window
     m->bank_shift = 14; m->code_base = 0x8000u; m->bank_window = 0x8000u; m->fixed_high = 1;   // C3/B8: 16 KiB PRG windows, the last bank fixed high
     m->save_ram_base = 0x6000u; m->save_ram_len = 0x2000u;

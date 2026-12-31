@@ -94,6 +94,7 @@ uint64_t cell_key(const DpCoreConfig *cfg, const uint8_t *ramread, DpMachine *m,
         // the read-set is sparse: skip 8 bytes at a time while they are all zero (this scan runs under the shared lock at every fork)
         for (uint32_t a = 0, rn = rsize(m); a < rn && n < 4096; ) {
             uint64_t w;
+            if (!(a & ((8u << RAMREAD_BLOCK) - 1)) && rn - a >= (8u << RAMREAD_BLOCK)) { memcpy(&w, ramread + rn + (a >> RAMREAD_BLOCK), 8); if (!w) { a += 8u << RAMREAD_BLOCK; continue; } }
             if (!(a & ((1u << RAMREAD_BLOCK) - 1)) && !ramread[(size_t)rn + (a >> RAMREAD_BLOCK)]) { a += rn - a > (1u << RAMREAD_BLOCK) ? 1u << RAMREAD_BLOCK : rn - a; continue; }
             if (rn - a >= 32) { uint64_t q[4]; memcpy(q, ramread + a, 32); if (!(q[0] | q[1] | q[2] | q[3])) { a += 32; continue; } }
             if (rn - a >= 8) { memcpy(&w, ramread + a, 8); if (!w) { a += 8; continue; } }
