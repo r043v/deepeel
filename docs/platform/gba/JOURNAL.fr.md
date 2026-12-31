@@ -2389,3 +2389,7 @@ Premier écart durable : lecture 3876, palette `0x05000000`, sans relevé manuel
 (tmpfs), la source était coupée au milieu d'une instruction, puis les 541 unités du lot étaient recompilées
 une à une : 0,2 M pas/s au lieu de 1,5. Le répertoire suit maintenant `TMPDIR`, et une écriture ratée est
 signalée et abandonne le lot.
+
+Les blocs sont désormais compilés en `-O1` : sur 1 M pas (un jeu, `--jobs 1`), 45,7 s en `-O2`, 35,2 s en
+`-O1`, 43,5 s en `-O0`, couverture identique (naturels 5054, forcés 2880). La compilation C prenait 66 % des
+cycles en `-O2`.

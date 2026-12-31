@@ -84,7 +84,7 @@ Module compile(const std::vector<Unit *> &batch) {
             rmdir(dir.c_str());
             return m;
         }
-        const char *args[] = {DP_CC, "-std=gnu11", "-O2", "-fPIC", "-shared", "-fno-semantic-interposition", "-fno-plt",
+        const char *args[] = {DP_CC, "-std=gnu11", "-O1", "-fPIC", "-shared", "-fno-semantic-interposition", "-fno-plt",
                               "-fno-asynchronous-unwind-tables", "-fno-stack-protector",
                               "-I" DP_GBA_NATIVE_INC "/gba/runtime", "-I" DP_GBA_NATIVE_INC "/common/runtime",
                               source.c_str(), "-o", module.c_str(), "-Wl,-Bsymbolic", nullptr};
