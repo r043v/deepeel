@@ -78,7 +78,11 @@ Le prototype hors dépôt valide la plage SDRAM une fois par transfert multiple.
 Sur j59 1801–2200, la médiane passe de 14,324 à 13,984 milliards d’instructions
 hôte (−2,37 %), à événements et médias identiques.
 
-Prochaine action — intégrer la validation de plage SDRAM dans le port AOT GP32 et vérifier j59, j58 et les trois ZPK.
+Intégration m0boy `33f7cd1c` validée sur j59, j58 et trois ZPK. Sur j59
+1801–2200, la médiane passe de 14,324 à 14,011 milliards d’instructions
+hôte (−2,18 %). Les 420 864 contrôles de limites réussissent.
+
+Prochaine action — profiler j59 1801–2200 avec deux périodes de perf record pour localiser le principal coût restant après validation de plage SDRAM.
 
 ### Historique des contrôles du 28 décembre
 

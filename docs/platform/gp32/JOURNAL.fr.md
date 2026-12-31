@@ -1313,3 +1313,34 @@ A (port) 14 323 640 388, 14 324 844 848, 14 323 626 295.
 B (prototype) 13 984 006 404, 13 983 945 036, 13 984 479 449.
 Médiane −2,37 %, section text +1 728 octets. Médias et vblanks identiques
 sur les six passes. Aucun code moteur publié. j58 et ZPK non rejoués.
+
+### 31 décembre 2026 — Étape 14, intégration de la validation de plage SDRAM
+
+Après pull --ff-only, memscan `c747a0f1`, m0boy `60d11060` puis `33f7cd1c`.
+Le cœur commun propose deux opérations facultatives, validation de plage
+et transfert direct d’un mot. Le port AOT GP32 fournit les deux dans
+arm920t_v4t.inc. Si la plage échoue, chaque mot suit le chemin initial.
+La section text de j59 passe de 5 564 137 à 5 565 545 octets, soit
+320 octets de moins que le prototype dont le code était directement
+dans la boucle du cœur commun.
+
+Sous /tmp/j59 avec SDL factice, `bash ranged/run` reconstruit uniquement
+les cinq replay (-j2), puis GP32_VERIFY_MEDIA=1, DEEPEEL_EVLOG et
+build/deepeel desync evdiff donnent les résultats suivants.
+
+- j59 1801–1812 puis 1801–2200, 1 002 puis 33 506 événements identiques
+  au port précédent, 24 puis 800 événements audio et image identiques
+  à l’interpréteur (--no-pc), sans décalage. Médias et vblanks identiques.
+  2 512 252 puis 100 971 817 pas, zéro repli, zéro exception.
+- j58 499 événements, Dyhard, Dungeon and Guarder et Little Wizard
+  1 460 chacun, tous identiques. Replis inchangés (0, 3 932, 206, 0),
+  aucune exception. cmp valide médias, pixels, SDRAM, vblanks, EEPROM
+  et empreintes de carte disponibles.
+- `cc -O1 -I"$M/targets/gp32/runtime" ranged/bounds.c -o ranged/bounds && ranged/bounds`
+  avec gp32_direct_span extrait du code intégré, 420 864 cas réussis.
+  `cmake --build build --target test_armv4t_exec test_arm920t test_s3c2400_port -j2`
+  puis exécution des trois tests de build/runtime réussie.
+- `bash ranged/bench`, perf stat instructions:u, ordre A B B A A B.
+  A avant 14 324 012 252, 14 323 405 688, 14 323 511 239.
+  B après 14 011 120 048, 14 013 047 784, 14 011 221 735.
+  Médiane −2,18 %, médias et vblanks identiques sur les six passes.
