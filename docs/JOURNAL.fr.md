@@ -3,6 +3,11 @@
 Notes communes à plusieurs plateformes, de la plus ancienne à la plus récente. Les notes propres à une plateforme vont dans
 `platform/<plateforme>/JOURNAL.fr.md`. Les chiffres sont des observations de l'outil, pas des mesures de matériel.
 
+## 2026-12-31 — Campagne : image figée signalée
+
+La légende d’une tuile dit « wait » tant que le processus n’a rien publié et « still Ns » quand son compteur de trames
+n’avance plus depuis 3 s, à la place de la cadence.
+
 ## 2026-12-30 — suite complète : 371 tests, six échecs levés
 
 Première suite entière depuis la réparation du build : 365 réussis, 6 échecs.

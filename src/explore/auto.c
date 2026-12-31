@@ -1026,12 +1026,25 @@ static int read_tile(Task *t, LiveFrame *lf) {
     live_release(b);
     return lf->px != NULL;
 }
+static double mono_ms(void) { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return ts.tv_sec * 1e3 + ts.tv_nsec * 1e-6; }
 // emulated frames per second of a child, from the frame counter it publishes, averaged over one second
 static unsigned live_fps(Task *t, uint64_t frame) {
     struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); double now = (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
     if (!t->fps_t || frame < t->fps_frame) { t->fps_t = now; t->fps_frame = frame; t->fps = 0; }
     else if (now - t->fps_t >= 1.0) { t->fps = (unsigned)((double)(frame - t->fps_frame) / (now - t->fps_t) + 0.5); t->fps_t = now; t->fps_frame = frame; }
     return t->fps;
+}
+// The rate part of a tile caption. A picture whose frame counter stopped says for how long, so that an old image
+// is not read as a running one; "wait" is a child that has published nothing yet.
+static const char *live_rate(Task *t, const LiveFrame *lf, const char *unit, char *buf, size_t n) {
+    if (!lf->px) return "wait";
+    const unsigned fps = live_fps(t, lf->frame);
+    const double now = mono_ms();
+    if (!t->moved_ms || lf->frame != t->moved_frame) { t->moved_ms = now; t->moved_frame = lf->frame; }
+    const double still = (now - t->moved_ms) / 1000.0;
+    if (still >= 3.0) snprintf(buf, n, "still %.0fs", still);
+    else snprintf(buf, n, "%u%s", fps, unit);
+    return buf;
 }
 // Coverage map renderer: the stats pass and the map pixels (a walk of the whole ROM) run in their own thread, so the
 // window thread only copies the last finished image.  Re-run when the union moved, the size changed, or every 5 s.
@@ -1057,7 +1070,6 @@ static void *map_render_main(void *arg) {
     }
     return NULL;
 }
-static double mono_ms(void) { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return ts.tv_sec * 1e3 + ts.tv_nsec * 1e-6; }
 static char campaign_phase[96];
 static int phase_busy;
 static int g_play_btn_x = -1, g_play_btn_y = -1;
@@ -1200,11 +1212,11 @@ static DpLiveWinStatus draw_live(const Union *un, const char *name, time_t t_sta
             Task *t = g->film; int att = !strcmp(t->ph, "attract");
             const char *b = "power-on"; if (t->movie < (int)nm) { b = strrchr(mv[t->movie].path, '/'); b = b ? b + 1 : mv[t->movie].path; }
             if (f[0].px) dp_canvas_tile(c, tx, ty, tw, th, f[0].px, (int)f[0].w, (int)f[0].h);
-            unsigned long long fr = f[0].px ? (unsigned long long)f[0].frame : 0; unsigned fps = f[0].px ? live_fps(t, f[0].frame) : 0;
+            unsigned long long fr = f[0].px ? (unsigned long long)f[0].frame : 0; char rbuf[24]; const char *rate = live_rate(t, &f[0], " fps", rbuf, sizeof rbuf);
             snprintf(l, sizeof l, "%.40s", b); tile_caption(c, tx + 2, ty + th + 3, tw, l, 0xffc8c8d0u);
-            if (t->kind == K_BOOT) snprintf(l, sizeof l, "attract (no input)  frame %llu  %u fps", fr, fps);
-            else if (att) snprintf(l, sizeof l, "movie over, no input  frame %llu  %u fps", fr, fps);
-            else snprintf(l, sizeof l, "%llu/%u  %u%%  %u fps", fr, mv[t->movie].frames, mv[t->movie].frames ? (unsigned)(100ull * fr / mv[t->movie].frames) : 0u, fps);
+            if (t->kind == K_BOOT) snprintf(l, sizeof l, "attract (no input)  frame %llu  %s", fr, rate);
+            else if (att) snprintf(l, sizeof l, "movie over, no input  frame %llu  %s", fr, rate);
+            else snprintf(l, sizeof l, "%llu/%u  %u%%  %s", fr, mv[t->movie].frames, mv[t->movie].frames ? (unsigned)(100ull * fr / mv[t->movie].frames) : 0u, rate);
             tile_caption(c, tx + 2, ty + th + 13, tw, l, 0xff96c8ffu);
             if (t->kind == K_MOVIE) { snprintf(l, sizeof l, "source: %.24s%s", mv[t->movie].emu, mv[t->movie].rom[0] ? " | on its own ROM" : ""); tile_caption(c, tx + 2, ty + th + 23, tw, l, 0xffd0b060u); }
             continue;
@@ -1217,15 +1229,15 @@ static DpLiveWinStatus draw_live(const Union *un, const char *name, time_t t_sta
             play_hits[play_count++] = (PlayHit){tx + (j & 1) * hw, ty + (j >> 1) * hh, hw, hh, t};
             char from[24]; if (t->snap[0]) snprintf(from, sizeof from, "%u", t->frame); else snprintf(from, sizeof from, "boot");
             if (t->pass) snprintf(from + strlen(from), sizeof from - strlen(from), " p%u", t->pass + 1);
-            const unsigned fps = f[j].px ? live_fps(t, f[j].frame) : 0u;
+            char rbuf[24]; const char *rate = live_rate(t, &f[j], "f", rbuf, sizeof rbuf);
             if (t->kind == K_SCOUT)
-                snprintf(l, sizeof l, "scout %lds %uf", (long)(time(NULL) - t->t0), fps);
+                snprintf(l, sizeof l, "scout %lds %s", (long)(time(NULL) - t->t0), rate);
             else if (t->targeting)
-                snprintf(l, sizeof l, "%s @%zx %uf", t->kind == K_FORK ? "fork" : t->kind == K_SPLICE ? "film" : t->kind == K_IDLE ? "idle" : "rand",
-                         (t->target - 1) * CAMP_TARGET_BLOCK, fps);
-            else if (t->kind == K_FORK) snprintf(l, sizeof l, "fork %s %zuq %uf", from, t->queued, fps);
-            else if (t->kind == K_IDLE) snprintf(l, sizeof l, "idle %s %uf", from, fps);
-            else snprintf(l, sizeof l, "%s %s %u/%u %uf", t->kind == K_SPLICE ? "film" : "rand", from, t->rnd_done < t->rnd_total ? t->rnd_done + 1 : t->rnd_done, t->rnd_total, fps);
+                snprintf(l, sizeof l, "%s @%zx %s", t->kind == K_FORK ? "fork" : t->kind == K_SPLICE ? "film" : t->kind == K_IDLE ? "idle" : "rand",
+                         (t->target - 1) * CAMP_TARGET_BLOCK, rate);
+            else if (t->kind == K_FORK) snprintf(l, sizeof l, "fork %s %zuq %s", from, t->queued, rate);
+            else if (t->kind == K_IDLE) snprintf(l, sizeof l, "idle %s %s", from, rate);
+            else snprintf(l, sizeof l, "%s %s %u/%u %s", t->kind == K_SPLICE ? "film" : "rand", from, t->rnd_done < t->rnd_total ? t->rnd_done + 1 : t->rnd_done, t->rnd_total, rate);
             tile_caption(c, tx + 2 + (j & 1) * hw, ty + th + 3 + (j >> 1) * 10, hw, l, t->targeting ? 0xffe6a8ffu : t->kind == K_SPLICE ? 0xff96ffc8u : t->kind == K_FORK ? 0xffffc896u : 0xffc8c8d0u);
         }
     }

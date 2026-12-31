@@ -25,6 +25,7 @@ typedef struct {
     char dir[1100], live[1150], log[1150], rep[1150], shot[1150], lfr[1150];
     int shrink;                    // times it was killed over the RSS cap and re-queued with half the queue
     uint64_t fps_frame; double fps_t; unsigned fps;   // live window: emulated frames per second of this child
+    uint64_t moved_frame; double moved_ms;           // live window: last published frame and when it changed
     int done; time_t over_t;       // when the RSS ceiling was first hit (SIGINT, then SIGKILL after 15 s)
     int cut;                       // ended by the campaign's stop: saved as pending
     char ph[12]; unsigned rnd_done, rnd_total; size_t queued;   // from <lfr>.st: current phase, random runs, states queued in the child
