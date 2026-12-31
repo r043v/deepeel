@@ -1049,3 +1049,11 @@ identiques). `all` et `foreach` restent en Lua : ils rappellent du code de la ca
 - Film entier de Celeste : écran identique, gain de 0,1 % seulement (le jeu les appelle peu).
 - Correctif au passage : un profil compte de nouveau tous les accès (chemins directs des champs) et les collectes des
   compactages ; `tests/pico8_sites.py` repasse.
+
+## 2026-12-31 — P05 clos : deux émissions au choix
+
+`m0recomp cart --meta-precise` produit la traduction générique (l'oracle), consignée dans `src/p8_config.h` ; le mode
+spécialisé reste le défaut. Le code produit est identique à celui de `P8C_GENERIC=1`. L'analyse des blocs et des types
+demandée par l'étape est déjà dans `p8c.c`, et le générateur de programmes à graine (`tests/pico8_random.py`, 60
+cartouches identiques à femto8) la contrôle. Une représentation intermédiaire séparée n'est pas écrite : les
+spécialisations actuelles n'en ont pas besoin.
