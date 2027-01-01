@@ -25,12 +25,12 @@ aucune ne change la cadence des lignes, du NMI ou du DMA. Les 13 tests NES de de
 | 12 | Gris et emphasis à l'image | confirmé | à faire (rendus et shader ; la lecture `$2007` en gris est faite) |
 | 13 | OAMADDR non remis à 0 | confirmé | remise à 0 corrigée ; départ d'évaluation depuis OAMADDR non fait |
 | 14 | DMC DMA, DMA OAM 513/514 | confirmé | non changé (temporisation) |
-| 15 | `$4017` et IRQ de trame | confirmé | non changé : l'APU n'est avancé qu'au rendu du son, une IRQ exige de le cadencer avec le CPU |
+| 15 | `$4017` et IRQ de trame | confirmé | corrigé : séquenceur de trame cadencé par ligne CPU, `$4017`, drapeau IRQ de trame et `$4015` ; précision à la ligne, pas au cycle (test `nes_fidelity`) |
 | 16 | Opcodes non officiels | confirmé | corrigés dans l'interpréteur ; les instables n'ont que longueur et cycles |
 | 17 | Délai d'IRQ après CLI/PLP | confirmé | non changé (temporisation) |
 | 18 | BRK empile PC+1 | confirmé | corrigé |
 | 19 | Reset logiciel efface A/X/Y | confirmé, effet pratique nul : `nes6502_reset` ne sert qu'à l'allumage | non changé |
-| 20 | Mixeur linéaire écrêté, APU non cadencé sur le CPU | confirmé | mixeur corrigé ; cadencement à faire (sans rendu son, les longueurs n'avancent pas) |
+| 20 | Mixeur linéaire écrêté, APU non cadencé sur le CPU | confirmé | corrigé : mixeur, et compteurs de longueur cadencés sur le temps CPU, avec ou sans rendu du son ; enveloppes et balayages restent avancés au rendu |
 | 21 | Miroir piloté par le mapper absent | confirmé | à faire (m0boy + pont deepeel) |
 | 22–24 | IRQ MMC3, MMC5, MMC1 incomplets | non revérifiés en détail | à faire |
 | 25 | Conflits de bus | non revérifié en détail | à faire |

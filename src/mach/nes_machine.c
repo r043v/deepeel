@@ -306,7 +306,8 @@ static int nes_irq_alt(void *user, DpMachine *m, unsigned delay, uint8_t *save) 
     if (ok) {
         m->save(m, save);
         *dp_nesmach_state_nmi_edge(save) = (uint8_t)nmi;
-        *dp_nesmach_state_irq_line(save) = (uint8_t)!nmi;   // the NMI edge outranks: only one line re-raised
+        // the NMI edge outranks: only one line re-raised, with the sources it had
+        *dp_nesmach_state_irq_line(save) = nmi ? 0 : *dp_nesmach_state_irq_line(tmp);
     }
     m->load(m, tmp);
     free(tmp); free(off);

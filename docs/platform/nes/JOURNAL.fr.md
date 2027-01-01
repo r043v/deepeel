@@ -764,3 +764,12 @@ Défaut d'audit 31, confirmé puis corrigé. Une UxROM de 32 Kio ignorait les é
 recompilé, pont deepeel qui la refusait), et une image de 48 Kio masquait le numéro avec `banques - 1`. Le numéro est
 désormais replié sur les banques présentes et la cartouche de 32 Kio commute. Cas synthétiques dans `nes_fidelity`,
 `test_nes_e2e.py` (interpréteur contre précis) et `test_nes` ; aucune ROM réelle essayée.
+
+## 2027-01-02 — IRQ de trame et compteurs de longueur (audit 15 et 20)
+
+L'APU de m0boy avance son séquenceur de trame à chaque ligne CPU : compteurs de longueur, `$4017` (4 ou 5 pas,
+inhibition), IRQ de trame lue et acquittée par `$4015`. `irq_line` est un masque (cartouche, APU). Le mode précis
+recompilé servait à tort une IRQ sans le délai d'une instruction après `CLI`/`PLP` : le dispatcheur interprète
+désormais cette instruction. Conséquence visible : un programme qui fait `CLI` sans écrire `$4017` reçoit l'IRQ de
+trame, comme sur la console. Dans deepeel, la position du séquenceur est exclue de l'empreinte d'état et une IRQ APU
+masquée par I ne provoque pas de fourche.

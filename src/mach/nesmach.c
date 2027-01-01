@@ -185,7 +185,7 @@ static void regs_write(const DpNesMach *d, DpNesMapRegs *r, unsigned a, unsigned
                 if (!(a & 1)) r->v[10] = (uint8_t)v;   /* $C000: reload latch */
                 else r->v[13] = 1;                     /* $C001: reload on the next line */
             } else {
-                if (!(a & 1)) { r->v[12] = 0; machine.cpu.irq_line = 0; }   /* $E000: disable + ack */
+                if (!(a & 1)) { r->v[12] = 0; machine.cpu.irq_line &= (uint8_t)~NES_IRQ_MAPPER; }   /* $E000: disable + ack */
                 else r->v[12] = 1;                     /* $E001: enable */
             }
         }
@@ -379,7 +379,13 @@ void dp_nesmach_set_sp(unsigned sp) { machine.cpu.s = (uint8_t)sp; }
 
 /* the mapper IRQ line (MMC3 scanline counter) alongside the NMI edge: what a
  * DpMachine.irq_alt fork suppresses for `delay` instructions */
-unsigned dp_nesmach_irq_pending(const DpNesMach *d) { (void)d; return machine.cpu.irq_line; }
+unsigned dp_nesmach_irq_pending(const DpNesMach *d) {
+    (void)d;
+    /* the APU frame IRQ is raised from reset on: a program that keeps it
+     * masked never takes it, so there is no delivery to delay */
+    if (machine.cpu.p & NES_P_I) return machine.cpu.irq_line & NES_IRQ_MAPPER;
+    return machine.cpu.irq_line;
+}
 uint8_t *dp_nesmach_state_irq_line(void *buf) {
     return (uint8_t *)buf + offsetof(nes_t, cpu) + offsetof(nes6502_t, irq_line);
 }
@@ -429,7 +435,7 @@ uint64_t dp_nesmach_run(DpNesMach *d, uint64_t max_steps) {
             if (r->v[12] && machine.line < 240u && machine.line != r->v[14]) {   // one count per visible line
                 r->v[14] = (uint8_t)machine.line;
                 if (r->v[13]) { r->v[11] = r->v[10]; r->v[13] = 0; }   // $C001: reload on the next line
-                else if (r->v[11] && !--r->v[11]) machine.cpu.irq_line = 1;
+                else if (r->v[11] && !--r->v[11]) machine.cpu.irq_line |= NES_IRQ_MAPPER;
             }
         }
         /* the frame boundary is the vblank (see NES_FRAME_EDGE): on_frame once
@@ -500,7 +506,9 @@ uint64_t dp_nesmach_state_hash(const void *buf) {
     size_t size = (size_t)nes_state_bytes();
     for (size_t i = 0; i < size; i++) {
         if ((i >= dp_nesmach_off_cycles && i < dp_nesmach_off_cycles + 4) ||
-            (i >= dp_nesmach_off_frames && i < dp_nesmach_off_frames + 4))
+            (i >= dp_nesmach_off_frames && i < dp_nesmach_off_frames + 4) ||
+            /* the APU frame sequencer's position: a clock too */
+            (i >= offsetof(nes_t, apu.seq_pos) && i < offsetof(nes_t, apu.seq_pos) + 2))
             continue;
         h = (h ^ b[i]) * 0x100000001b3ull;
     }
@@ -627,7 +635,8 @@ uint64_t dp_nesmach_state_ctx_hash_live(const void *buf, unsigned ram_pages, uns
     }
     if (io_mask & DP_NES_LIVE_OTHER) {  // APU / $4015 readers
         const uint8_t *apu = b + offsetof(nes_t, apu);
-        for (size_t i = 0; i < sizeof(nes_apu_t); i++) h = (h ^ apu[i]) * 0x100000001b3ull;
+        for (size_t i = 0; i < sizeof(nes_apu_t); i++)
+            if (i - offsetof(nes_apu_t, seq_pos) >= 2u) h = (h ^ apu[i]) * 0x100000001b3ull;
     }
     return h;
 }
