@@ -689,3 +689,14 @@ payé d'avance abandonné : le gain apparent (28 % sur Illusion of Time, 32 % su
 `desync ports A B` compare désormais deux traces de ports sans tenir compte du temps. Sur ce blocage, il remonte
 seul l'arrêt des écritures du 65816 après `p0 f0` (trame 385), le `00` attendu, et une première différence des
 réponses du pilote sur `p3` dès la trame 90.
+
+## 2027-01-01 — runtime SNES : correctifs de fidélité matérielle (m0boy)
+
+Profil matériel seulement (le profil snes9x et le portage répondent d’emblée, sans compter les cycles) : latence
+du multiplicateur et du diviseur, manette décalée pendant la lecture automatique, IRQ verticale seule à H=2,5,
+écriture de `$4200` qui annule la comparaison en cours, taille de mosaïque appliquée à la fin du bloc. Communs :
+SRAM jusqu’à 128 Kio et pile des cartes SA-1 / SuperFX dans l’hôte PC. Le bloc de mosaïque se réarme aussi quand la
+ligne revient en arrière : en overscan la ligne 0 n’est jamais rendue, et Dr. Mario perdait son décor.
+
+Comparaison sur les ROM locales (3000 trames) : seul Star Ocean change (236 cycles de plus, image et son
+identiques) ; l’ancien placement de l’IRQ verticale redonne exactement l’ancien relevé.
