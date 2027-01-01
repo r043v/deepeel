@@ -1,6 +1,6 @@
 # PICO-8 — Plan de remplacement total de femto8 (Lua → C direct)
 
-Décidé par le propriétaire le 1er janvier 2027. État : **F0 figée sur le corpus disponible, F1 validée sur le corpus disponible, F2 à faire**. Voir [audit du C émis, mesures et tests](AUDIT-FEMTO8.fr.md).
+Décidé par le propriétaire le 1er janvier 2027. État : **F0 figée sur le corpus disponible, F1 validée sur le corpus disponible, F2 validée sur hôte, F3 à faire**. Voir [audit du C émis, mesures et tests](AUDIT-FEMTO8.fr.md).
 
 Le jeu actuel est déjà compilé en C sans interpréteur. La nouvelle chaîne doit aussi supprimer le coût dynamique évitable dans le jeu. Les deux objectifs se vérifient séparément.
 
@@ -90,6 +90,8 @@ Texte `.p8` (sections et `#include`), `.p8.png` (stéganographie, PNG via zlib o
 Nombres 16.16 (décimaux, hexadécimaux et binaires, avec partie fractionnaire), `!=`, affectations composées, `\`, `^^`, `<<>`, `>><`, `>>>`, `@ % $`, `?`, glyphes P8SCII, `if` et `while` courts (qui dépendent de la fin de ligne).
 
 **Contrôle :** un cas de test par construction, y compris les cas ambigus (`%`, fin de ligne, `?`).
+
+[Validée sur hôte](JOURNAL.fr.md#f2) avec `python3 -B tests/pico8_lex.py --witness` (sans `--witness`, le test ne dépend pas de femto8).
 
 ### F3 — Analyseur vers arbre syntaxique
 

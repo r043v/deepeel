@@ -1411,3 +1411,18 @@ ctest --test-dir output/pico8/build -R '^pico8_native_end_to_end$' --no-tests=er
 - Régressions texte et PNG F1a/b vertes, 48 cas historiques reproduits, fautes DSY4 localisées à la trame 302, test de bout en bout avec cache PlatformIO accessible réussi en 13,90 s. Avertissements historiques k_inc et k_dec sur Practice Mod.
 - Validation limitée au corpus disponible, sans jeu réel au format classique. Les sources compressées contenant un NUL sont refusées pour éviter une troncature par la chaîne C. Les données brutes s’arrêtent au premier NUL. Pas de garantie de détection des modifications qui restent syntaxiquement valides. Suite F2, isoler le lexer et tester d’abord les littéraux 16.16 sur leurs frontières.
 - Reprise et revalidation le même jour par un second agent, depuis deepeel 6cff075b et m0boy 1a5725b2. Build neuf clang sans LTO (`-DM0BOY_LTO=OFF`, `-j2`) dans un dossier désigné par la nouvelle variable `PICO8_WORK` (défaut inchangé, `output/pico8`). Les six commandes ci-dessus réussissent : 30 fichiers identiques, 14 refus, 28 refus PNG, 48 cas historiques, fautes à la trame 302, bout en bout 13,88 s avec les firmwares META et Pokitto. Aucun écart avec les résultats annoncés.
+
+<a id="f2"></a>
+## 1er janvier 2027 — F2, lexer du dialecte
+
+Depuis deepeel (commit F1c), m0boy 1a5725b2. Nouveau `p8_lex.c`/`p8_lex.h` dans m0boy, écrit d'après le manuel PICO-8, le manuel Lua 5.2 et le comportement observé de l'ancien compilateur utilisé en boîte noire (`tests/pico8_lex_witness.c`). Aucune source de femto8 ouverte pour ce travail. Pas encore relié à p8c : il le sera avec l'analyseur (F3).
+
+```bash
+export PICO8_WORK=/run/media/m/Windows/nights/build/pico-work
+python3 -B tests/pico8_lex.py --witness
+python3 -B tests/pico8_lex.py --witness --seed 2
+```
+
+- Comportements repris du témoin : pas d'exposant ; littéral décimal arrondi en double puis tronqué en 16.16 (`0.99999999999999999999` vaut 1, au-delà de 2^47 le résultat vaut 0), partie entière modulo 65536 ; littéraux hexadécimaux et binaires exacts, tronqués ; `\* \# \- \| \+ \^` valent 1 à 6 ; octets 16 à 31 et 127 à 255 lettres d'identifiant ; commentaires `//` sans forme longue ; `!=` équivalent à `~=`.
+- Contrôle : 13 flux de tokens (cas ambigus `%`, `\`, `^^`, `?`, fins de ligne, glyphes), 27 nombres, 9 chaînes, 17 refus avec ligne et colonne, sous ASan et UBSan. Avec témoin, graines 1 et 2 : environ 39 500 littéraux aléatoires d'accord par graine (acceptation, refus et bits) ; 41 sources (39 synthétiques, 2 cartouches locales, préambule compris), 6 714 littéraux identiques et bytecode identique, numéros de ligne compris, après re-sérialisation token par token.
+- Limites : le rôle d'une fin de ligne (`if` et `while` courts, `?`) est seulement signalé par un drapeau sur le token, la grammaire le tranchera en F3. L'octet NUL dans une chaîne est conservé ; la chaîne source vient d'un lecteur qui s'arrête au premier NUL. Aucun changement de firmware, aucun flash.
