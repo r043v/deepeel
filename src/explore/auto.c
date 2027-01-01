@@ -3275,8 +3275,10 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     saved_ok &= save_union(&un, cb);
     if (inference.pid > 0) stop_child(inference.pid, 2);
     inference.pid = 0;
-    if (un.n && (!films_only || (!g_stop && !g_time_hit))) {
-        char outputs[1200]; snprintf(outputs, sizeof outputs, "%s/%s", outdir, name);
+    const int final_report = un.n && (!films_only || (!g_stop && !g_time_hit));
+    const uint64_t reported_player = un.from_player;
+    char outputs[1200]; snprintf(outputs, sizeof outputs, "%s/%s", outdir, name);
+    if (final_report) {
         start_inference(&inference, exe, rom, final_inference, &un, outputs);
         finish_inference(&inference, &un, 1, &reaped_cpu);
     }
@@ -3299,7 +3301,15 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
         }
     }
     g_pl.on = 0; play_stop(&un);   // the player's last discoveries join the union
-    if (g_pl.gen) { save_union(&un, cb); write_png(&un, png, "auto", name); }
+    if (g_pl.gen) {
+        save_union(&un, cb); write_png(&un, png, "auto", name);
+        if (final_report && un.from_player > reported_player) {   // found after the report was written: write it again
+            note("the player added %llu bytes after the report, writing it again\n", (unsigned long long)(un.from_player - reported_player));
+            start_inference(&inference, exe, rom, final_inference, &un, outputs);
+            finish_inference(&inference, &un, 1, &reaped_cpu);
+            save_union(&un, cb);
+        }
+    }
     if (g_pl.padfd >= 0) { close(g_pl.padfd); g_pl.padfd = -1; unlink(g_pl.padf); }
     if (g_pl.display.lfr[0]) {
         char path[1400];

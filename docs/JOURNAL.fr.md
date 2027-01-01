@@ -3,6 +3,11 @@
 Notes communes à plusieurs plateformes, de la plus ancienne à la plus récente. Les notes propres à une plateforme vont dans
 `platform/<plateforme>/JOURNAL.fr.md`. Les chiffres sont des observations de l'outil, pas des mesures de matériel.
 
+## 2027-01-01 — Rapport refait après le joueur
+
+Quand la campagne est finie et que le joueur continue, le `.cov`, `.json` et `.txt` finaux sont réécrits s'il a ajouté des
+octets. Compilé et testé par les tests de campagne sans joueur ; le chemin avec joueur n'a pas été essayé.
+
 ## 2027-01-01 — Session humaine : rejeu écrit sur disque
 
 La session écrit au fil de l'eau `play/session.rec` (état de départ puis une manette par trame) ; le précédent est
