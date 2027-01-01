@@ -2233,12 +2233,22 @@ static void play_tick(const char *exe, const char *rom, const char *outdir, Unio
         g_pl.started = 1;
     }
     int btn = dp_playwin_button();
+    // Unattended check of the player's path (DEEPEEL_PLAY_SCRIPT): F5 once the machine shows frames, then Play is closed.
+    static int scripted;
+    if (getenv("DEEPEEL_PLAY_SCRIPT") && !scripted && g_pl.lf.frame >= 60) { scripted = 1; btn = 2; }
     if (dp_trace_on()) {   // the child answers through its files: the quick save it writes, the frames it publishes
         static long long saved;
         const long long stamp = play_save_stamp();
         if (stamp && stamp != saved) dp_trace("state_written", NULL);
         saved = stamp;
         if (btn) dp_trace("play_command", "\"button\":\"%s\",\"frame\":%llu", btn == 1 ? "load" : btn == 2 ? "save" : btn == 3 ? "mute" : btn == 4 ? "pause" : btn == 5 ? "step" : btn == 7 ? "replay" : "restart", (unsigned long long)g_pl.lf.frame);
+    }
+    if (scripted == 1 && !g_pl.saving && !g_pl.seed_save && !btn) {   // the save was taken by the campaign
+        scripted = 2;
+        dp_playwin_close();
+        g_pl.on = g_pl.started = g_pl.paused = 0;
+        play_stop(un);
+        return;
     }
     if (btn == 3) g_pl.mute = !g_pl.mute;
     if (btn == 4) { g_pl.paused = !g_pl.paused; snprintf(g_pl.msg, sizeof g_pl.msg, g_pl.paused ? "paused" : "resumed"); g_pl.msg_t = time(NULL); }
@@ -3267,6 +3277,11 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                 win_on = status == DP_LIVEWIN_SHOWN || getenv("DEEPEEL_LIVE_DUMP");
                 int x, y;
                 if (!films_only && dp_livewin_click(&x, &y) && play_select(x, y, mv, nm)) g_pl.on = 1;
+                {   // DEEPEEL_PLAY_SCRIPT=<seconds>: open Play that long into the campaign, as a click would, with no player
+                    const char *script = getenv("DEEPEEL_PLAY_SCRIPT");
+                    static int opened;
+                    if (script && !opened && !films_only && time(NULL) - t_start >= atol(script)) { opened = 1; g_pl.cur = 0; g_pl.on = 1; }
+                }
             }
             if (win_on) {
                 const double now_ms = dp_trace_ms();

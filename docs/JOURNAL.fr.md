@@ -3428,3 +3428,5 @@ son fichier de manette, sans fenêtre).
 2027-01-01 : les PNG (cartes et instantanés) sont compressés au niveau 6 au lieu de 9. Sur une carte de campagne : 24 ms au lieu de 118, 58 Ko au lieu de 49.
 
 2027-01-01 : évènement de trace `target` à la fin de chaque run ciblé (octet visé, cible issue d’une table ou d’un trou, octets non résolus du secteur avant et après, cible exploitée ou non).
+
+2027-01-01 : `DEEPEEL_PLAY_SCRIPT=<secondes>` ouvre Play sans joueur, fait F5 puis referme. Sur une campagne Mega Drive de 60 s, l’état sauvegardé entre dans la pile et des lancements en partent.
