@@ -53,6 +53,37 @@ static int wrong_size(void) {
     close(fd);
     return 0;
 }
+
+// A worker restarted in the same slot gets a new block: nothing of the old image shows, and the old writer, still mapped,
+// cannot reach it.  A slow reader holding the block is never waited for: the writer is turned away at once.
+static int restart_and_slow_reader(void) {
+    char token[64];
+    intptr_t owner = 0;
+    DpLiveBuffer *first = live_map(token, 1, &owner);
+    if (!first) return 20;
+    snprintf(token, sizeof token, "%d", dup((int)owner));
+    DpLiveBuffer *old = live_map(token, 0, NULL);
+    if (!old || !live_claim(old)) return 21;
+    old->pixels[0] = 7; old->seq = 5; old->ready = 1;
+    live_release(old);
+    live_unmap(first, owner);
+    DpLiveBuffer *next = live_map(token, 1, &owner);
+    if (!next || next->ready || next->seq || next->pixels[0]) return 22;
+    if (!live_claim(old)) return 23;
+    old->pixels[0] = 9;
+    live_release(old);
+    if (next->pixels[0]) return 24;
+    if (!live_claim(next)) return 25;   // the reader, slow
+    for (int i = 0; i < 1000; i++) if (live_claim(next)) return 26;
+    live_release(next);
+    if (!live_claim(next)) return 27;
+    live_release(next);
+    live_unmap(next, owner);
+    live_unmap(old, 0);
+    // no block (a token that is not a descriptor, as where memfd is missing): the caller is told, and keeps its frame file
+    snprintf(token, sizeof token, "none");
+    return live_map(token, 0, NULL) ? 28 : 0;
+}
 #endif
 
 int main(void) {
@@ -81,6 +112,7 @@ int main(void) {
     live_unmap(reader, owner);
 #ifdef __linux__
     int r = wrong_size();
+    if (!r) r = restart_and_slow_reader();
     if (!r) r = two_processes();
     return r;
 #else
