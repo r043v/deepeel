@@ -1155,6 +1155,22 @@ static int task_state(const Task *t, char *out, size_t cap, unsigned long long *
     return out[0] != 0;
 }
 
+// The map's square under the pointer, said in words (the map's colours are not needed to read it); a click pins it.
+static struct { int x, y, side; size_t n, lo, hi; } g_mapv;
+static void map_detail(DpCanvas *c, const Union *un, int w) {
+    int x, y; size_t lo = g_mapv.lo, hi = g_mapv.hi, a, b;
+    if (dp_livewin_hover(&x, &y) && dp_canvas_covmap_hit(un->n, 0x4000, g_mapv.side, g_mapv.side, x - g_mapv.x, y - g_mapv.y, &a, &b)) { lo = a; hi = b; }
+    if (!hi || hi > un->n) return;
+    const Union part = { .u = un->u + lo, .n = hi - lo, .inf = un->inf + lo, .prov = un->prov + lo, .xpo = un->xpo ? un->xpo + lo : NULL };
+    const CovStats s = union_stats(&part);
+    const struct { const char *name; size_t v; } f[] = { { "code", s.code }, { "data", s.data }, { "proven", s.proven }, { "suspect code", s.scode },
+        { "suspect data", s.sdata }, { "padding", s.pad }, { "other versions", s.xcode + s.xdata }, { "unseen", part.n - s.classified } };
+    char l[240]; int k = snprintf(l, sizeof l, "0x%06zX-0x%06zX:", lo, hi - 1);
+    for (size_t i = 0; i < sizeof f / sizeof *f && k < (int)sizeof l; i++) if (f[i].v) k += snprintf(l + k, sizeof l - (size_t)k, " %s %zu", f[i].name, f[i].v);
+    dp_canvas_rect(c, g_mapv.x, g_mapv.y, w, 11, 0xff000000u);
+    tile_caption(c, g_mapv.x + 2, g_mapv.y + 2, w, l, 0xffffd060u);
+}
+
 // What a click on the tile under the pointer would do, drawn at its top.
 static void hover_line(DpCanvas *c, const Movie *mv, size_t nm) {
     int x, y;
@@ -1268,6 +1284,7 @@ static DpLiveWinStatus draw_live(const Union *un, const char *name, time_t t_sta
         dp_canvas_tile(c, cx, cy, cwid, chei, g_map.done->px, cwid, chei);
     CovStats cs = g_map.cs; size_t block = g_map.block; int have = g_map.have;
     pthread_mutex_unlock(&g_map.mu);
+    g_mapv.x = cx; g_mapv.y = cy; g_mapv.side = maph; g_mapv.n = un->n;
     if (have) {
         double pc = un->n ? 100.0 / (double)un->n : 0.0; long el = (long)(time(NULL) - t_start); int ty0 = cy + chei - COVINFO;
         snprintf(l, sizeof l, "%s  %02ld:%02ld:%02ld  known %.1f%%", name, el / 3600, el / 60 % 60, el % 60, cs.known * pc);
@@ -1336,6 +1353,7 @@ static DpLiveWinStatus draw_live(const Union *un, const char *name, time_t t_sta
         g_play_btn_x = bx; g_play_btn_y = by;
     }
     hover_line(c, mv, nm);
+    map_detail(c, un, mapw);
     DpLiveWinStatus status = dp_livewin_show(c, "deepeel - live coverage");
     dp_canvas_free(c);
     return status;
@@ -2022,6 +2040,12 @@ static long long play_save_stamp(void) {
 // Only use states belonging to the selected task. The worker keeps running.
 static int play_select(int x, int y, const Movie *mv, size_t nm) {
     g_pl.origin[0] = 0;
+    size_t lo, hi;
+    if (dp_canvas_covmap_hit(g_mapv.n, 0x4000, g_mapv.side, g_mapv.side, x - g_mapv.x, y - g_mapv.y, &lo, &hi)) {
+        const int same = lo == g_mapv.lo && hi == g_mapv.hi;   // clicked again: unpinned
+        g_mapv.lo = same ? 0 : lo; g_mapv.hi = same ? 0 : hi;
+        return 0;
+    }
     if (x >= g_play_btn_x && x < g_play_btn_x + 26 && y >= g_play_btn_y && y < g_play_btn_y + 16) return 1;
     for (size_t i = 0; i < play_count; i++) {
         const PlayHit *r = &play_hits[i];
@@ -3214,6 +3238,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                     if (command.kind == CAMP_CMD_RESIZE) dp_livewin_resize(command.a, command.b);
                     else if (command.kind == CAMP_CMD_KEY) dp_livewin_push_key(command.name);
                     else if (command.kind == CAMP_CMD_CLOSE) dp_livewin_push_close();
+                    else if (command.kind == CAMP_CMD_CLICK) dp_livewin_push_click(command.a, command.b);
                     else if (command.kind == CAMP_CMD_BUTTON) {
                         done = g_play_btn_x >= 0 && !g_pl.on;
                         if (done) { dp_trace("button_click", NULL); dp_livewin_push_click(g_play_btn_x + 13, g_play_btn_y + 8); }

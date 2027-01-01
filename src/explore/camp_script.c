@@ -4,7 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-static const char *const names[CAMP_CMD_KINDS] = { "resize", "tile", "key", "close", "button" };
+static const char *const names[CAMP_CMD_KINDS] = { "resize", "tile", "key", "close", "button", "click" };
 
 const char *dp_script_name(int kind) { return kind >= 0 && kind < CAMP_CMD_KINDS ? names[kind] : "?"; }
 
@@ -22,7 +22,7 @@ void dp_script_load(CampScript *s) {
         if (line[0] == '#' || sscanf(line, "%lf %15s %n", &c.at, word, &used) < 2) continue;
         for (c.kind = 0; c.kind < CAMP_CMD_KINDS && strcmp(word, names[c.kind]); c.kind++) {}
         const char *rest = line + used;
-        if ((c.kind == CAMP_CMD_RESIZE && sscanf(rest, "%d %d", &c.a, &c.b) != 2) ||
+        if (((c.kind == CAMP_CMD_RESIZE || c.kind == CAMP_CMD_CLICK) && sscanf(rest, "%d %d", &c.a, &c.b) != 2) ||
             (c.kind == CAMP_CMD_TILE && sscanf(rest, "%d", &c.a) != 1) ||
             (c.kind == CAMP_CMD_KEY && sscanf(rest, "%31s", c.name) != 1) || c.kind == CAMP_CMD_KINDS) {
             fprintf(stderr, "deepeel: ignored campaign script line: %s", line);

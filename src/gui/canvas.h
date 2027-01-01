@@ -30,6 +30,8 @@ int dp_canvas_tile_crop(DpCanvas *c, int cx, int cy, int cw, int ch, const uint3
 size_t dp_canvas_covmap(DpCanvas *c, int cx, int cy, int cw, int ch, const uint8_t *flags, size_t n, size_t bank,
                         const uint8_t *inf, const uint8_t *prov, const uint8_t *xpo);   // suspects (may be NULL): squares nothing observed but inferred/probable are orange; xpo (1 code, 2 data, moved from another ROM version): violet / teal
 int dp_canvas_covmap_width(size_t n, size_t bank, int cw, int ch);   // the width the map above really draws
+// inverse of the map above: the ROM bytes [lo,hi) of the square under (x,y), taken from the cell's corner; 0: no square there
+int dp_canvas_covmap_hit(size_t n, size_t bank, int cw, int ch, int x, int y, size_t *lo, size_t *hi);
 int dp_canvas_save_png(const DpCanvas *c, const char *path);
 // grid of `n` equal tiles inside (w,h): best columns for the aspect (tile_w:tile_h); returns columns, rows
 int dp_canvas_grid(int n, int tile_w, int tile_h, int w, int h, int *rows);

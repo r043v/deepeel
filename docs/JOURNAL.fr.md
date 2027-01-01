@@ -3,6 +3,11 @@
 Notes communes à plusieurs plateformes, de la plus ancienne à la plus récente. Les notes propres à une plateforme vont dans
 `platform/<plateforme>/JOURNAL.fr.md`. Les chiffres sont des observations de l'outil, pas des mesures de matériel.
 
+## 2027-01-01 — Carte : détail d'un carré au survol
+
+Le survol d'un carré de la carte écrit sa plage d'octets et le nombre d'octets par classe ; un clic l'épingle, un
+second clic le relâche. Scripts de campagne : nouvelle commande `click X Y`.
+
 ## 2027-01-01 — Carte de couverture : grandes ROM dans une petite case
 
 Avec une ROM de 4 Mio ou plus et une case d'environ 100 pixels, les carrés de la carte débordaient sur les voisins.

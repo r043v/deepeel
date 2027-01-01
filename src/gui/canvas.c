@@ -130,6 +130,16 @@ int dp_canvas_covmap_width(size_t n, size_t bank, int cw, int ch) {   // the wid
     const MapLayout m = map_layout(n, bank, cw, ch);
     return m.cols * m.per * m.sq + (m.cols - 1) * m.gap;
 }
+int dp_canvas_covmap_hit(size_t n, size_t bank, int cw, int ch, int x, int y, size_t *lo, size_t *hi) {
+    if (!n || !bank || cw < 8 || ch < 8 || x < 0 || y < 0) return 0;
+    const MapLayout m = map_layout(n, bank, cw, ch);
+    const int tile = m.per * m.sq, pitch = tile + m.gap, col = x / pitch;
+    if (col >= m.cols || x % pitch >= tile || y % pitch >= tile) return 0;
+    const size_t b = (size_t)(y / pitch) * m.cols + col, i = (size_t)(y % pitch / m.sq) * m.per + x % pitch / m.sq;
+    if (b >= m.banks || i * m.block >= m.bank || b * m.bank + i * m.block >= n) return 0;
+    *lo = b * m.bank + i * m.block; *hi = *lo + m.block < n ? *lo + m.block : n;
+    return 1;
+}
 size_t dp_canvas_covmap(DpCanvas *c, int cx, int cy, int cw, int ch, const uint8_t *fl, size_t n, size_t bank, const uint8_t *inf, const uint8_t *prov, const uint8_t *xpo) {
     if (!n || !bank || cw < 8 || ch < 8) return 0;
     const MapLayout m = map_layout(n, bank, cw, ch);
