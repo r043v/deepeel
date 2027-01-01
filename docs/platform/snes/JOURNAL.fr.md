@@ -372,3 +372,7 @@ instrumentée de `src/snes_smp.c` d'un projet généré). Part interprétée ave
 `snes_smp_gen_touch` parcourait toutes les plages à chaque écriture en A-RAM (89 % du temps de `smp_write`) : recherche
 dichotomique sur les plages triées, Terranigma 4,87 G → 4,33 G instructions hôte (`perf stat`, 600 trames, Release),
 Actraiser −0,3 %, empreintes identiques.
+
+1er janvier 2027 : profils des trois portages (tableau dans `PLAN-PORTAGE-SON.fr.md`). Essai du rafraîchissement DRAM
+payé d'avance abandonné : le gain apparent (28 % sur Illusion of Time, 32 % sur Terranigma) venait d'un blocage sur
+écran noir au chargement d'une musique ; sur Actraiser, sain, le gain est de 1 %. Aucun changement de code.

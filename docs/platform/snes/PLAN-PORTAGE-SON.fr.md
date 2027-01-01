@@ -450,4 +450,28 @@ Reste : l'IPL `$FFC0+` et les instructions dont l'opérande est réécrit (boucl
 Avec couverture, le portage joue le son plus tôt que le fidèle (attendu sans comptage de cycles) : le témoin du pilote
 traduit est alors le même portage sans `--spx`.
 
-Prochaine action : point 3.
+### Profil après le point 2 (1er janvier 2027)
+
+Instructions hôte, portage avec couverture, Release, 600 trames (`perf`, observations de l'outil) :
+
+| composant | Actraiser | Illusion of Time | Terranigma |
+|---|---|---|---|
+| SPC700 (cœur d'exécution + code traduit) | 15,5 % | 18,6 % | 21,4 % |
+| DSP | 7,3 % | 9,9 % | 9,2 % |
+| vidéo | 37,3 % | 16,6 % | 24,3 % |
+| 65816 traduit | 3,8 % | 4,4 % | 3,5 % |
+| reste (interpréteur 65816, ordonnanceur) | 36,0 % | 50,4 % | 41,6 % |
+
+La ligne SPC700 est le plafond de ce que le point 3 peut gagner ; le DSP reste dans les deux cas.
+
+### Point 3 : non fait
+
+Seul existe le shunt direct des écritures `$2140-$2143`, mesuré sans gain (journal du 31 décembre). Le remplacement
+du dialogue par une API demande de réécrire les trois moteurs musicaux Quintet, un par jeu.
+
+### Sensibilité du portage au temps CPU
+
+Essai non retenu : payer le rafraîchissement DRAM d'avance, au début de chaque tranche, pour ne plus couper la
+fenêtre native. Actraiser est identique (1 % d'instructions en moins). Illusion of Time et Terranigma restent sur un
+écran noir : le 65816 écrit `$F0` sur `$2140` et attend un `$00` que le pilote ne répond jamais. Le portage, qui ne
+vise pas un temps exact, ne devrait pas dépendre de ce point : cause à isoler.
