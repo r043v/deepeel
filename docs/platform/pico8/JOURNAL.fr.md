@@ -1309,3 +1309,36 @@ python3 -Bu tests/pico8_desync.py --contract-only
 - cost.6ltzz8gu, 270 captures, 321 300 trames, 45 scénarios, dix domaines identiques aux références de chaque mode via deepeel desync. Sur les trois scénarios réels, la ventilation ajoute environ 214 instructions par image à game. Conserver F0c.4a pour les totaux, surtout pour les rappels courts.
 - En fast, draw représente 78 % de game sur Celeste varied, 72 % sur held et 81 % sur Practice Mod. Sur held, 208 488 instructions de dessin contre 264 342 en précis. À l’inverse, sur la trame 28 350, pic de game fast, update consomme environ 1,80 million sur 2,11 millions. Cibler les sites de draw pour le débit moyen et les appels et allocations de update pour les pointes. Étudier la suppression de la sélection update60 et des appels vides quand leur absence est prouvée, en préservant les suspensions et les changements dynamiques de rappel.
 - Aucun changement au binaire livré, aucun flash. Suite F0c.4d, isoler conversion et transfert sur META, puis pics mémoire avant F1.
+
+<a id="f0c4d"></a>
+## 1er janvier 2027 — F0c.4d, conversion et transfert META sous gm0
+
+Deepeel bf3be3a7 avec sondes locales, m0boy 73f17d82, gm0 dd475c0, femto8 f9e5097. Depuis deepeel, reprendre les firmwares de F0c.4b, sans les recompiler.
+
+```bash
+python3 -Bu tools/pico8_lcd.py output/pico8/meta.oybmigtl >output/pico8/lcd2.log 2>&1
+d=$(head -1 output/pico8/lcd2.log)
+cp "$d/summary.csv" docs/platform/pico8/F0-lcd.csv
+```
+
+- Instrumentation d’une copie temporaire de gm0 uniquement. Deux premières ancres de démarrage ambiguës refusées, puis sélection de l’entrée SDL native. Premier lot lcd.fvh5uy5q, deuxième lot lcd.0lqgahdl avec décompte des octets SPI. Trois paires de passages par jeu, ordre inversé au deuxième passage. Sans entrée, 120 premières images du jeu, palette écran standard uniquement. Contrôles sur chaque trame de 128 appels de conversion, 32 768 octets et 16 384 pixels dans le deuxième lot.
+- La sonde développe les indices de p8_screen en RGB565 à l’entrée de draw_screen. À l’entrée suivante, elle prélève la zone centrale de 128 × 128 sur l’écran émulé et rétablit l’ordre RVB. Comparaison par deepeel desync du domaine rgb565 entre source et écran puis contre le premier écran fast du même jeu, durée exigée. Le contrôle porte sur l’image achevée, sans détecter un déchirement transitoire.
+- [Cycles du modèle](F0-lcd.csv). conversion additionne les durées de feed jusqu’à l’entrée de m0_lcd_send_rows, préparation et interruptions comprises. display va de draw_screen au dernier pixel, pixels du premier au dernier pixel, period entre deux draw_screen. wire additionne les durées des octets DMA selon le débit SPI modélisé. Ces intervalles se recouvrent. Même agrégation que F0c.4a. gm0 utilise ici 48 000 ticks par ms, indépendamment de la demande d’overclock du projet. Ne pas transposer les durées à la console ni au modèle de P03y.
+- Chaque lot a vérifié 1 440 images sans divergence. Les quatre métriques communes aux deux CSV sont identiques. Celeste fast, 77 834 cycles de conversion, 654 489 de présentation dont 524 288 pour les octets SPI. Practice Mod fast, 79 789 et 656 990 pour le même volume. Piste à mesurer après F0, préparer la ligne suivante pendant le DMA pour réduire les intervalles au prix de 256 octets supplémentaires. La lecture anticipée doit préserver la protection de p8_screen et le partage du bus avec les boutons.
+
+### F0c.4d sur la META physique
+
+META m0boy 2341:804d sur /dev/ttyACM0 hors bac à sable. Flash autorisé par le propriétaire, un seul firmware de test Celeste fast. Depuis deepeel, avec cette console seule.
+
+```bash
+python3 -Bu tools/pico8_lcd_board.py output/pico8/meta.oybmigtl/0/fast >output/pico8/board.log 2>&1
+fw=$(head -1 output/pico8/board.log)/.pio/build/meta/firmware
+python3 ../m0boy/tools/meta-usb.py --port /dev/ttyACM0 flash "$fw.bin"
+# Attendre la fin des 360 présentations puis lire les compteurs figés.
+python3 ../m0boy/tools/meta-usb.py read --elf "$fw.elf" p8_lcd_probe 112 >output/pico8/board-read.log
+python3 -B tools/pico8_lcd_board.py --report output/pico8/board-read.log >docs/platform/pico8/F0-lcd-meta.csv
+```
+
+- lcd-board.r9_vs46c, flash 212 532 octets (+308), RAM 30 544 (+128). Désassemblage de feed vérifié avec arm-none-eabi-objdump -dC. bossac a vérifié les 3 321 pages à partir de 0x4000. Deux premières lectures USB sans réponse, ensuite deux relevés complets identiques par détection automatique. Le firmware instrumenté reste installé.
+- [Trois fenêtres consécutives de 120 présentations](F0-lcd-meta.csv), 46 080 lignes, aucun appui injecté. Réglages CPU 72 et LCD 36, SysTick 70 000 cycles/ms selon OC_MHZ. conversion_ms additionne par image les intervalles SysTick autour de screen_row (au plus un rebouclage par ligne), display_ms couvre le lancement jusqu’au rappel de fin du dernier DMA selon m0_micros. Les moyennes incluent les sondes et les interruptions. Aucune mesure électrique du bus ou de la dalle. peak_cycles et peak_us sont les maxima par image, les positions partent de 1.
+- Médiane des trois moyennes, conversion 1,18645 ms et présentation 13,26997 ms, étendues respectives 0,000125 et 0,000409 ms. Pire présentation 13,276 ms à l’image 214. Conversion incluse dans la présentation, qui chevauche le calcul suivant. Les bornes diffèrent légèrement de gm0. Fidélité des pixels vérifiée uniquement sur émulateur. Ni palette remappée ni mode 60 Hz testés ici. Aucun changement dans les sources du firmware de production. Suite F0c.4e, mesurer piles C et Val et tas.
