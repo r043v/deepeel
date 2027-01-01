@@ -700,3 +700,10 @@ ligne revient en arrière : en overscan la ligne 0 n’est jamais rendue, et Dr.
 
 Comparaison sur les ROM locales (3000 trames) : seul Star Ocean change (236 cycles de plus, image et son
 identiques) ; l’ancien placement de l’IRQ verticale redonne exactement l’ancien relevé.
+
+## 2027-01-01 — ExHiROM et unité arithmétique du SA-1
+
+Deux défauts trouvés à la lecture (m0boy) : en ExHiROM, les bancs `$80-$BF` voyaient la seconde moitié de la cartouche ;
+l'unité de calcul, le lecteur de bits et les compteurs HV du SA-1 répondaient au S-CPU au lieu du SA-1, et le port
+`$230C/$230D` manquait. Corrigés, avec cas dans `test_snes_runtime` (2 tests passent). Aucune cartouche SA-1 ni ExHiROM
+réelle n'a été essayée.
