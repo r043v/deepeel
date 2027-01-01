@@ -21,6 +21,7 @@ int dp_desync_hashdiff(int argc, char **argv);
 int dp_desync_phase(int argc, char **argv);
 int dp_desync_timing(int argc, char **argv);
 int dp_desync_tracecmp(int argc, char **argv);
+int dp_desync_ports(int argc, char **argv);
 int dp_desync_log(int argc, char **argv);
 int dp_desync_hw(int argc, char **argv);
 int dp_desync_spins(int argc, char **argv);

@@ -30,6 +30,7 @@ domaine mémoire, octets, puis ce qui y a mené. Il est extrait de deepeel, qui 
 | `blink` | clignotements et variations d'écran : PPM numérotées (`%u` + plage) ou domaine `image` DSY4 ; alternance une trame sur deux, disparition brève (`--brief N`, défaut 8), fondu/disparition lente périodique ; zones, trames, boîte, part d'écran, durée, référence comparée par fréquence, `--ppm` pour marquer les zones |
 | `first`, `timing` | traces de bus (TSV) au cycle |
 | `trace-cmp`, `cyclediff` | traces d'instructions |
+| `ports A B` | échanges par boîte aux lettres (pilote son, coprocesseur), sans tenir compte du temps : première écriture du CPU qui diffère ou manque, valeurs qu'il lisait, réponses de l'autre processeur |
 | `hw`, `spins` | historique matériel ; boucles d'attente de durée différente |
 | `slips A B` | compteurs de trame tenus par le programme lui-même (trouvés seuls) et trames où un côté prend du retard sur l'autre |
 | `explain SESSION` | origine de la première divergence d'une session de deepeel |

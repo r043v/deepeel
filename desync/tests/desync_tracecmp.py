@@ -90,4 +90,17 @@ def main(exe):
             assert run(exe, *args, offset).returncode == 2
 
 
+        # ports: timing is ignored; the side that stops writing and what it was reading are named
+        head = "R c=1 f=1 p=0 v=aa\nS c=2 f=1 p=0 v=aa\nW c=3 f=1 p=0 v=f0\n"
+        (d / "a.txt").write_text(head + "R f=1 p=0 v=01\nS f=2 p=0 v=00\nR f=2 p=0 v=00\nW f=2 p=0 v=ff\n")
+        (d / "b.txt").write_text("O pc_=5c0\n" + head + "R f=1 p=0 v=01\nR f=1 p=0 v=01\n")
+        r = run(exe, "ports", str(d / "a.txt"), str(d / "b.txt"), "--names", "good,bad")
+        assert r.returncode == 1 and "CPU WRITES DIVERGE after 1 identical" in r.stdout, r.stdout + r.stderr
+        assert "bad: writes nothing more" in r.stdout and "good: p0 01 00" in r.stdout, r.stdout
+        assert "answers on p0 diverge after 1 identical values: good 00 (frame 2), bad ends" in r.stdout, r.stdout
+        (d / "b.txt").write_text((d / "a.txt").read_text().replace("c=3", "c=9").replace("R f=1 p=0 v=01\n", "R f=1 p=0 v=01\n" * 3))
+        r = run(exe, "ports", str(d / "a.txt"), str(d / "b.txt"))
+        assert r.returncode == 0 and "identical over 2" in r.stdout, r.stdout + r.stderr
+
+
 main(sys.argv[1])

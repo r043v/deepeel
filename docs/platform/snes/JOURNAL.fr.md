@@ -376,3 +376,6 @@ Actraiser −0,3 %, empreintes identiques.
 1er janvier 2027 : profils des trois portages (tableau dans `PLAN-PORTAGE-SON.fr.md`). Essai du rafraîchissement DRAM
 payé d'avance abandonné : le gain apparent (28 % sur Illusion of Time, 32 % sur Terranigma) venait d'un blocage sur
 écran noir au chargement d'une musique ; sur Actraiser, sain, le gain est de 1 %. Aucun changement de code.
+`desync ports A B` compare désormais deux traces de ports sans tenir compte du temps. Sur ce blocage, il remonte
+seul l'arrêt des écritures du 65816 après `p0 f0` (trame 385), le `00` attendu, et une première différence des
+réponses du pilote sur `p3` dès la trame 90.
