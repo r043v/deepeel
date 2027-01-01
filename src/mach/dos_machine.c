@@ -194,6 +194,7 @@ static int load_process(Dos *d) {
         }
     }
     if (d->com) memcpy(ram + d->load_base, f, d->load_size);
+    dos_services_timer_vectors(ram);
     d->state.blocks[0] = (DosBlock){ DOS_PSP, end - DOS_PSP };
     d->state.dta_segment = DOS_PSP;
     d->state.dta_offset = 0x80;
@@ -682,6 +683,32 @@ static int dos_run(DpMachine *m) {
     }
     if (result == WS_STEP_UNSUPPORTED) d->stop_opcode = op;
     return result != WS_STEP_UNSUPPORTED;
+}
+
+// Timer IRQ fork: where the program replaced INT 08h or INT 1Ch and lets interrupts in, one state with
+// IRQ0 taken.  The natural path gets no tick, so its run is unchanged.
+int dp_dos_irq_alt(void *user, DpMachine *m, unsigned delay, uint8_t *save) {
+    (void)user;
+    Dos *d = m->impl;
+    if (delay != 1 || d->hle || d->state.stopped || !(d->cpu.flags & 0x200) ||
+        !dos_services_timer_hooked(d->state.ram)) return 0;
+    m->save(m, save);
+    DosState *state = (DosState *)save;
+    Ws cpu = d->cpu;
+    const uint16_t frame[3] = { cpu.flags, cpu.cs, cpu.ip };
+    for (unsigned i = 0; i < 3; ++i) {
+        cpu.reg[4] -= 2;
+        for (unsigned k = 0; k < 2; ++k) {
+            const uint32_t at = dos_address(cpu.ss, (uint16_t)(cpu.reg[4] + k));
+            state->ram[at] = (uint8_t)(frame[i] >> 8 * k);
+            state->overwritten[at / 8] |= 1u << (at % 8);
+        }
+    }
+    cpu.flags &= (uint16_t)~0x300;   // IF and TF
+    cpu.ip = le16(state->ram + 8 * 4);
+    cpu.cs = le16(state->ram + 8 * 4 + 2);
+    memcpy(save + sizeof d->state, (uint8_t *)&cpu + offsetof(Ws, reg), DOS_CPU_STATE);
+    return 1;
 }
 
 static int dos_length(uint8_t op) { return dp_isa_v30mz()->length(op); }

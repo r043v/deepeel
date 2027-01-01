@@ -630,6 +630,7 @@ const DpIsa *dp_isa_v30mz(void);
 /* the WonderSwan backend (src/mach/ws_machine.c): dp_ws_init(data,size) first
  * (src/mach/wsmach.h), one heap Ws per machine — clones are trivial */
 DpMachine *dp_machine_dos_hle(const uint8_t *image, size_t size, const char *name);
+int dp_dos_irq_alt(void *user, DpMachine *m, unsigned delay, uint8_t *save);   /* timer IRQ fork, MZ/COM */
 // 1 when the file is a valid flat LE image, MZ stub or not: it then runs as LE, not as its real-mode stub.
 int dp_dos_is_le(const uint8_t *image, size_t size);
 const struct DpPlatform *dp_platform_vectrex(void);

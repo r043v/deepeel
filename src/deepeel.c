@@ -2809,7 +2809,7 @@ static int cmd_dos(int argc, char **argv) {
     else {
         DpCoreConfig cfg;
         dp_core_config_default(&cfg);
-        static const DpPlatformHooks hooks = { .before_step = dos_before_step };
+        static const DpPlatformHooks hooks = { .before_step = dos_before_step, .irq_alt = dp_dos_irq_alt };
         cfg.hooks = &hooks;
         cfg.rom_image = image;
         cfg.rom_image_size = size;

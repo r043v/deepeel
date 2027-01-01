@@ -24,6 +24,18 @@ with tempfile.TemporaryDirectory() as work:
                for bank, addr, *_ in rows}
     assert set(range(32, 48)) <= indices and not (set(range(32)) & indices), rows
 
+    # A program that hooks INT 1Ch and waits for a tick: only the timer fork runs its handler.
+    com = work / "TIMER.COM"
+    com.write_bytes(bytes.fromhex("b81c25 ba1401 cd21"    # INT 21h: vector 1Ch = handler
+                                  "803e1a01 00 74f9"      # wait: cmp [tick],0 ; jz wait
+                                  "b8004c cd21"           # offset 0Fh: exit
+                                  "2efe061a01 cf 00"))    # handler: inc byte cs:[tick] ; iret ; tick
+    cov = work / "timer.cov"
+    run("dos", "explore", str(com), "--cov", str(cov))
+    seen = {int(line.split()[0], 16) * 0x4000 + (int(line.split()[1], 16) & 0x3FFF)
+            for line in cov.read_text().splitlines() if not line.startswith("#")}
+    assert {15, 18, 20, 25} <= seen, sorted(seen)
+
     session = work / "desync"
     run("desync", "run", "--rom", str(exe), "--boot", "--frames", "6",
         "--core", "m0boy", "--sample-every", "2", "--out", str(session))
