@@ -2039,6 +2039,7 @@ typedef struct {
     int saving; long long saving_from;   // F5 asked for, and the stamp the quick save had then
     int seed_save;   // a quick save was just written: the campaign takes a copy as a starting state
     int loading; time_t loading_t;       // a snapshot asked for, waiting for the child's <pad file>.ack
+    int from_state, refused;   // the child was started on a state, and the machine would not take it
 } Player;
 static pthread_mutex_t play_live_mu = PTHREAD_MUTEX_INITIALIZER;
 static Player g_pl = { .padfd = -1 };
@@ -2048,6 +2049,13 @@ static unsigned play_frame_ns(void) {   // the console's, as the child wrote it
     FILE *f = fopen(rp, "r"); unsigned v = 0;
     if (f) { if (fscanf(f, "%u", &v) == 1 && v) ns = v; fclose(f); }
     return ns ? ns : 16666667u;
+}
+static int play_log_says(const char *what) {
+    FILE *f = fopen(g_pl.log, "r"); if (!f) return 0;
+    char line[2048]; int found = 0;
+    while (!found && fgets(line, sizeof line, f)) found = strstr(line, what) != NULL;
+    fclose(f);
+    return found;
 }
 static long long play_save_stamp(void) {
     struct stat st;
@@ -2290,6 +2298,7 @@ static void play_start(const char *exe, const char *rom, const char *outdir, int
     A("--pad-file"); A(g_pl.padf);
     snprintf(g_pl.quickp, sizeof g_pl.quickp, "%s/play/quick.state", outdir); setenv("DEEPEEL_PLAY_SAVE", g_pl.quickp, 1);
     { char recp[1300]; snprintf(recp, sizeof recp, "%s/play/session.rec", outdir); setenv("DEEPEEL_PLAY_RECORD", recp, 1); }
+    g_pl.from_state = g_pl.quick || g_pl.origin[0] || g_pl.snaps[idx][0]; g_pl.refused = 0;
     if (g_pl.quick) { A("--from-state"); A(g_pl.quickp); }
     else if (g_pl.origin[0]) { A("--from-state"); A(g_pl.origin); }
     else if (g_pl.snaps[idx][0]) { A("--from-state"); A(g_pl.snaps[idx]); }
@@ -2398,7 +2407,11 @@ static void play_tick(const char *exe, const char *rom, const char *outdir, Unio
         else play_start(exe, rom, outdir, idx, un);          // power-on (a fresh machine), or no running player
         return;
     }
-    if (g_pl.pid > 0 && waitpid(g_pl.pid, NULL, WNOHANG) == g_pl.pid) g_pl.pid = 0;   // it ended by itself (a crash, a finished run)
+    int status = 0;
+    if (g_pl.pid > 0 && waitpid(g_pl.pid, &status, WNOHANG) == g_pl.pid) {   // it ended by itself (a crash, a finished run)
+        g_pl.pid = 0;
+        if (g_pl.from_state && play_log_says(": not a state")) { g_pl.refused = 1; dp_trace("play_refused", NULL); }
+    }
     const int ready = g_pl.pid > 0 && read_tile(&g_pl.display, &g_pl.lf) && g_pl.lf.px;
     if (ready && dp_trace_on()) {
         static uint64_t seen;
@@ -2411,7 +2424,7 @@ static void play_tick(const char *exe, const char *rom, const char *outdir, Unio
     DpCanvas *c = dp_livewin_canvas(w + 2 * AW, h + FOOT, 0xff15151au, 1);
     if (!c) return;
     if (ready) dp_canvas_tile(c, AW, 0, w, h, g_pl.lf.px, (int)g_pl.lf.w, (int)g_pl.lf.h);
-    else dp_canvas_text(c, AW, h / 2, g_pl.pid > 0 ? "Starting..." : "Player stopped. Esc to return.", 1, 0xffffd060u);
+    else dp_canvas_text(c, AW, h / 2, g_pl.pid > 0 ? "Starting..." : g_pl.refused ? "State refused by this machine: Origin or another snapshot." : "Player stopped. Esc to return.", 1, 0xffffd060u);
     const int cy = h / 2;
     for (int i = 0; i < 10; i++) {   // the arrows: a triangle on each side, dim when there is nowhere to go
         const uint32_t col = g_pl.ns > 1 ? 0xff96c8ffu : 0xff505058u;
