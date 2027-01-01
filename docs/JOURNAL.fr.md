@@ -3,6 +3,11 @@
 Notes communes à plusieurs plateformes, de la plus ancienne à la plus récente. Les notes propres à une plateforme vont dans
 `platform/<plateforme>/JOURNAL.fr.md`. Les chiffres sont des observations de l'outil, pas des mesures de matériel.
 
+## 2027-01-01 — Campagne : format du bloc d'écran versionné
+
+Le bloc partagé porte un numéro de format : un enfant d'un autre format ne l'écrit pas et publie par fichier.
+Avant, seul un changement de taille était refusé.
+
 ## 2027-01-01 — Campagne : tâche suspendue légendée
 
 La vignette d'une tâche suspendue par la campagne (manque de mémoire) affiche « paused » au lieu de « still Ns ».

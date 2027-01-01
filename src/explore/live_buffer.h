@@ -16,7 +16,12 @@
 
 #include "../core/dpmachine.h"
 
+// The block's format: a child started from a binary rebuilt during a campaign must not write another layout.
+// Change it with the struct.
+#define DP_LIVE_VERSION UINT32_C(0x4C560002)
+
 typedef struct DpLiveBuffer {
+    uint32_t version;    // set by the reader that creates the block
     unsigned busy, ready;
     unsigned seq;        // counts the publications: a reader copies only a new one
     uint32_t w, h, total;
@@ -36,6 +41,8 @@ static inline DpLiveBuffer *live_map(char *token, int create, intptr_t *owner) {
     } else h = OpenFileMappingA(FILE_MAP_ALL_ACCESS, FALSE, token);
     if (!h) return NULL;
     void *p = MapViewOfFile(h, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(DpLiveBuffer));
+    if (p && create) ((DpLiveBuffer *)p)->version = DP_LIVE_VERSION;
+    else if (p && ((DpLiveBuffer *)p)->version != DP_LIVE_VERSION) { UnmapViewOfFile(p); p = NULL; }
     if (create && p) *owner = (intptr_t)h;
     else CloseHandle(h);
     return p;
@@ -52,6 +59,8 @@ static inline DpLiveBuffer *live_map(char *token, int create, intptr_t *owner) {
         if (fd < 3 || fstat(fd, &st) || st.st_size != sizeof(DpLiveBuffer)) return NULL;
     }
     void *p = mmap(NULL, sizeof(DpLiveBuffer), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    if (p != MAP_FAILED && create) ((DpLiveBuffer *)p)->version = DP_LIVE_VERSION;
+    else if (p != MAP_FAILED && ((DpLiveBuffer *)p)->version != DP_LIVE_VERSION) { munmap(p, sizeof(DpLiveBuffer)); p = MAP_FAILED; }
     if (create && p != MAP_FAILED) *owner = fd;
     else close(fd);
     return p == MAP_FAILED ? NULL : p;
