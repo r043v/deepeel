@@ -3,7 +3,8 @@
  * argument "dump", input is NUL-separated chunks and the output is a hash of
  * the bytecode, line numbers included; with "shape", a hash of the code,
  * constants and upvalue layout of every function, debug information left out;
- * with "list", their instructions. */
+ * with "list", their instructions; with "scope", the upvalues and locals of
+ * each function, each source answered by a NUL-ended record. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdint.h>
@@ -63,6 +64,18 @@ static void list(const Proto *p, int depth)
     for (int i = 0; i < p->sizep; ++i) list(p->p[i], depth + 1);
 }
 
+static void scope(const Proto *p)
+{
+    fputs("up", stdout);
+    for (int i = 0; i < p->sizeupvalues; ++i)
+        printf(" %s:%d", getstr(p->upvalues[i].name), p->upvalues[i].instack);
+    fputs(" local", stdout);
+    for (int i = 0; i < p->sizelocvars; ++i)
+        if (getstr(p->locvars[i].varname)[0] != '(') printf(" %s", getstr(p->locvars[i].varname));
+    putchar('\n');
+    for (int i = 0; i < p->sizep; ++i) scope(p->p[i]);
+}
+
 static int hash_writer(lua_State *L, const void *data, size_t n, void *arg)
 {
     (void)L;
@@ -84,9 +97,14 @@ int main(int argc, char **argv)
         const int dump = argc > 1 && !strcmp(argv[1], "dump");
         const int form = argc > 1 && !strcmp(argv[1], "shape");
         const int code_list = argc > 1 && !strcmp(argv[1], "list");
-        int used = sprintf(code, "%s%s", dump || form || code_list ? "" : "return ", lit);
+        const int names = argc > 1 && !strcmp(argv[1], "scope");
+        int used = sprintf(code, "%s%s", dump || form || code_list || names ? "" : "return ", lit);
         if (luaL_loadbuffer(L, code, (size_t)used, "=lit")) {
             puts("error");
+            if (names) putchar('\0');
+        } else if (names) {
+            scope(clLvalue(L->top - 1)->p);
+            putchar('\0');
         } else if (code_list) {
             list(clLvalue(L->top - 1)->p, 0);
             puts("end");

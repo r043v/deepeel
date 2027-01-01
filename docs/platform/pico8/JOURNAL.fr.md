@@ -1448,3 +1448,17 @@ Contrôle passé, sous ASan et UBSan : 33 équivalences (formes courtes, priorit
 - `if (a) --[[fin de ligne]] b=1` est accepté ici, refusé par le témoin.
 
 Défauts observés dans l'ancien compilateur, sans effet sur la nouvelle chaîne : la constante `print` créée pour `?` est parfois illisible dans le prototype (chaîne probablement libérée trop tôt) ; un fragment muté l'a fait planter lors d'un premier essai, non reproduit ensuite.
+
+<a id="f4a"></a>
+## 1er janvier 2027 — F4a, portées et fermetures
+
+Nouveau `p8_scope.c`/`p8_scope.h` dans m0boy : chaque nom de l'arbre est lié à une locale, une upvalue ou un champ du `_ENV` visible. Chaque variable porte « capturée », « réaffectée » (sinon liaison constante) et « déclarée dans une boucle » (cellule neuve à chaque tour). Les upvalues de chaque fonction sont dans l'ordre de première référence.
+
+```bash
+export PICO8_WORK=/run/media/m/Windows/nights/build/pico-work
+python3 -B tests/pico8_scope.py --witness
+```
+
+Contrôle passé, sous ASan et UBSan : 8 cas écrits à la main (drapeaux compris) ; avec témoin, 20 241 sources (corpus, 200 programmes à graine, 20 000 programmes à portées aléatoires) et 771 570 fonctions ont les mêmes upvalues (nom, ordre, origine) et les mêmes locales que l'ancien compilateur. Les drapeaux « réaffectée » et « dans une boucle » n'ont pas d'équivalent dans le témoin et ne sont vérifiés que par les cas écrits.
+
+Écart : le témoin corrompt sa mémoire sur de longs lots contenant `?` et peut s'arrêter sur signal ; le test l'alimente par lots de 100 et signale une source qui le fait planter seule. Reste de F4 : représentation intermédiaire (F4b).
