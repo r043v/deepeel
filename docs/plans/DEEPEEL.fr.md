@@ -169,7 +169,7 @@ est construit dès qu'il y a du code et reconstruit quand la couverture grandit 
 ### P3 — Composition Vulkan complète dans le superviseur
 
 - [x] Soumettre directement les rectangles, les glyphes et les textures de la grille et de Play au moteur de rendu, avec sélection de Vulkan si le pilote est disponible.
-- [ ] Mesurer le chemin actuel. Les éléments suivants décrivent la cible technique, à adapter aux résultats de la session 11.
+- [ ] Mesurer le chemin actuel. Les éléments suivants décrivent la cible technique, à adapter aux résultats de la session 11. (2027-01-01, repli logiciel seulement — pilote vidéo factice, campagne Mega Drive de 40 s, trace `DEEPEEL_CAMPAIGN_TRACE` : `draw_grid` médiane 3,5 ms, 95e centile 5,2 ms ; `present` 1,4 et 2,2 ms ; envoi de texture 0,56 ms pour 2,5 Mo. Soit environ 23 % d’un cœur pour le fil de l’interface. Le chemin direct sur GPU réel n’est pas mesuré.)
 
 - [ ] Ajouter une option de construction indépendante des compositeurs GBA et Saturn. SDL gère fenêtre et entrées, Vulkan gère surface, swapchain, composition et présentation. Choix automatique ou explicite, diagnostic de repli logiciel, compilation sans SDK et sans GUI. Conserver le rendu logiciel de la même scène comme oracle.
 - [ ] Créer une texture par écran visible et génération. Charger uniquement les nouvelles images depuis une zone de transfert persistante en anneau. Grouper copies et barrières, recycler après signal de fin GPU. Éviter les attentes globales par trame. Préserver ordre des canaux ARGB, pitch, ratio, zoom entier et moyenne en réduction. Réallouer seulement les textures dont le format ou la taille change.
