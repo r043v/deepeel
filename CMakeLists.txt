@@ -175,6 +175,8 @@ foreach(spec ${DP_GBL_VARIANTS})
     set(rommax 0x40000)
   elseif(mbc EQUAL 3)
     set(rommax 0x400000)
+  elseif(mbc EQUAL 6)
+    set(rommax 0x100000) # HuC1: six bank bits; more would push .bss past 2 GiB
   else()
     set(rommax 0x800000)
   endif()

@@ -3,6 +3,12 @@
 Notes communes à plusieurs plateformes, de la plus ancienne à la plus récente. Les notes propres à une plateforme vont dans
 `platform/<plateforme>/JOURNAL.fr.md`. Les chiffres sont des observations de l'outil, pas des mesures de matériel.
 
+## 2027-01-01 — construction : l’édition de liens des tests repassait au-delà de 2 Gio
+
+Depuis l’ajout du contrôleur HuC1 dans m0boy, ses quatre formes de cartouche tombaient dans le cas général et réservaient
+8 Mio de ROM par instance, soit 576 Mio de `.bss` en plus : `test_core` et `gbconform` ne se liaient plus
+(« relocalisation tronquée »). HuC1 n’a que six bits de banque : ses variantes sont plafonnées à 1 Mio.
+
 ## 2027-01-01 — campagne : la couverture refusée quand la machine n’indexe pas le fichier entier
 
 La campagne dimensionnait son union sur la taille du fichier. Une machine qui indexe moins (PRG d’une ROM NES :
