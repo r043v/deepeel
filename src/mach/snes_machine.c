@@ -1164,7 +1164,7 @@ static void snes_declare(DpMachine *m, int boundary) {
     if (machine.dsp1_attached) snes_declare_dsp1(map, &machine.dsp1);
     if (machine.fx_attached) {
         snes_declare_fx(map, &machine.fx);
-        dp_dm_bytes(dp_dm_domain(map, "fx_ram"), "fx_ram", machine.fx_ram, 32768u);
+        dp_dm_bytes(dp_dm_domain(map, "fx_ram"), "fx_ram", machine.fx_ram, snes_fx_ram_mask + 1u);
     }
     if (machine.sa1_attached) {
         dp_dm_bytes(dp_dm_domain(map, "sa1_iram"), "iram", machine.sa1.iram, sizeof machine.sa1.iram);

@@ -722,3 +722,11 @@ masquées sur 24 bits, miroirs `$43xx`, rechargement OAM à la levée du blanc f
 
 La campagne construit un scout natif dès la première couverture utile et lui fait rejouer les instantanés.
 Essai : `tests/snes_scout.py` (cartouche synthétique) ; aucune cartouche réelle essayée.
+
+## 2027-01-01 : RAM GSU de 64 Kio et TEST `$F0`
+
+RAM du SuperFX : 32 Kio, ou 64 Kio quand l'en-tête étendu le déclare (`$FFBD` = 6 avec `$FFDA` = `$33`), pour le CPU
+(banques `$70/$71`), le GSU et le domaine `fx_ram` de `desync`. TEST du SPC700 (`$F0`, écrit avec P à 0) : arrêt des
+timers (bit 0), écriture de la RAM audio (bit 1, SPC700 et S-DSP), marche des timers (bit 3) ; ignoré sous le profil
+snes9x. Restent non modélisés : bit 2 et états d'attente (bits 4 à 7). L'état sauvé garde sa taille (octet de
+remplissage). Essais : `snes_runtime_bus_interrupt` et `snes_runtime_port` passent ; aucune cartouche réelle essayée.
