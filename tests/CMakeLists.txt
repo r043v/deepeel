@@ -381,6 +381,9 @@ add_test(NAME coverage COMMAND test_coverage)
 
 add_executable(test_stack_targets test_stack_targets.c ../src/explore/stack.c)
 add_test(NAME stack_targets COMMAND test_stack_targets)
+add_executable(test_play_record test_play_record.c)
+target_include_directories(test_play_record PRIVATE ../src ../src/core)
+add_test(NAME play_record COMMAND test_play_record)
 
 add_test(NAME zip_cli COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/zip_cli.sh $<TARGET_FILE:deepeel> ${CMAKE_CURRENT_BINARY_DIR}/fix_branch.gb ${Python3_EXECUTABLE})
 set_tests_properties(zip_cli PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 60)

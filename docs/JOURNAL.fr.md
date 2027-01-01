@@ -3,6 +3,12 @@
 Notes communes à plusieurs plateformes, de la plus ancienne à la plus récente. Les notes propres à une plateforme vont dans
 `platform/<plateforme>/JOURNAL.fr.md`. Les chiffres sont des observations de l'outil, pas des mesures de matériel.
 
+## 2027-01-01 — Session humaine : rejeu écrit sur disque
+
+La session écrit au fil de l'eau `play/session.rec` (état de départ puis une manette par trame) ; le précédent est
+gardé en `session.rec.prev`. `DEEPEEL_PLAY_REPLAY=fichier` fait repartir une session de cet enregistrement. Le fichier
+se relit avec la même construction (états d'émulateur bruts). Tests : `play_record`.
+
 ## 2027-01-01 — Campagne : inférence statique dans la trace
 
 La trace de campagne reçoit un évènement `inference` au lancement et à la fin : révision de l'union d'entrée et de

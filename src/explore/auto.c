@@ -2140,6 +2140,7 @@ static void play_start(const char *exe, const char *rom, const char *outdir, int
     A("--random"); A("1"); A("--no-infer"); A("--no-spec"); A("--no-start-attract");
     A("--pad-file"); A(g_pl.padf);
     snprintf(g_pl.quickp, sizeof g_pl.quickp, "%s/play/quick.state", outdir); setenv("DEEPEEL_PLAY_SAVE", g_pl.quickp, 1);
+    { char recp[1300]; snprintf(recp, sizeof recp, "%s/play/session.rec", outdir); setenv("DEEPEEL_PLAY_RECORD", recp, 1); }
     if (g_pl.quick) { A("--from-state"); A(g_pl.quickp); }
     else if (g_pl.origin[0]) { A("--from-state"); A(g_pl.origin); }
     else if (g_pl.snaps[idx][0]) { A("--from-state"); A(g_pl.snaps[idx]); }

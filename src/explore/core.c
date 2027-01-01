@@ -832,6 +832,14 @@ void run_path(Worker *w, Pending *p) {
                     if (!seq_init) {
                         seq_init = 1; last_seq = w3[2]; last_load = w3[3]; last_step = (w3[1] >> 8) & 0xFFFFu; last_replay = w3[1] >> 24;
                         play_record_start(&rec, m, dp_state_alloc, sh->sbytes);
+                        const char *again = getenv("DEEPEEL_PLAY_REPLAY"), *out = getenv("DEEPEEL_PLAY_RECORD");
+                        if (again && !(loaded = play_record_load(&rec, m, again, dp_state_alloc, sh->sbytes)))
+                            fprintf(stderr, "deepeel: cannot replay %s\n", again);
+                        if (out) {   // the previous session's recording is kept aside (it may be the one being replayed)
+                            char prev[1500]; snprintf(prev, sizeof prev, "%s.prev", out);
+                            rename(out, prev);
+                            if (!play_record_open(&rec, out, sh->sbytes)) fprintf(stderr, "deepeel: cannot write %s\n", out);
+                        }
                     }
                     else if (w3[2] != last_seq) {   // the player asked for a quick save
                         last_seq = w3[2];
@@ -846,7 +854,11 @@ void run_path(Worker *w, Pending *p) {
                         path[strcspn(path, "\r\n")] = 0;
                         const int ok = path[0] && core_load_state(m, path);
                         loaded = ok;
-                        if (ok) play_record_start(&rec, m, dp_state_alloc, sh->sbytes);
+                        if (ok) {
+                            play_record_start(&rec, m, dp_state_alloc, sh->sbytes);
+                            const char *out = getenv("DEEPEEL_PLAY_RECORD");
+                            if (out) play_record_open(&rec, out, sh->sbytes);
+                        }
                         if (!ok) fprintf(stderr, "deepeel: cannot load %s\n", path);
                         snprintf(lp, sizeof lp, "%s.ack", cfg->pad_file);   // the window says what became of the request
                         lf = fopen(lp, "w");
@@ -862,6 +874,7 @@ void run_path(Worker *w, Pending *p) {
                     }
                     last_step = (w3[1] >> 8) & 0xFFFFu;
                     { const uint32_t pad = play_record_pad(&rec, m, w3[0]); m->set_input(m, m->human_pad ? m->human_pad(pad) : pad); }
+                    if (rec.n >= rec.written + 60) play_record_flush(&rec);
                     due.tv_nsec += m->frame_ns ? (long)m->frame_ns : 16666667L; if (due.tv_nsec >= 1000000000L) { due.tv_nsec -= 1000000000L; due.tv_sec++; }
                     struct timespec nowt; clock_gettime(CLOCK_MONOTONIC, &nowt);
                     if (nowt.tv_sec > due.tv_sec + 1) due = nowt;   // far behind (a pause): do not run to catch up
