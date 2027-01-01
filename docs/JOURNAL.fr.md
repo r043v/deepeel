@@ -3435,6 +3435,13 @@ Le 30 décembre 2026, `desync cyclediff --md-loop` compare les deux ordres de fa
   (Link's Awakening restait sur le logo Nintendo).
 - Test `snes_port_end_to_end` (m0boy 4abf597b) : la fenêtre se construit depuis un projet `--target pc`.
 - Banc DOS avec `--no-lto` : 25,8 instructions hôte par instruction invitée en natif, 362,6 interprété.
+
+## 2026-12-31 — premier écart sonore
+
+`deepeel desync audible` indique la première écriture hors tolérance dans l’ordre des trames,
+tous registres confondus. La trame retenue est la plus précoce des deux écritures ou celle de
+l’écriture sans correspondance. Vérifié sur les captures Terranigma avant et après correction.
+
 - Exploration NES : −15 % d'instructions à sortie identique (60 M de pas : 331 → 282 milliards). Vue RAM contiguë pour
   `cell_key` / `proj_key`, ouverture paresseuse du clone sortie de `nes_fetch` (plus de canari par octet lu), marques de
   lecture RAM par blocs de 256 octets testées huit à la fois (toutes plateformes).

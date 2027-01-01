@@ -209,6 +209,7 @@ int dp_desync_audible(int argc, char **argv) {
     }
 
     size_t compared = 0; unsigned used = 0; uint32_t worst_gap = 0;
+    uint32_t first_frame = 0; unsigned first_port = MAX_PORT; size_t first_write = 0;
     const uint32_t last = side[0].frame[frames - 1];
     for (unsigned p = 0; p < MAX_PORT; p++) {
         const Port *a = &side[0].port[p], *b = &side[1].port[p];
@@ -222,16 +223,48 @@ int dp_desync_audible(int argc, char **argv) {
             if (gap > worst_gap) worst_gap = gap;
             compared++;
         }
+        uint32_t frame;
         if (k < n) {
+            frame = a->w[k].frame < b->w[k].frame ? a->w[k].frame : b->w[k].frame;
             printf("port %02X: write %zu is %02X at frame %u in A, %02X at frame %u in B  OUT OF TOLERANCE\n", p, k,
                    a->w[k].value, a->w[k].frame, b->w[k].value, b->w[k].frame);
-            failed = 1; continue;
+        } else {
+            const Port *longer = a->n > b->n ? a : b;
+            if (longer->n == n) continue;
+            frame = longer->w[n].frame;
+            // A capture may end between two writes.
+            if (frame >= last || last - frame <= frame_tol) continue;
+            printf("port %02X: %zu writes in A, %zu in B, the first unmatched at frame %u  OUT OF TOLERANCE\n",
+                   p, a->n, b->n, frame);
         }
-        const Port *longer = a->n > b->n ? a : b;   // the run may end between two writes: only the last frames may be missing
-        if (longer->n > n && longer->w[n].frame + frame_tol < last) {
-            printf("port %02X: %zu writes in A, %zu in B, the first unmatched at frame %u  OUT OF TOLERANCE\n", p, a->n, b->n,
-                   longer->w[n].frame);
-            failed = 1;
+        failed = 1;
+        if (first_port == MAX_PORT || frame < first_frame) {
+            first_frame = frame;
+            first_port = p;
+            first_write = k;
+        }
+    }
+    if (first_port != MAX_PORT) {
+        printf("earliest write mismatch: frame %u, port %02X, write %zu\n", first_frame, first_port, first_write);
+        // Distinguish an early batch of identical writes from a changed value.
+        const Port *a = &side[0].port[first_port], *b = &side[1].port[first_port];
+        if (first_write < a->n && first_write < b->n &&
+            a->w[first_write].value == b->w[first_write].value) {
+            const uint32_t x = a->w[first_write].frame, y = b->w[first_write].frame;
+            unsigned group = 0;
+            for (unsigned p = 0; p < MAX_PORT; p++) {
+                const Port *u = &side[0].port[p], *v = &side[1].port[p];
+                const size_t n = u->n < v->n ? u->n : v->n;
+                for (size_t i = 0; i < n; i++) {
+                    if (u->w[i].frame > x || v->w[i].frame > y) break;
+                    if (u->w[i].frame == x && v->w[i].frame == y && u->w[i].value == v->w[i].value) {
+                        group++;
+                        break;
+                    }
+                }
+            }
+            printf("timing: B is %u frame(s) %s (A %u, B %u), same value at the same write index on %u port(s)\n",
+                   x > y ? x - y : y - x, x > y ? "early" : "late", x, y, group);
         }
     }
     printf("writes: %zu matched on %u ports, at most %u frame(s) apart\n", compared, used, worst_gap);

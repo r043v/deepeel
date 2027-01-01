@@ -340,6 +340,316 @@ quota d'espace disque » (même `pwd` échouait), diagnostic par `df`/`du`, arbr
 hôtes de référence déplacés dans `/tmp/e5-hosts`, dumps `.aram` et journaux gardés. Leçon : l'espace de /tmp
 est une ressource du plan — le balayage regénère tout, ne garder que les binaires et les mesures.
 
+## 31 décembre 2026 — remesure du son natif, pause
+
+deepeel ec76fc14. m0boy main était en retard de 16 commits, avec les fichiers SNES de f21cf0c7
+déjà dans l’arbre. Reprise locale exacte 91c0a04e puis correctifs 5a99d443. Réconcilier main avec
+origin/main avant publication, sans écraser les travaux Mega Drive. Aucun push à cette pause.
+
+Sur les trois Quintet, `desync audible` a détecté une rupture avec le récepteur publié. La lecture
+spécialisée sautait l’opérande. Elle passe maintenant par SMP_P8 et SMP_RD. L’export Dr. Mario contient
+une longue plage de zéros. La compilation déroulée a été interrompue sous pression mémoire. Une boucle
+native par région de NOP ramène le C généré de 47 à 3,6 Mio en conservant les entrées et les pas.
+
+Reproduction depuis memscan, après reconstruction de deepeel, m0recomp et du harnais fidèle.
+Les ROMs sont hors dépôt, les trois SMC dans ~/Téléchargements et les deux SFC dans ../m0boy/roms/snes.
+Utiliser un répertoire neuf sur le volume Windows et TMPDIR dans build (quota de /tmp atteint).
+
+```sh
+python3 tools/snes_sound_ref.py build/deepeel ../m0boy/build/bin/snes_host --frames 1800 --out "$refs" "${roms[@]}"
+bash tools/snes_sound_port.sh build/deepeel build/bin/m0recomp "$refs" "$out" "${roms[@]}"
+```
+
+Cette session a utilisé le générateur puis recompilé directement l’émetteur SPX et remplacé les sources
+corrigées dans les projets temporaires. Reconstruire m0recomp pour intégrer les derniers changements.
+Le script regroupe les commandes et refuse une référence de 600 trames. Captures dans
+`/run/media/m/Windows/snes-son/mesure-spx-1800/<jeu>/fixed.dsy`, références dans `/tmp/s6pc/ref`.
+Résultats détaillés dans le [plan](PLAN-PORTAGE-SON.fr.md). Quatre jeux conformes, toutes leurs écritures
+DSP à la même trame. Terranigma reste divergent, y compris avec une garde par plage testée séparément.
+Pas de validation à l’oreille, de suite complète ni de shunt CPU à cette étape.
+
+## 31 décembre 2026 — Terranigma, appels vectorisés SPC700
+
+Depuis deepeel d83c3799 et m0boy 5a99d443, même export SPX et même DSP que la mesure précédente.
+Avec `snes_smp_gen_lookup` forcé à −1, les 9 277 863 pas interprétés donnent 179 695 écritures conformes.
+Sur 55 trames, limiter temporairement les entrées natives par PC et comparer chaque capture par
+`deepeel desync audible` avec celle sans entrée native. La dichotomie sur la borne haute passe à $0347,
+échoue à $0348. L’entrée $0348 seule suffit à reproduire le défaut. La région enchaîne un MOV immédiat
+et TCALL 6. Le générateur comptait les huit cycles sans effectuer l’appel. m0boy 00670bc9 émet
+SMP_CALL avec lecture dynamique du vecteur pour les seize variantes.
+
+Recompiler l’émetteur SPX puis régénérer le C depuis game.spx, relier aux autres objets du projet
+sans limite de PC. Essai local via `bash build/tcall.sh` (temporaire), SDL factice, sans rendu.
+Sur 1 800 trames, 8 229 887 pas traduits, 1 047 976 interprétés. Même hash audio 3058e6f5 que
+l’interpréteur, 179 695 écritures sur 60 registres à la même trame que le fidèle. Les 414 111 lectures
+comptées ne constituent toujours pas un shunt. Pas de nouvelle mesure des quatre autres jeux.
+Le binaire m0recomp reste à reconstruire. Le rebase m0boy reste bloqué par les modifications
+locales hors SNES. Fetch effectué, ne pas écraser le travail Mega Drive. Pause avant Actraiser.
+
+Après reconstruction de deepeel, `desync audible` sur la référence et l’ancien fixed.dsy signale
+automatiquement la trame 18, registre $6D, écriture 0 (code retour 1), avant $0D aux trames 20/22.
+Même commande avec build/tcall.dsy conforme (code retour 0).
+
+## 31 décembre 2026 — Actraiser, écho direct 8 bits (m0boy 5adb72b8)
+
+m0recomp reconstruit avant et après depuis 00670bc9. Sur la couverture existante, 2 965 instructions
+65816 et 401 régions. Six boucles CMP $2140 / BNE en mode 8 bits sont fusionnées, dont deux précédées
+d’un STA direct. Le point de reprise reste la comparaison. Les autres motifs et largeurs gardent le bus.
+L’API échange les octets avec la boîte aux lettres du pilote au même instant que le bus. Le décodage
+des commandes reste observateur. Aucune avance du SPC, aucun remplacement des transferts 16 bits.
+
+Sur 1 800 trames sans rendu, SDL factice, 35 envois et 89 643 lectures directes dont 30 163 échos
+concordants. Avec `--io-log /dev/null`, zéro accès direct. Témoin avant modification, chemin direct et
+repli ont les mêmes empreintes run ec719440, image e5c51dc5, audio aef3ad51. `desync audible` confirme
+175 411 écritures DSP sur 86 registres à la même trame, écart de niveau nul et spectre 1,0000.
+8 520 883 pas SPC traduits et 903 797 interprétés. Mesures locales dans build/s7base et build/s7test.
+
+**Échec face au fidèle** avant et après modification. Première écriture divergente à la trame 7,
+$0C, puis niveau hors tolérance à la trame 117. La mesure sans couverture CPU reste distincte.
+Prochaine expérience dans le [plan](PLAN-PORTAGE-SON.fr.md).
+
+Reproduction avec game.cov et game.spx de la campagne précédente et référence dans /tmp/s6pc/ref.
+Générer avec `--snes-port --coverage game.cov --spx game.spx`, CMake sans LTO, Release -O1, -j2.
+Pour régénérer aussi la couverture, le script accepte désormais la commande suivante (syntaxe vérifiée,
+étapes de comparaison exécutées séparément, retour non nul attendu face au fidèle).
+
+```sh
+SNES_CPU_COVERAGE=1 bash tools/snes_sound_port.sh build/deepeel ../m0boy/build/bin/m0recomp "$refs" "$out" ~/Téléchargements/Actraiser.smc
+```
+
+Pas d’écoute ni de suite complète. Rebase deepeel effectué. Rebase m0boy bloqué par des modifications
+locales hors SNES, aucun push. Pause.
+
+## 31 décembre 2026 — Actraiser, avance au démarrage du portage CPU
+
+Base deepeel c1f489d5, m0boy 5adb72b8 inchangé. Comparaison par lots de couverture avec
+le même game.spx. Référence courte reconstruite avec snes_host --interp --no-render --frames 200,
+DEEPEEL_REF_PIPE, puis desync ingest --aligned. Sur les projets de mesure, seul snes_gen.c
+est recompilé à -O0 et relié aux objets communs -O1. Avec desync audible --ports 0c,
+la première écriture de valeur $60 arrive à la trame 19 en fidèle, 7 pour la seule page
+$02:C3xx (63 instructions), 13 pour chacune des deux boucles prise isolément. Il s’agit
+d’effacements WRAM sans décompte de cycles dans le portage. La seule page $02:99xx
+avec 76 659 interrogations directes donne 19. Ces mesures concernent le premier envoi DSP.
+
+Contre-épreuve sur 1 800 trames, couverture complète sauf $02:C3xx, référence /tmp/s6pc/ref.
+desync audible donne le premier écart hors tolérance à la trame 23 ($0D, écriture 25),
+niveau 1 et spectre 0 à 117. Les 89 657 accès évités ne rétablissent pas la chronologie.
+Aucun changement du pilote ou de l’horloge dans cette étape.
+
+Reproduction longue avec le nouveau filtre de tools/snes_sound_port.sh, prioritaire sur
+SNES_CPU_COVERAGE. Pour isoler chaque boucle, ne garder qu’une des alternatives de la regex.
+La sélection retient tous les contextes du PC, les lignes sans PC et le SPC complet.
+
+```sh
+SNES_CPU_PC_RE='^02c3(d[0345]|e[2567])$' bash tools/snes_sound_port.sh build/deepeel ../m0boy/build/bin/m0recomp "$refs" "$out" ~/Téléchargements/Actraiser.smc
+```
+
+Après reconstruction (TMPDIR=$PWD/build/s6tmp cmake --build build --target deepeel -j2),
+desync audible signale automatiquement le sens et l’amplitude du premier décalage à valeur
+identique et compte les ports présentant cette même paire de trames au même rang dans A et B.
+Vérifié sur 14 ports, avance de 6 puis 12 trames, retard de 12 en inversant les captures,
+référence contre elle-même conforme. bash -n et filtre testé (12 entrées). Commande longue
+ci-dessus non rejouée intégralement. Pas d’écoute ni de suite complète. Rebase deepeel à jour,
+m0boy toujours bloqué par les modifications locales hors SNES. Aucun push. Pause.
+
+## 2026-12-31 — cycles des effacements WRAM en portage, m0boy 3703fec9
+
+Depuis deepeel 4311998e, reconstruction avec TMPDIR=$PWD/build/s6tmp et
+`cmake --build ../m0boy/build --target m0recomp -j2`. Le générateur conserve les débits
+fidèles de STZ $0000,X, INX, INX, BNE vers STZ en contexte 16 bits DBR $7E ou $7F.
+Si le coût maximal de la prochaine instruction dépasse la fenêtre disponible, le dispatcher
+l’exécute une fois dans l’interpréteur. Aucun ajustement du temps SPC.
+
+Actraiser, SDL factice, sans rendu, couverture et SPX du jalon précédent. Filtres PC
+`^02c3d[0345]$`, `^02c3e[2567]$`, puis leur union. Sur 200 trames, desync audible
+contre le fidèle donne dans les trois cas 11 959 écritures sur 58 ports sans décalage,
+niveau maximal 0,001, spectre minimal 1,0000. Projets temporaires dans build/s9.
+
+Avec toute la couverture, `bash build/s9/run all 1 1800` puis
+`build/deepeel desync audible /tmp/s6pc/ref/Actraiser.dsy build/s9/all.dsy`.
+35 envois et 89 650 lectures directes. Avec --frame-tol 0, $0C trame 20 contre 19.
+En tolérance normale, premier écart $0D rang 25 trame 26 contre 23, même retard sur
+9 ports. Puis $00 trame 128 contre 147. Niveau maximal 1, spectre minimal 0.
+Pas d’écoute ni de suite complète. Rebase deepeel à jour, m0boy bloqué par les
+modifications locales hors SNES. Commits locaux, aucun push. Pause.
+
+## 2026-12-31 — cadence des acquittements son directs, m0boy 820317e4
+
+Depuis deepeel 72c7ca6e, Actraiser sur 200 trames, mêmes exports et référence que précédemment.
+Filtres SNES_CPU_PC_RE avant correction, premier écart hors tolérance avec desync audible.
+La page ^02c3 donne $5C trame 59, ^02(c3|99) et ^0299 donnent $0D trame 53.
+^029a seule reproduit $0D rang 25 trame 23 contre 26, même résultat en repli forcé.
+^029a6[25] seul donne $0C trame 21 contre 19. ^029a4[ad] et ^029a(ae|b1) seuls conformes.
+
+SNES_SOUND_ACK conserve les cycles de CMP et BNE, relit la boîte aux lettres dans la même
+fenêtre CPU et délègue une instruction à l’approche d’un événement. Fusion possible aussi
+en fin de région. Reconstruction avec TMPDIR=$PWD/build/s6tmp et
+`cmake --build ../m0boy/build --target m0recomp -j2`. Essais locaux build/s9/testack,
+SDL factice sans rendu. ^029a6[25] donne 29 950 lectures directes, 11 959 écritures DSP
+synchrones sur 58 ports. Premiers écarts pour ^029a à 69 ($0D rang 229, 92 en portage),
+^0299 à 63 et ^02(c3|99|9a) à 59. Les quatre essais concordent avec --io-log /dev/null.
+
+Couverture complète, 1 800 trames. `build/deepeel desync audible build/s9/ackbus.dsy build/s9/ackall.dsy`
+donne 174 767 écritures synchrones sur 78 ports, niveau 0, spectre 1, audio_hash 650fcf1a.
+35 envois et 309 829 lectures directes contre 89 650 lectures auparavant. Le coût augmente
+en nombre de lectures. La commande de haut niveau reste à traduire.
+Avec /tmp/s6pc/ref/Actraiser.dsy en A, $0C synchrone à 19, premier écart hors tolérance
+$5C rang 256 ($00 contre $FF à 56), puis $00 à 124 au lieu de 147 (128 avant).
+Niveau maximal 1, spectre minimal 0. Pas d’écoute ni de suite complète.
+Rebase deepeel à jour, m0boy bloqué par les modifications locales hors SNES. Aucun push. Pause.
+
+### 31 décembre 2026 — Durée des copies indexées vers WRAM (m0boy 9fd84254)
+
+Actraiser, SDL factice sans rendu. Avec 820317e4, couverture ^02c3(7e|82|86|87|8a)$
+seule, desync audible relève $5C à 59 et $00 à 143 contre 147. ^02c3(c3|c6|c7|c8|cb)$
+reste conforme. Le traducteur conserve maintenant les cycles de LDA long,X, STA long,X
+vers WRAM, INX, CPX immédiat, BNE arrière (A8, X16), avec les mêmes contrôles
+d’événements que pour STZ. Aucun PC de jeu dans le traducteur.
+
+Reconstruction avec TMPDIR=$PWD/build/s6tmp et cmake --build ../m0boy/build --target m0recomp -j2.
+Essais locaux bash build/s9/testten, filtres CPU ci-dessus sur game.cov et même game.spx.
+Sur 200 trames, 11 959 écritures synchrones pour la copie, à une trame près pour ^02c3.
+Avec ^02(99|9a), premier écart $5C rang 382 à 63, à 62 avec ^02(c3|99|9a).
+Les quatre sélections concordent avec le bus forcé par --io-log /dev/null.
+
+Sur 1 800 trames, build/deepeel desync audible build/s9/tenbus.dsy build/s9/tenall.dsy
+donne 174 751 écritures synchrones sur 78 ports, audio_hash 458a169a dans les deux cas.
+Avec /tmp/s6pc/ref/Actraiser.dsy en A, premier écart $5C rang 320 ($00 à 60 contre
+$FF à 59), $00 à 126 au lieu de 147 (124 avant), niveau 1 et spectre 0 à 125.
+Pas d’écoute ni de suite complète. Rebase deepeel à jour, m0boy bloqué par les
+modifications locales hors SNES. Aucun push. Pause.
+
+### 31 décembre 2026 — Écho 16 bits et coût du bus (m0boy 04756531)
+
+CMP absolu $2140 suivi de BNE arrière, A16. Lecture basse puis haute avec synchronisation
+et observation par octet, cinq cycles avant branchement. Compteurs par octet.
+Reconstruction m0recomp -j2, essais locaux build/s9/wtest. Le test synthétique widecheck.c
+simule une différence sur le seul octet haut puis l’égalité et un arrêt avant BNE.
+Sur 200 trames, ^0299(ea|ed)$ reste synchrone (11 959 écritures), ^0299 et ^02(99|9a)
+divergent du fidèle sur $5C à 63. Contrôles bus forcé conformes.
+Sur 1 800 trames, desync audible widebus.dsy wideall.dsy donne 174 751 écritures
+synchrones sur 78 ports. 34 envois et 417 374 lectures directes. Avec le fidèle en A,
+$5C rang 320 à 59 contre 60, $00 à 126 contre 147, PCM toujours divergent.
+
+Chronométrage local build/s9/bench, Actraiser_host -O1 --frames 1800 --no-render,
+SDL factice, sans capture ni --io-log. Même code généré, variante bus obtenue en
+recompilant seulement snes_cpu.c avec retour immédiat par snes_gen_port_rd_s ou
+snes_gen_port_wr_s dans snes_gen_sound_access, puis réédition des liens.
+Temps mural du processus, huit passages par variante en ordre alterné, deux premiers
+écartés. Médianes bus/direct 9fd84254 1,4856/1,4525 s (−2,2 %), 04756531
+1,5082/1,4957 s (−0,8 %). Hash 458a169a partout. Plages finales 1,476–1,550 s
+et 1,470–1,508 s. Gain incertain, aucune mesure du coût isolé du SPC ni du gain
+global face au mode fidèle. Pas d’écoute ni de suite complète. Rebase deepeel à jour,
+m0boy bloqué par les modifications locales hors SNES. Aucun push. Pause.
+
+### 31 décembre 2026 — Envois directs 16 bits (m0boy bbe4e846)
+
+Actraiser, couverture CPU et SPX, SDL dummy sans rendu. Avec 04756531, les filtres
+PC ^0299(d[ef]|[ef].)$ et ses deux parties séparées avant/après $99F0 passent
+sur 200 trames (11 959 écritures, 58 ports, mêmes trames). Quatre STA absolus
+traduits en envois directs sans point d’entrée n’augmentent pas le compteur.
+À ce stade ^0299[c-f].$ passe, ^0299[b-f].$ diverge sur $5C, rang 382, trame 63.
+
+Après reconstruction de m0recomp (-j2), point d’entrée explicite sur STA 16 bits
+$2140 en banque I/O. Deux octets ordonnés avec synchronisation SPC intermédiaire.
+Corps isolé sur 200 trames conforme, 74 864 octets envoyés directement. Couverture
+complète sur 1 800 trames, 87 556 envois et 456 205 lectures. Comparaison par
+`build/deepeel desync audible` des captures alignées entrybus/entryall dans build/s9
+(bus forcé par --io-log /dev/null) conforme, 174 751 écritures sur 78 ports aux
+mêmes trames, hash 488c8a81. Face à wideall (04756531), une trame maximum,
+niveau 0,054 et spectre 0,9589, hash différent. Face au fidèle, premier écart
+$5C à 59, $00 à 126 contre 147. Le shunt de la boucle entière reste à faire.
+
+Chronométrage sans trace selon le protocole précédent (build/s9/bench, variante
+bus recompilée, huit passages alternés par mode dont deux écartés). Médianes
+bus/direct 1,498/1,474 s puis 1,478/1,473 s (−1,6 % puis −0,34 %).
+Première série en partie concurrente avec desync. Gain incertain. Pas d’écoute
+ni de suite complète. Rebase deepeel à jour, m0boy bloqué par les modifications
+locales hors SNES. Commits locaux, pause.
+
+### 31 décembre 2026 — Cadence du parcours de blocs (m0boy 180f15d0)
+
+Actraiser, SDL dummy sans rendu, couverture CPU filtrée et SPX. Avec bbe4e846,
+`^0299(b[8-f]|[c-f].)$` passe, étendre à B6 décale $5C rang 382 à la trame 63.
+Compter uniquement STA 16 bits ne suffit pas. Le générateur conserve les cycles
+et les limites de budget du parcours ADC dp, STA dp, BCC arrière en largeur 16,
+jusqu’à la cible dans la région contiguë. Les entrées intermédiaires sont gardées.
+Arrêter le traitement à la première entrée dynamique laissait la page divergente.
+
+`cmake --build ../m0boy/build --target m0recomp -j2`, puis `build/deepeel desync audible`
+sur captures alignées (build/s9/walkprobe, walktest). Sur 200 trames, départs
+$99B6, $99C0, $99B0 et page $02:99 entière conformes, 11 959 écritures sur
+58 ports aux mêmes trames. $02:9A seule diverge, réduit à ^029a[8-f] ($0D
+rang 229, 69 contre 92 sur neuf ports). ^029a[0-3] et ^029a[4-7] passent
+séparément. Pages 99 et 9A réunies, premier écart $5C trame 63.
+
+Sur 1 800 trames, walkall et walkbus (--io-log /dev/null) identiques, 174 731
+écritures sur 78 ports, hash 2c6a1344, 87 661 envois et 456 290 lectures directes.
+Face à entryall (bbe4e846), 20 écritures de moins, décalage 99 vers 112 sur
+huit ports, verdict différent malgré niveau max 0,021 et spectre min 0,9804.
+Face au fidèle, $5C trame 59 et $00 à 126 contre 147 persistent. Pas de nouveau
+chrono, d’écoute ni de suite complète. Rebase deepeel à jour, m0boy bloqué par
+les modifications hors SNES. Commits locaux, pause.
+
+## 2026-12-31 — Actraiser, réduction de la couverture CPU autour du retard DSP
+
+m0boy 180f15d0, 200 trames sans rendu, audio factice. Chaque sous-plage de
+16 octets de $02:9A80 à 9AFF passe isolément. Les paires 8x+9x et 9x+Ax
+passent aussi. Les trois ensemble reproduisent le retard.
+
+`tools/snes_sound_reduce.py` rogne les deux extrémités par dichotomie répétée.
+Il garde tous les contextes d’un PC et réessaie les bornes après réduction.
+La traduction dépend des voisins, donc aucun minimum global garanti.
+Essai synthétique de toutes les paires de bornes sur 1 à 29 PC réussi.
+Commande locale depuis memscan avec TMPDIR=$PWD/build/s6tmp exporté :
+
+    python3 tools/snes_sound_reduce.py build/s9/sector3.cov '^029a[89a]' 'A 69, B 92' bash build/s9/reduceprobe
+
+La sonde locale reçoit la regex en dernier argument, filtre la colonne 5 de
+game.cov sans le @ (conserve les données), régénère avec --snes-port et le
+même game.spx, compile snes_gen.c à -O0, rejoue puis imprime le rapport
+`deepeel desync audible` contre le fidèle après ingest --aligned. Pour une
+campagne complète, la sortie du réducteur sert de SNES_CPU_PC_RE à
+tools/snes_sound_port.sh. Filtre obtenu en 13 essais sur 25 PC :
+
+    ^(029a81|029a82|029a83|029a85|029a86|029a87|029a8a|029a8c|029a8f|029a91|029a92)$
+
+Sans 81 ou sans 92, le retard ciblé disparaît. Contrôle tight11 avec et sans
+--io-log /dev/null, zéro envoi et zéro lecture directs dans les deux cas.
+Entre eux, 11 959 écritures synchrones sur 58 ports. Contre le fidèle,
+$0D rang 229 à 92 au lieu de 69 sur neuf ports, puis $00 à 145 contre 147.
+Le shunt des accès n’est donc pas nécessaire pour déclencher ce retard.
+Aucun nouveau chrono. Rebase deepeel à jour, m0boy bloqué par les changements
+locaux laissés intacts. Pause après commit local.
+
+## 2026-12-31 — m0boy e54f240c, arguments directs et cadence CPU
+
+STA absolu 8 ou 16 bits entièrement compris dans $2140–$2143 en banque E/S.
+Conserver les deux bits de port et les accès ordonnés. Décompter la préparation
+contiguë des arguments (INY, TAX, LDA [dp],Y, CPX immédiat, LDA immédiat,
+ROL A) et leur dépôt hors $2140, avec repli à la limite du budget.
+
+Après reconstruction m0recomp -j2 et copie de snes_cpu.c dans le projet de test,
+`bash build/s9/mailprobe mail`, Actraiser 200 trames. Les 11 PC (37 envois)
+et ^029a (12 804 envois, 90 178 lectures) passent en direct et via le bus,
+11 959 écritures synchrones sur 58 ports face au fidèle. ^02(99|9a) diverge
+encore, $5C rang 382 à 63 (FF fidèle, 00 portage), $00 à 145 contre 147.
+
+`bash build/s9/mailtest`, 1 800 trames sans rendu, audio factice. Direct et
+--io-log /dev/null identiques, hash 6baec1e2, 174 731 écritures synchrones
+sur 78 ports. 91 074 envois et 456 128 lectures directs. desync audible entre
+walkall et mailall conforme à une trame près, niveau max 0,045, spectre min
+0,9779. Face au fidèle, $5C rang 320 à 59 contre 60, $00 à 126 contre 147,
+PCM hors tolérance à 125.
+
+Comparaison locale -O1, même portage CPU, bus forcé sans journalisation,
+8 passages alternés par variante dont 2 de chauffe. Médianes bus puis direct
+de build/s9/bench, 2,785 et 3,115 s murales (+11,8 %, forte dispersion).
+Seconde série build/s9/benchcpu, 2,398 et 2,487 s CPU utilisateur (+3,7 %).
+Aucun gain démontré. Pas de comparaison de vitesse au fidèle, ni écoute ou suite
+complète. Rebase deepeel à jour, m0boy empêché par les changements locaux
+hors SNES laissés intacts. Commits locaux, pause.
+
 ## 1er janvier 2027 — son : remesure du SPC700 traduit et deux régressions
 
 Commandes : `deepeel snes explore ROM --max-total 20000000 --cov F.cov --spx F.spx` ; `m0recomp --system snes ROM
