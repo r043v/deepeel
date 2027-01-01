@@ -3430,3 +3430,5 @@ son fichier de manette, sans fenêtre).
 2027-01-01 : évènement de trace `target` à la fin de chaque run ciblé (octet visé, cible issue d’une table ou d’un trou, octets non résolus du secteur avant et après, cible exploitée ou non).
 
 2027-01-01 : chemin Play, F5, fermeture essayé sans joueur avec `DEEPEEL_CAMPAIGN_SCRIPT` (`10 tile 0`, `16 key F5`, `22 key Escape`) sur une campagne Mega Drive de 60 s : l’état sauvegardé entre dans la pile et des lancements en partent.
+
+2027-01-01 : grille de campagne au clavier : flèches ou Tab (Maj+Tab en arrière) choisissent une tuile, dont la ligne de survol s’affiche ; Entrée ouvre Play.

@@ -30,6 +30,8 @@ int dp_playwin_button(void);          // 1 load, 2 save, 3 mute: the one clicked
 void dp_play_audio(const int16_t *stereo, unsigned frames, int mute);   // the machine's sound of one frame, in the child (44.1 kHz stereo)
 int dp_livewin_click(int *x, int *y);   // the last left click in the main window, in canvas pixels (consumed); 0: none
 int dp_livewin_hover(int *x, int *y);   // the pointer over the main window, in canvas pixels; 0: elsewhere
+int dp_livewin_step(void);            // -1/+1: the grid selection was moved with the keyboard (consumed); 0: none
+void dp_livewin_point(int x, int y);  // puts the pointer there, as the mouse would: the hover line follows, Return clicks
 int dp_playwin_open(void);            // 1: the player window is shown right now (0 once the user closed it)
 int dp_playwin_arrow(void);           // -1: the left arrow was clicked, +1: the right one, 0: none (consumed)
 void dp_playwin_close(void);

@@ -3266,6 +3266,13 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                 }
                 win_on = status == DP_LIVEWIN_SHOWN || getenv("DEEPEEL_LIVE_DUMP");
                 int x, y;
+                const int step = dp_livewin_step();
+                if (step && play_count) {   // keyboard selection: the pointer goes to the middle of the next tile
+                    static size_t sel; static int chosen;
+                    sel = !chosen ? (step > 0 ? 0 : play_count - 1) : (sel + play_count + (size_t)(ptrdiff_t)step) % play_count;
+                    chosen = 1; if (sel >= play_count) sel = 0;
+                    dp_livewin_point(play_hits[sel].x + play_hits[sel].w / 2, play_hits[sel].y + play_hits[sel].h / 2);
+                }
                 if (!films_only && dp_livewin_click(&x, &y) && play_select(x, y, mv, nm)) g_pl.on = 1;
             }
             if (win_on) {

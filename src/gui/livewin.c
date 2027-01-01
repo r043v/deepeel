@@ -70,7 +70,7 @@ int dp_livewin_area(int *w, int *h) {
 
 // --- the hands-on player ---------------------------------------------------------------------------------------------
 static int pclick, pbtn, mclick, mx, my, pshown;
-static int over, ox, oy;
+static int over, ox, oy, mstep;
 static SDL_GameController *pctl;
 static Uint8 held[SDL_NUM_SCANCODES];
 static int play_event(const SDL_Event *e) {
@@ -114,6 +114,8 @@ int dp_playwin_open(void) { return win && pshown; }
 int dp_livewin_click(int *x, int *y) { if (!mclick) return 0; mclick = 0; *x = mx; *y = my; return 1; }
 int dp_livewin_hover(int *x, int *y) { if (!win || !over) return 0; *x = ox; *y = oy; return 1; }
 int dp_playwin_arrow(void) { int a = pclick; pclick = 0; return a; }
+int dp_livewin_step(void) { int s = mstep; mstep = 0; return s; }
+void dp_livewin_point(int x, int y) { ox = x; oy = y; over = 1; }
 int dp_playwin_button(void) { int b = pbtn; pbtn = 0; return b; }
 // The machine's sound, played by the child that runs it: a queue on the default device; what is too far ahead is dropped (latency).
 void dp_play_audio(const int16_t *st, unsigned frames, int mute) {
@@ -259,6 +261,12 @@ DpLiveWinStatus dp_livewin_show(const DpCanvas *c, const char *title) {
                 dp_trace("resize", "\"w\":%d,\"h\":%d,\"age\":%u", e.window.data1, e.window.data2, SDL_GetTicks() - e.common.timestamp);
         }
         if (pshown && play_event(&e)) { if (!pshown) break; continue; }
+        if (e.type == SDL_KEYDOWN) {   // the grid without a mouse: arrows or Tab choose a tile, Return opens it
+            const SDL_Keycode k = e.key.keysym.sym;
+            if (k == SDLK_LEFT || k == SDLK_UP || (k == SDLK_TAB && (e.key.keysym.mod & KMOD_SHIFT))) mstep = -1;
+            else if (k == SDLK_RIGHT || k == SDLK_DOWN || k == SDLK_TAB) mstep = 1;
+            else if (k == SDLK_RETURN && over) { mx = ox; my = oy; mclick = 1; }
+        }
         if (e.type == SDL_MOUSEBUTTONDOWN && win && e.button.windowID == SDL_GetWindowID(win) && e.button.button == SDL_BUTTON_LEFT) {
             float lx = 0, ly = 0; lx = (float)e.button.x; ly = (float)e.button.y;
             mx = (int)lx; my = (int)ly; mclick = 1;
@@ -350,6 +358,8 @@ void dp_livewin_push_close(void) {}
 int dp_playwin_show(const DpCanvas *c, const char *title) { (void)c; (void)title; return 0; }
 uint32_t dp_playwin_pad(void) { return 0; }
 int dp_playwin_arrow(void) { return 0; }
+int dp_livewin_step(void) { return 0; }
+void dp_livewin_point(int x, int y) { (void)x; (void)y; }
 int dp_playwin_button(void) { return 0; }
 int dp_livewin_click(int *x, int *y) { (void)x; (void)y; return 0; }
 int dp_livewin_hover(int *x, int *y) { (void)x; (void)y; return 0; }

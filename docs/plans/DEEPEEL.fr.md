@@ -154,7 +154,7 @@ est construit dès qu'il y a du code et reconstruit quand la couverture grandit 
 - [ ] Réunir les boucles restantes de watch, mapwin, libretro et du banc, avec un seul routage des événements et une seule table des actions.
 
 - [ ] Extraire modèle de vue, calcul de rectangles, textes et commandes de dessin de auto.c. Garder un seul propriétaire SDL pour événements, clavier, manettes, plein écran, filtres, instantané et rejeu. Garder la sortie sans interface.
-- [ ] Calculer la grille à partir de la surface physique et du contenu visible, stabiliser les emplacements par identité et réduire après temporisation. Séparer cadence du texte, de la carte et des images. Ajouter navigation au clavier, survol, détail épinglé, légende accessible sans dépendre de la couleur.
+- [ ] Calculer la grille à partir de la surface physique et du contenu visible, stabiliser les emplacements par identité et réduire après temporisation. Séparer cadence du texte, de la carte et des images. Ajouter navigation au clavier, survol, détail épinglé, légende accessible sans dépendre de la couleur. (2027-01-01 : navigation au clavier faite — flèches ou Tab choisissent une tuile, la ligne de survol suit, Entrée ouvre Play. Restent grille, cadences, détail épinglé, légende.)
 - [ ] Sortie — tests de rectangles et de coordonnées inverses sur toute la matrice, lecture de la dernière banque partielle, statistiques de carte et rapport accordées sur la même révision.
 
 #### P2c et P2d — Play et prise en main
