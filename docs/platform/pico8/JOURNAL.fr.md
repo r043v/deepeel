@@ -1462,3 +1462,21 @@ python3 -B tests/pico8_scope.py --witness
 Contrôle passé, sous ASan et UBSan : 8 cas écrits à la main (drapeaux compris) ; avec témoin, 20 241 sources (corpus, 200 programmes à graine, 20 000 programmes à portées aléatoires) et 771 570 fonctions ont les mêmes upvalues (nom, ordre, origine) et les mêmes locales que l'ancien compilateur. Les drapeaux « réaffectée » et « dans une boucle » n'ont pas d'équivalent dans le témoin et ne sont vérifiés que par les cas écrits.
 
 Écart : le témoin corrompt sa mémoire sur de longs lots contenant `?` et peut s'arrêter sur signal ; le test l'alimente par lots de 100 et signale une source qui le fait planter seule. Reste de F4 : représentation intermédiaire (F4b).
+
+<a id="f4b"></a>
+## 1er janvier 2027 — F4b, représentation intermédiaire
+
+Nouveau `p8_ir.c`, `p8_ir.h` et `p8_ir_print.c` dans m0boy (67a4a201). Par fonction : blocs de base et arêtes, au plus une valeur par instruction, variables non capturées en SSA (construction de Braun et al., CC 2013), variables capturées en cellules, effets par instruction (lecture, écriture, allocation, erreur, appel pouvant suspendre), nœud de l'arbre comme identifiant stable du site, et après chaque appel ou allocation l'ensemble des valeurs encore vivantes (racines du GC et état à restaurer à la reprise).
+
+Ordre d'évaluation du dialecte, établi sur l'ancien moteur en boîte noire et reproduit : une variable locale lue comme opérande gauche ou clé est lue après les opérandes suivants ; une upvalue indexée est relue à l'accès ; `a op= e` lit avant `e` une upvalue ou un champ, après `e` une locale ; les affectations multiples rangent de la dernière cible à la première.
+
+Boucle numérique : le premier tour ne teste que la borne, les suivants exigent aussi que l'index plus le pas ne déborde pas (`for i=32766,32767` s'arrête) ; un pas nul boucle sans fin si le départ est supérieur ou égal à la borne.
+
+```bash
+export PICO8_WORK=/run/media/m/Windows/nights/build/pico-work
+python3 -B tests/pico8_ir.py --witness --seeds 3000
+```
+
+Contrôle passé : 6 029 programmes et les 41 sources du corpus donnent une IR bien formée (chaque définition domine ses usages, arêtes et jonctions cohérentes) ; 3 029 programmes, dont des cas écrits et 3 000 programmes aléatoires sensibles à l'ordre, donnent sur un évaluateur de l'IR la même trace que l'ancien moteur. L'évaluateur oublie après chaque appel ou allocation les valeurs absentes de l'ensemble vivant. Deux mutations sont détectées : lecture différée rendue immédiate (49 écarts sur 329), racine retirée (327 sur 329).
+
+Limites : les coroutines et les métaméthodes qui modifient les variables de l'appelant ne sont pas exercées ; aucun type n'est encore inféré ; `__eq`, `__lt` et les autres métaméthodes n'ont que les cas écrits.

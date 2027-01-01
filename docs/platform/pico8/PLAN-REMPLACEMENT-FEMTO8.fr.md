@@ -1,6 +1,6 @@
 # PICO-8 — Plan de remplacement total de femto8 (Lua → C direct)
 
-Décidé par le propriétaire le 1er janvier 2027. État : **F0 figée sur le corpus disponible, F1 validée sur le corpus disponible, F2 et F3 validées sur hôte, F4a (portées) validée, F4b à faire**. Voir [audit du C émis, mesures et tests](AUDIT-FEMTO8.fr.md).
+Décidé par le propriétaire le 1er janvier 2027. État : **F0 figée sur le corpus disponible, F1 validée sur le corpus disponible, F2 et F3 validées sur hôte, F4 validée sur hôte, F5 à faire**. Voir [audit du C émis, mesures et tests](AUDIT-FEMTO8.fr.md).
 
 Le jeu actuel est déjà compilé en C sans interpréteur. La nouvelle chaîne doit aussi supprimer le coût dynamique évitable dans le jeu. Les deux objectifs se vérifient séparément.
 
@@ -109,7 +109,7 @@ Construire dès F4 les blocs et arêtes de contrôle, définitions uniques (SSA 
 
 **Contrôle :** tests de portée et de fermetures ; ordre d'évaluation vérifié contre les traces de F0.
 
-F4a, portées et fermetures, [validée sur hôte](JOURNAL.fr.md#f4a). F4b, représentation intermédiaire, à faire.
+F4a, portées et fermetures, [validée sur hôte](JOURNAL.fr.md#f4a). [F4b, représentation intermédiaire, validée sur hôte](JOURNAL.fr.md#f4b).
 
 ### F5 — Émission C générique
 
