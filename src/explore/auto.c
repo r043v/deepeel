@@ -1575,21 +1575,8 @@ static int read_snapshot_header(FILE *file, char **line, size_t *capacity, unsig
     return (*line)[0] == '/';
 }
 
-// age: frames between the interval's latest access and the snapshot (optional third field, ~0 when the index predates it)
-static int read_snapshot_interval_age(FILE *file, char **line, size_t *capacity,
-                                      unsigned long long *low, unsigned long long *high, unsigned long long *age) {
-    if (getline(line, capacity, file) <= 0) return 0;
-    int n = sscanf(*line, "%llx %llx %llx", low, high, age);
-    if (n < 3) *age = ~0ull;
-    return n >= 2 && *low <= *high;
-}
-static int read_snapshot_interval(FILE *file, char **line, size_t *capacity,
-                                  unsigned long long *low, unsigned long long *high) {
-    unsigned long long age;
-    return read_snapshot_interval_age(file, line, capacity, low, high, &age);
-}
-
-// One hexadecimal field of an access record; sscanf was a seventh of the supervisor's time on these lines.
+// The fields of the access records and of the snapshot index, read without sscanf: it was a sixth of the supervisor's time
+// on these lines.  Each returns 0 when no digit follows.
 static int edge_field(const char **p, unsigned long long *value) {
     const char *c = *p;
     while (*c == ' ') c++;
@@ -1604,6 +1591,37 @@ static int edge_field(const char **p, unsigned long long *value) {
     *p = c; *value = v;
     return c != start;
 }
+static int count_field(const char **p, unsigned long long *value) {   // the decimal ones
+    const char *c = *p;
+    while (*c == ' ') c++;
+    unsigned long long v = 0;
+    const char *start = c;
+    for (; (unsigned)(*c - '0') < 10; c++) v = v * 10 + (unsigned)(*c - '0');
+    *p = c; *value = v;
+    return c != start;
+}
+// The first `n` fields of a line into v[], hexadecimal where `hex` has the field's bit; returns how many were there.
+static int record_fields(const char *line, unsigned long long *v, int n, unsigned hex) {
+    int k = 0;
+    while (k < n && (hex >> k & 1 ? edge_field(&line, &v[k]) : count_field(&line, &v[k]))) k++;
+    return k;
+}
+
+// age: frames between the interval's latest access and the snapshot (optional third field, ~0 when the index predates it)
+static int read_snapshot_interval_age(FILE *file, char **line, size_t *capacity,
+                                      unsigned long long *low, unsigned long long *high, unsigned long long *age) {
+    if (getline(line, capacity, file) <= 0) return 0;
+    unsigned long long v[3] = {0, 0, ~0ull};
+    const int n = record_fields(*line, v, 3, 7u);
+    *low = v[0]; *high = v[1]; *age = n < 3 ? ~0ull : v[2];
+    return n >= 2 && *low <= *high;
+}
+static int read_snapshot_interval(FILE *file, char **line, size_t *capacity,
+                                  unsigned long long *low, unsigned long long *high) {
+    unsigned long long age;
+    return read_snapshot_interval_age(file, line, capacity, low, high, &age);
+}
+
 static void read_target_edges(FILE *f, char **line, size_t *capacity,
                               uint64_t first, uint64_t last, int gb,
                               TargetRead *before, TargetRead *after) {
@@ -1902,14 +1920,14 @@ static void rank_target(const Targets *targets, const char *index_dir, Task *tas
             // Small holes otherwise lose to mostly empty blocks. Keep the
             // existing quota, sector eviction and failed-attempt backoff.
             while (line && (*line == 'H' || *line == 'I' || *line == 'J')) {
-                unsigned long long k, reader, load;
-                unsigned stride, addr, cell, lo, hi, value, follow, pad = 0;
                 int branch = *line == 'J', domain = branch || *line == 'I';
-                int valid = domain ?
-                    sscanf(line + 1, " %llx %llx %llx %x %x %u %u %u %u %x",
-                           &k, &reader, &load, &addr, &cell, &lo, &hi, &value, &follow, &pad) == 10 &&
-                        load < limit && lo < value && value < hi && hi <= 255 && follow < (branch ? 128u : 32u) :
-                    sscanf(line, "H %llx %llx %u", &k, &reader, &stride) == 3;
+                // "I"/"J": key reader load addr cell lo hi value follow pad; "H": key reader stride
+                unsigned long long v[10] = {0};
+                const int valid = domain ? record_fields(line + 1, v, 10, 0x21Fu) == 10 &&
+                                               v[2] < limit && v[5] < v[7] && v[7] < v[6] && v[6] <= 255 && v[8] < (branch ? 128u : 32u)
+                                         : record_fields(line + 1, v, 3, 3u) == 3;
+                const unsigned long long k = v[0], reader = v[1];
+                const unsigned follow = domain ? (unsigned)v[8] : 0, pad = domain ? (unsigned)v[9] : 0;
                 if (valid && k < limit && reader < limit && target_byte(targets->coverage, k)) {
                     double old = task->target_value;
                     consider_target(targets, task, k / CAMP_TARGET_BLOCK, 0,
