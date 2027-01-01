@@ -3,6 +3,12 @@
 Notes communes à plusieurs plateformes, de la plus ancienne à la plus récente. Les notes propres à une plateforme vont dans
 `platform/<plateforme>/JOURNAL.fr.md`. Les chiffres sont des observations de l'outil, pas des mesures de matériel.
 
+## 2027-01-01 — Campagne sous ThreadSanitizer
+
+Une campagne Mega Drive de 40 s sous TSan signale trois courses entre le fil qui dessine la carte et la fusion (octets de
+l'union, révision, drapeau d'arrêt), rendues atomiques. Restent des lectures d'affichage ou de suivi sur des octets en
+cours d'écriture, reprises au passage suivant. Construction : `-fsanitize=thread -DDP_LTO=OFF -DDP_MACHINES=2`.
+
 ## 2027-01-01 — Rapport refait après le joueur
 
 Quand la campagne est finie et que le joueur continue, le `.cov`, `.json` et `.txt` finaux sont réécrits s'il a ajouté des

@@ -544,7 +544,9 @@ static void prof_save(const char *outdir) {
 static inline int or_flag(Union *un, uint8_t *u, uint8_t src) {
     const int fresh = (src & ~DP_CORE_FORCED) && !(*u & ~DP_CORE_FORCED);
     if (fresh) { if (src & DP_CORE_NATURAL) un->code_new++; else un->data_new++; }
-    if (src & ~*u) { *u |= src; un->revision++; }
+    if (src & ~*u) {   // relaxed stores: map_render_main reads the union while it moves, for display only
+        __atomic_store_n(u, (uint8_t)(*u | src), __ATOMIC_RELAXED); __atomic_store_n(&un->revision, un->revision + 1, __ATOMIC_RELAXED);
+    }
     return fresh;
 }
 static size_t or_flags(Union *un, size_t o, const uint8_t *src, size_t l) {
@@ -727,7 +729,7 @@ typedef struct { size_t code, data, proven, xcode, xdata, forced, scode, sdata, 
 static CovStats union_stats(const Union *un) {
     CovStats c = { 0 };
     for (size_t i = 0; i < un->n; i++) {
-        uint8_t f = un->u[i], in = un->inf[i];
+        uint8_t f = __atomic_load_n(&un->u[i], __ATOMIC_RELAXED), in = un->inf[i];
         if (f & DP_CORE_NATURAL) c.code++;
         else if (f & (DP_CORE_COPIED | DP_CORE_COMPRESSED | DP_CORE_DATA)) c.data++;
         else if (f & DP_CORE_STATIC) c.proven++;
@@ -1081,14 +1083,14 @@ static const char *live_rate(Task *t, const LiveFrame *lf, const char *unit, cha
 }
 // Coverage map renderer: the stats pass and the map pixels (a walk of the whole ROM) run in their own thread, so the
 // window thread only copies the last finished image.  Re-run when the union moved, the size changed, or every 5 s.
-static struct { pthread_mutex_t mu; DpCanvas *done; CovStats cs; size_t block, classified; int have, want_w, want_h, want_map; volatile int stop; } g_map = { .mu = PTHREAD_MUTEX_INITIALIZER };
+static struct { pthread_mutex_t mu; DpCanvas *done; CovStats cs; size_t block, classified; int have, want_w, want_h, want_map; int stop; } g_map = { .mu = PTHREAD_MUTEX_INITIALIZER };
 static void *map_render_main(void *arg) {
     const Union *un = arg; uint64_t rev = ~0ull; int lw = 0, lh = 0; time_t last = 0;
-    while (!g_map.stop) {
+    while (!__atomic_load_n(&g_map.stop, __ATOMIC_RELAXED)) {
         usleep(200000);
         if (!un->n) continue;
         pthread_mutex_lock(&g_map.mu); int w = g_map.want_w, h = g_map.want_h, mp = g_map.want_map; pthread_mutex_unlock(&g_map.mu);
-        time_t now = time(NULL); uint64_t r = un->revision;
+        time_t now = time(NULL); uint64_t r = __atomic_load_n(&un->revision, __ATOMIC_RELAXED);
         if (r == rev && w == lw && h == lh && now - last < 5) continue;
         if (now - last < 1 && w == lw && h == lh) continue;
         const double render0 = dp_trace_ms();
@@ -3324,7 +3326,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     pthread_mutex_destroy(&lm.tasks);
     for (size_t i = 0; i < stk.nt; i++) close_screen(&tk[i]);
     if (scout.state == 1) stop_child(scout.build, 1);
-    if (mp_on) { g_map.stop = 1; pthread_join(mp_th, NULL); mp_on = 0; }
+    if (mp_on) { __atomic_store_n(&g_map.stop, 1, __ATOMIC_RELAXED); pthread_join(mp_th, NULL); mp_on = 0; }
     prof_merge_found(outdir);
     for (size_t i = 0; i < stk.nt; i++) if (running_task(&tk[i])) stop_child(tk[i].pid, 5);
     for (size_t i = 0; i < stk.nt; i++) if (tk[i].pid && tk[i].kind == K_SCOUT && !tk[i].done) eat_partial_file(&un, tk[i].rep);
