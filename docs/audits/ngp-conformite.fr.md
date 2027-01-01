@@ -28,7 +28,7 @@ identiques au logiciel ; l'ancien shader y échoue dès la première).
 | 12 bis | Ligne 151 non rafraîchie, latch de la fenêtre | incertain (aucun document de première main) | non changé |
 | 13 | `PO.H/PO.V` sur les plans de scroll | non retenu : `ngpcspec` ne le dit que pour les sprites ; la source contraire est secondaire | non changé |
 | 14 | `EI 1`, `SWI 3-6` | confirmé | corrigés ; `INTNEST` et l'IRQ RTC restent absents |
-| 15 | Modes 16 bits/PPG/PWM, `TREG=0` | confirmé (fiche) | à faire |
+| 15 | Modes 16 bits/PPG/PWM, `TREG=0` | confirmé (fiche) | `TREG=0` corrigé (256 comptes, 1er janvier 2027, `ngp_fidelity_test`) ; modes à faire |
 | 16 | RTC figée | confirmé | non changé (déterminisme à décider) |
 | 17-18 | Services du BIOS HLE, manette | non revérifiés | à faire |
 | 19 | `MULA` ne décrémente pas XHL et efface N/C | confirmé | corrigé |
