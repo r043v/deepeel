@@ -159,6 +159,44 @@ int main(void) {
     snprintf(idle_wait->snap, sizeof idle_wait->snap, "b");
     CHECK(stack_next(&stack, 1, 4, 1, 0, 1, NULL) == next_film);
     stack_free(&stack);
+    // 1, 2, 8 and 32 places, random stacks: a free place never stays empty while something may take it.
+    unsigned long long rnd = 1;
+#define DRAW(n) ((unsigned)((rnd = rnd * 6364136223846793005ull + 1442695040888963407ull) >> 33) % (n))
+    static const long places[] = { 1, 2, 8, 32 };
+    static const int kinds[] = { K_MOVIE, K_FORK, K_BOOT, K_RANDOM, K_SPLICE, K_IDLE };
+    for (unsigned round = 0; round < 20000; round++) {
+        const long cap = places[round % 4], fork_cap = cap / CAMP_FORK_SHARE > 1 ? cap / CAMP_FORK_SHARE : 1,
+                   film_cap = cap * CAMP_FILM_PCT / 100 > 1 ? cap * CAMP_FILM_PCT / 100 : 1;
+        CHECK(stack_init(&stack, 64, 1, names, sibling));
+        stack.boot_only = !DRAW(5);
+        stack.hold_random = !DRAW(5);
+        stack.await_start = !DRAW(5);
+        stack.launches = DRAW(64);
+        const unsigned n = 1 + DRAW(40), busy = DRAW(101);
+        const int forks_ok = DRAW(4) != 0;
+        for (unsigned i = 0; i < n; i++) {
+            Task *t = stack_add(&stack, kinds[DRAW(6)], 0);
+            CHECK(t);
+            if (DRAW(100) < busy) t->pid = 1;
+            if (DRAW(2) || (t->kind == K_IDLE && t->pid)) snprintf(t->snap, sizeof t->snap, "s");   // an idle run always has its snapshot
+            t->pass = DRAW(3); t->score = DRAW(200);
+        }
+        int admissible = 0;   // stated here apart from the scheduler's own test
+        long idle = 0;
+        for (size_t i = 0; i < stack.nt; i++) idle += stack.tk[i].kind == K_IDLE && stack.tk[i].pid;
+        for (size_t i = 0; i < stack.nt; i++) {
+            const Task *t = &stack.tk[i];
+            if (t->pid) continue;
+            if (t->kind == K_MOVIE || t->kind == K_BOOT) admissible = 1;
+            else if (t->kind == K_IDLE && (!t->snap[0] || idle >= CAMP_IDLE_PARALLEL)) continue;
+            else if (stack.boot_only && (t->kind != K_RANDOM || t->snap[0])) continue;
+            else if (t->kind == K_RANDOM && (stack.hold_random || (stack.await_start && !t->snap[0]))) continue;
+            else if (t->kind != K_FORK || forks_ok) admissible = 1;
+        }
+        CHECK(!!stack_next(&stack, forks_ok, fork_cap, film_cap, 0, 1, NULL) == admissible);
+        stack_free(&stack);
+    }
+#undef DRAW
     // A full stack without an overflow file refuses, and says so.
     CHECK(stack_init(&stack, 2, 1, names, sibling));
     const Task item = { .kind = K_RANDOM };
