@@ -1480,3 +1480,34 @@ python3 -B tests/pico8_ir.py --witness --seeds 3000
 Contrôle passé : 6 029 programmes et les 41 sources du corpus donnent une IR bien formée (chaque définition domine ses usages, arêtes et jonctions cohérentes) ; 3 029 programmes, dont des cas écrits et 3 000 programmes aléatoires sensibles à l'ordre, donnent sur un évaluateur de l'IR la même trace que l'ancien moteur. L'évaluateur oublie après chaque appel ou allocation les valeurs absentes de l'ensemble vivant. Deux mutations sont détectées : lecture différée rendue immédiate (49 écarts sur 329), racine retirée (327 sur 329).
 
 Limites : les coroutines et les métaméthodes qui modifient les variables de l'appelant ne sont pas exercées ; aucun type n'est encore inféré ; `__eq`, `__lt` et les autres métaméthodes n'ont que les cas écrits.
+
+<a id="f5"></a>
+## 1er janvier 2027 — F5, émission du C générique
+
+Nouveau `p8_emit.c`/`p8_emit.h` et le programme `p8n` (`p8n_main.c`) dans m0boy : une fonction C par fonction Lua depuis la représentation de F4b, sans bytecode. La bibliothèque `m0boy_p8n` et `p8n` se construisent sans femto8.
+
+Décision sur le runtime, en attendant F8 : le C émis s'appuie sur le `p8rt` actuel, par la même interface (`p8rt.h`) que `p8c`. Raisons : `p8rt.c` est notre code et ne figure pas dans la liste à réécrire en F8 ; la parité exige le même comportement à l'exécution, et un seul élément change ainsi à la fois ; F8 réécrira la bibliothèque sans toucher à l'émetteur. Seul ajout au runtime : `p8_upval_close_one`, qui ferme la cellule d'une seule variable (boucles).
+
+Forme du C : toutes les valeurs vivent dans la fenêtre de pile (paramètres, une case par variable capturée, les autres valeurs colorées sur le graphe d'interférence, puis la zone d'appel), ce qui garde le ramasse-miettes et la reprise des coroutines exacts. Les points de reprise sont les appels et les accès non globaux (métaméthodes). Les globales sont des variables C, ou une table si la cartouche manipule `_ENV`.
+
+Comparaison : `tests/pico8_emit.py` construit le projet précis de `p8c`, puis le même projet avec les fichiers de `p8n`, et compare chaque scénario avec `deepeel desync` sur tous les domaines, en normal et sous `P8_GC_STRESS` (120 images), avec et sans reprise d'un état. Le préambule Lua vient encore de `p8c --lua`, jusqu'à F7.
+
+```bash
+export PICO8_WORK=/run/media/m/Windows/nights/build/pico-work
+python3 -B tests/pico8_emit.py
+python3 -B tests/pico8_emit.py --cart ../m0boy/roms/pico8/Celeste/celeste.p8.png
+```
+
+Contrôle passé : les 39 scénarios F0 et les 3 cartouches ajoutées (42 cartouches, 180 comparaisons) et les deux cartouches Celeste locales (8 comparaisons) sont identiques sur tous les domaines, reprise et ramasse-miettes forcé compris. `p8n` se construit avec `-DFEMTO8_DIR=/nonexistent`.
+
+Divergences rencontrées et corrigées :
+
+- boucle sans fin dans l'émetteur quand un appel rend plusieurs résultats lus (échange sans fin de deux lectures) ;
+- noms des captures de `_ENV` absents ou vides dans les identités de comparaison, en mode table ;
+- bloc `logic` différent pour toute coroutine suspendue : sa pile sauvegardée suit la disposition des registres propre à chaque émetteur. La capture accepte désormais `P8_CAPTURE_OPAQUE_FRAMES`, utilisée seulement pour cette comparaison : la coroutine est décrite par sa fonction, son nombre d'arguments et son état suspendu ; le contenu des cases reste jugé par ses effets à la reprise. Le format par défaut, et donc les empreintes F0, ne changent pas.
+
+Enrichissement de l'outil : `tools/pico8_compare.py` décode le bloc `logic` d'une divergence et affiche les premières liaisons, entrées de tables, fermetures et upvalues différentes, par leur nom, au lieu des seuls octets.
+
+Scénarios ajoutés pour les limites de F4b : métaméthodes qui modifient les variables de l'appelant, retours et arguments multiples, cellules neuves en boucle ; coroutines suspendues dans des boucles, des appels et des métaméthodes ; `_ENV` manipulé.
+
+Limites : les appels terminaux sont un appel suivi d'un retour, comme dans `p8c` (la récursion terminale profonde déborde, ce que le vrai PICO-8 ne fait pas) ; la taille des cadres diffère de Lua, donc la profondeur au débordement de pile ; les concaténations en chaîne sont binaires ; `~` unaire, refusé par `p8c`, est accepté et n'est donc pas comparé. Pendant la recherche du nom des opérations binaires, quelques lignes de `lparser.c`/`lcode.c` de femto8 ont été affichées par une recherche textuelle, contre la règle d'écriture ; aucun code n'en a été repris et ces sources n'ont pas été rouvertes. Aucun changement de firmware, aucun flash.

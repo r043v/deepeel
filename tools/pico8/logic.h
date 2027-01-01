@@ -26,7 +26,7 @@ static void prepare_bindings(void) {
 
 /* Number objects breadth first. Sort scalar keys before assigning child IDs.
  * For object keys retain the observable iteration order, never pointer bits. */
-enum { UPVALUE = 7, BOUND_RECEIVER = 8 };
+enum { UPVALUE = 7, BOUND_RECEIVER = 8, SUSPENDED = 9 };
 typedef struct { const void *ptr; int kind; } Object;
 typedef struct { Val key, value; unsigned order; } Entry;
 static Object objects[P8_HEAP_BYTES / sizeof(uintptr_t) + 1024];
@@ -77,6 +77,12 @@ static void value(Val *v) {
 #endif
 #ifdef V_THREAD
     case P8_THREAD:
+#ifdef P8_CAPTURE_OPAQUE_FRAMES
+        /* The saved stack of a coroutine is laid out as its C was emitted: to
+         * compare two emitters, record what it runs and whether it may resume. */
+        reference(SUSPENDED, v->u.t);
+        break;
+#endif
 #endif
     case P8_TAB: reference(P8_TAB, v->u.t); break;
     case P8_FUN: reference(P8_FUN, v->u.c); break;
@@ -171,6 +177,12 @@ static void capture_logic(void) {
                 value(&entries[j].key);
                 value(&entries[j].value);
             }
+        } else if (o.kind == SUSPENDED) {
+            /* p8main.c: entry function, argument count, saved stack */
+            const Tab *co = o.ptr;
+            value(&co->arr[0]);
+            value(&co->arr[1]);
+            put32(co->arr[2].t != P8_NIL);
         } else if (o.kind == P8_FUN) {
             const Clo *c = o.ptr;
 #ifdef P8_IS_METHOD

@@ -8,7 +8,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 TOOLS = ROOT / "tools/pico8"
 
-def build(folder, project, femto, lib, *, profile=False, gc_stress=False,
+def build(folder, project, femto, lib, *, profile=False, gc_stress=False, opaque_frames=False,
           frame_wrapper=None, instructions=False, phases=False):
     exe = folder / "capture"
     cmd = ["cc", "-O0" if femto else "-O2", "-std=gnu11", "-I", ROOT / "desync/include",
@@ -51,6 +51,8 @@ def build(folder, project, femto, lib, *, profile=False, gc_stress=False,
             cmd.append("-DP8_COUNT_INSTRUCTIONS")
         if gc_stress:
             cmd.append("-DP8_GC_STRESS")
+        if opaque_frames:
+            cmd.append("-DP8_CAPTURE_OPAQUE_FRAMES")
         if profile and "p8_paths[]" not in gen:
             raise ValueError("regenerate this project with a p8c that emits p8_paths")
         if profile:

@@ -1,6 +1,6 @@
 # PICO-8 — Plan de remplacement total de femto8 (Lua → C direct)
 
-Décidé par le propriétaire le 1er janvier 2027. État : **F0 figée sur le corpus disponible, F1 validée sur le corpus disponible, F2 et F3 validées sur hôte, F4 validée sur hôte, F5 à faire**. Voir [audit du C émis, mesures et tests](AUDIT-FEMTO8.fr.md).
+Décidé par le propriétaire le 1er janvier 2027. État : **F0 figée sur le corpus disponible, F1 validée sur le corpus disponible, F2 et F3 validées sur hôte, F4 et F5 validées sur hôte, F6 à faire**. Voir [audit du C émis, mesures et tests](AUDIT-FEMTO8.fr.md).
 
 Le jeu actuel est déjà compilé en C sans interpréteur. La nouvelle chaîne doit aussi supprimer le coût dynamique évitable dans le jeu. Les deux objectifs se vérifient séparément.
 
@@ -116,6 +116,8 @@ F4a, portées et fermetures, [validée sur hôte](JOURNAL.fr.md#f4a). [F4b, repr
 Équivalent de `--meta-precise` sur la nouvelle représentation : tables, métatables, fermetures, retours multiples, appels terminaux, coroutines (reprise au milieu d'une fonction), sauvegardes d'état.
 
 **Contrôle :** tous les scénarios de F0 identiques, en normal et sous `P8_GC_STRESS`, reprise comprise.
+
+[Validée sur hôte](JOURNAL.fr.md#f5) : `p8_emit.c` sur le runtime `p8rt` actuel, `tests/pico8_emit.py`.
 
 ### F6 — Spécialisations
 
