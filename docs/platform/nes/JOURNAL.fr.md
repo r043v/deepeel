@@ -733,3 +733,11 @@ films TAS NES sur ce comportement, PCE et SNES de 6502-1c.
 Essai sur jeux réels (29 décembre), m0boy `e32a0470` contre `8a5b326e`, mêmes appuis, natif et `--interp`, 600 et
 3 000 trames : `run_hash` et image finale identiques dans les huit cas. Super Mario Bros. est en jeu au monde 1-1 ;
 DuckTales reste à l'écran titre, son déroulement n'est donc pas couvert. Aucun film TAS.
+
+## 2027-01-01 — runtime NES : PAL, couleur de fond, batterie PC (m0boy `b2fb1cfe`)
+
+PAL reconnu (NES 2.0 octet 12, sinon iNES octet 9 quand l’en-tête est propre), suivi aussi par la trame du
+portage ; couleur de fond prise à l’adresse `v` quand le rendu est coupé ; batterie sauvée par le programme PC ;
+code recompilé à temporisation précise sur PC et bureau hors portage. m0boy 290 tests, deepeel 377. Sur les ROM
+locales (3000 trames), seul DuckTales (Europe) change : sa cartouche est PAL et passe à 33 247,5 cycles par trame
+(son et relevé différents, image finale identique).
