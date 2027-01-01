@@ -120,12 +120,14 @@ static double bucket_rate(const Stack *s, const Task *t) {
     const double bytes = (CAMP_PRIOR_BYTES + score / CAMP_PRIOR_SCORE_DIV) * (tech == 2 ? CAMP_PRIOR_FORK_SECS / CAMP_PRIOR_PADS_SECS / 4.0 : 1.0);
     return (st->bytes + CAMP_PRIOR_WEIGHT * bytes) / (st->secs + CAMP_PRIOR_WEIGHT * secs);
 }
+static double region_factor(const Stack *s, const Task *t) {
+    const StackRegion *r = &s->region[(size_t)t->movie * STACK_REGIONS + region_of(t)];
+    const double f = (r->got + CAMP_REGION_PRIOR) / (r->expected + CAMP_REGION_PRIOR);
+    return f < 0.25 ? 0.25 : f > 4.0 ? 4.0 : f;
+}
 static double priority(const Stack *s, const Task *t) {
     const StackRegion *r = &s->region[(size_t)t->movie * STACK_REGIONS + region_of(t)];
-    double f = (r->got + CAMP_REGION_PRIOR) / (r->expected + CAMP_REGION_PRIOR);
-    if (f < 0.25) f = 0.25;
-    if (f > 4.0) f = 4.0;
-    double p = bucket_rate(s, t) * f / ((1.0 + r->launches / 4.0) * (1.0 + 2.0 * r->active));
+    double p = bucket_rate(s, t) * region_factor(s, t) / ((1.0 + r->launches / 4.0) * (1.0 + 2.0 * r->active));
     if (s->sibling[t->movie]) p /= CAMP_SIBLING_DIV;   // another ROM version: its bytes only reach ours by transposition
     return p;
 }
@@ -145,6 +147,7 @@ static int any_startable(const Stack *s, int forks_ok, long idle) {
 }
 Task *stack_next(Stack *s, int forks_ok, long fork_cap, long film_cap, unsigned target_every, long target_cap, int *targeted) {
     if (targeted) *targeted = 0;
+    s->pick_rate = s->pick_region = s->pick_priority = 0;
     long forks = 0, films = 0, targeting = 0, idle = 0; Task *film = NULL; int other;
     for (size_t i = 0; i < s->ng * STACK_REGIONS; i++) s->region[i].active = 0;
     for (size_t i = 0; i < s->nt; i++) {
@@ -208,6 +211,7 @@ Task *stack_next(Stack *s, int forks_ok, long fork_cap, long film_cap, unsigned 
         s->why = "target";
         return target;
     }
+    if (best) { s->pick_rate = bucket_rate(s, best); s->pick_region = region_factor(s, best); s->pick_priority = bp; }
     s->why = floor >= 0 ? "floor" : best_tier == 0 ? "untouched region" : best_tier == 1 ? "best rate" : "dry retry";
     return best;
 }

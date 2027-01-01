@@ -2995,9 +2995,9 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                     t->seen = SIBLING(t) ? NULL : observed_bitmap(&un);
                     char snap_json[1200];
                     dp_trace("launch", "\"uid\":%llu,\"parent\":%llu,\"dir\":\"%s\",\"pid\":%d,\"kind\":\"%s\",\"slot\":%d,\"why\":\"%s\",\"first\":%u,\"pass\":%u,"
-                             "\"seed_class\":%u,\"reserve\":%d,\"targeted\":%d,\"depth\":%u,\"score\":%zu,\"region\":%u,\"frame\":%u,\"queue\":%s,\"spawn_ms\":%.3f,\"snap\":%s",
+                             "\"seed_class\":%u,\"reserve\":%d,\"targeted\":%d,\"depth\":%u,\"score\":%zu,\"rate\":%.1f,\"region_gain\":%.3f,\"priority\":%.2f,\"region\":%u,\"frame\":%u,\"queue\":%s,\"spawn_ms\":%.3f,\"snap\":%s",
                              t->uid, t->parent, id, (int)t->pid, trace_kind[t->kind], t->slot, stk.why ? stk.why : "", t->first, t->pass,
-                             (t->snap[0] ? t->first : t->first + t->pass) % 4, t->target_only, targeted, t->depth, t->score, t->key >> 16, t->frame, queue_arg,
+                             (t->snap[0] ? t->first : t->first + t->pass) % 4, t->target_only, targeted, t->depth, t->score, stk.pick_rate, stk.pick_region, stk.pick_priority, t->key >> 16, t->frame, queue_arg,
                              dp_trace_ms() - spawn0, dp_trace_str(t->snap, snap_json, sizeof snap_json));
                 }
             }
