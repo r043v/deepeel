@@ -23,7 +23,7 @@ etc.), le cœur matériel restant la référence par défaut hors TAS.
 | **PPU** | modes 0–7, offset-per-tile, direct color, hires 5/6, EXBG, mode 7, objets, fenêtres, mosaïque, color math | rendu ligne par ligne ; correctif backdrop/couleur fixe sans bit half (trame 180 771) ; `window_math_test` |
 | **APU** | SPC700 interprété + S-DSP (8 voix BRR, écho, bruit, PMON, gaussien) | amorce IPL réelle, ports, timers WIP/continus, profil Snes9x (OneCycle 13/15/21) ; `apu_test` |
 | **DMA / HDMA / IRQ** | DMA général modes 0–7, HDMA direct/indirect, timers H/V | profil Snes9x : DMA bulk sans catch-up APU immédiat, B→A gratuit, HDMA indirect 32 cycles, DRAM refresh coupé ; `snes.c`, `snes_ppu.c` |
-| **Cartouches** | LoROM, HiROM, ExHiROM détecté, SRAM 2–32 Kio, FastROM | **ExHiROM non validé sur ROM réelle** ; voir [MAPPERS.fr.md](MAPPERS.fr.md) |
+| **Cartouches** | LoROM, HiROM, ExHiROM détecté, SRAM jusqu’à 128 Kio, FastROM | **ExHiROM non validé sur ROM réelle** ; voir [MAPPERS.fr.md](MAPPERS.fr.md) |
 | **Coprocesseurs** | **DSP-1, DSP-2/3/4 (firmware requis), SuperFX/GSU, SA-1, S-DD1, SPC7110(+RTC), OBC1, CX4, ST010/ST011, S-RTC** | détectés par l'en-tête (et le titre pour DSP-2/4, CX4) et interprétés ; tests `dsp1_test`, `fx_test`, `sa1_test`, `sdd1_test`, `extra_mappers_test` ; état détaillé dans [MAPPERS.fr.md](MAPPERS.fr.md) |
 | **Non supportés** | DSP-3, SETA ST018, BS-X, Sufami Turbo, brochages exotiques | DSP-3/ST018 sont détectés sans être attachés/émulés ; tableau des manques dans [MAPPERS.fr.md](MAPPERS.fr.md) |
 | **Synchronisation** | Star Ocean `fuzi2-starocean.smv` : watch complet **407 606 trames**, 0 divergence écran (seuil 5 %) | [SYNC.fr.md](SYNC.fr.md), harnais Snes9x corrigé ([SNES9X-143.fr.md](SNES9X-143.fr.md)) |

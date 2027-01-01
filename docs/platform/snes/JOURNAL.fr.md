@@ -711,3 +711,9 @@ réelle n'a été essayée.
 Suite : les cartouches PAL sont cadencées à 50 Hz dans la fenêtre PC et le lecteur, et l'IRQ de STOP du SuperFX est levée
 immédiatement au lieu d'attendre la fin de ligne. Seuls `m0play_snes` et le test runtime ont été recompilés ; la
 comparaison sur Yoshi's Island n'a pas été relancée.
+
+Restes de l'audit : bancs hauts `$40-$7D/$C0-$FF` compilés pour les LoROM sans coprocesseur, adresses `long,X/Y`
+masquées sur 24 bits, miroirs `$43xx`, rechargement OAM à la levée du blanc forcé sur la première ligne de vblank
+(comme bsnes), fenêtre DSP-1 HiROM alignée, ExHiROM signalé par `inspect`, minuteur H/V du SA-1. Tests ciblés :
+`snes_runtime*`, `snes_fidelity`, `snes_native_end_to_end` (avant le minuteur). Restent : DSP-1B LoROM `$20-$2F`
+(à confirmer), RAM GSU de 64 Kio, TEST `$F0` du SPC700. Aucune vraie cartouche SA-1 essayée.
