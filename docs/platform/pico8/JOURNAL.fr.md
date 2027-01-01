@@ -1342,3 +1342,24 @@ python3 -B tools/pico8_lcd_board.py --report output/pico8/board-read.log >docs/p
 - lcd-board.r9_vs46c, flash 212 532 octets (+308), RAM 30 544 (+128). Désassemblage de feed vérifié avec arm-none-eabi-objdump -dC. bossac a vérifié les 3 321 pages à partir de 0x4000. Deux premières lectures USB sans réponse, ensuite deux relevés complets identiques par détection automatique. Le firmware instrumenté reste installé.
 - [Trois fenêtres consécutives de 120 présentations](F0-lcd-meta.csv), 46 080 lignes, aucun appui injecté. Réglages CPU 72 et LCD 36, SysTick 70 000 cycles/ms selon OC_MHZ. conversion_ms additionne par image les intervalles SysTick autour de screen_row (au plus un rebouclage par ligne), display_ms couvre le lancement jusqu’au rappel de fin du dernier DMA selon m0_micros. Les moyennes incluent les sondes et les interruptions. Aucune mesure électrique du bus ou de la dalle. peak_cycles et peak_us sont les maxima par image, les positions partent de 1.
 - Médiane des trois moyennes, conversion 1,18645 ms et présentation 13,26997 ms, étendues respectives 0,000125 et 0,000409 ms. Pire présentation 13,276 ms à l’image 214. Conversion incluse dans la présentation, qui chevauche le calcul suivant. Les bornes diffèrent légèrement de gm0. Fidélité des pixels vérifiée uniquement sur émulateur. Ni palette remappée ni mode 60 Hz testés ici. Aucun changement dans les sources du firmware de production. Suite F0c.4e, mesurer piles C et Val et tas.
+
+<a id="f0c4e"></a>
+## 1er janvier 2027 — F0c.4e, mémoire des firmwares META sous gm0
+
+Depuis deepeel fc10c954, m0boy 73f17d82, gm0 dd475c0, femto8 f9e5097. Mêmes binaires F0c.4b et même scénario que F0c.4d.
+
+```bash
+python3 -Bu tools/pico8_lcd.py output/pico8/meta.oybmigtl
+d=output/pico8/lcd.rcbjo49a
+cmp "$d/summary.csv" docs/platform/pico8/F0-lcd.csv
+cp "$d/memory.csv" docs/platform/pico8/F0-memory.csv
+for f in "$d"/*/panel.dsy; do
+  build/deepeel desync "$f" "output/pico8/lcd.0lqgahdl/${f#"$d"/}" --domain rgb565
+done
+```
+
+- Premier essai lcd.hl8oq1jp arrêté au contrôle de p8_top avant initialisation des données en SRAM. Mesurer Val dès p8_heap_init. Le minimum de SP est suivi dès le démarrage, interruptions incluses. Marge entre __end__ et ce minimum. Val compte les cases de huit octets publiées dans p8_top en mémoire et ignore les temporaires en registres.
+- [Résultats](F0-memory.csv) du démarrage à l’entrée du dessin écran suivant les 120 présentations, calcul de la trame suivante inclus. Trois passages identiques par mode et jeu, dispersion nulle des compteurs. 1 440 images validées par desync, douze comparaisons supplémentaires avec F0c.4d identiques sur 120 images chacune. CSV des cycles inchangé.
+- Retours de alloc_imm et alloc_buf repérés par LR, volumes cumulés par catégorie en octets de blocs réellement réservés, en-têtes et bourrage compris. Parcours des deux régions avant et après chaque p8_gc et en fin de test, trous exclus. Contrôle du cumul avant collecte et en fin de test et du nombre de retours contre p8_gc_count. post_gc_peak est le maximum occupé en sortie de collecte, y compris les collectes de compactage. Le pic avant récupération des blocs morts ne donne pas la taille minimale du tas.
+- Celeste (0), 984 octets de pile C, marge 1 368, 27 Val sur 72 et 17 collectes dans les deux modes. Practice Mod (1), 54 Val, marge 808 en fast et 760 en precise. Fast réduit le pic après collecte de 8 576 à 6 444 octets et les collectes de 48 à 41. Le tas atteint 17 404 sur 17 408 octets sauf Practice precise qui le remplit.
+- Priorité de spécialisation à tester après analyse d’échappement, les variables capturées (UpV) représentent à elles seules 49 824 et 75 048 octets cumulés en fast. Préserver le partage des captures modifiables et la fermeture des cases. La seconde recherche dans p8_upval_find reste nécessaire si une collecte a pu modifier la liste. Aucun changement de production. Mesures émulées sans entrée, sans garantie sur les autres parcours ni sur console physique.

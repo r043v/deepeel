@@ -46,6 +46,12 @@ def measure(out, project, frames, dest):
     fw = project.resolve() / ".pio/build/meta/firmware.elf"
     symbols = {name: int(addr, 16) for line in subprocess.check_output([NM, fw], text=True).splitlines()
                if len(parts := line.split()) == 3 for addr, _, name in [parts]}
+    sizes = {name: int(size, 16) for line in subprocess.check_output([NM, "-S", fw], text=True).splitlines()
+             if len(parts := line.split()) == 4 for _, size, _, name in [parts]}
+    layout = [symbols["__end__"], symbols["p8_stack"], sizes["p8_stack"], symbols["p8_top"],
+              symbols["heap"], sizes["heap"] // 4]
+    layout.extend(symbols[k] for k in ("imm_lo", "buf_hi", "alloc_imm", "alloc_buf", "p8_gc", "p8_gc_count", "p8_heap_init"))
+    (dest / "memory.in").write_text(" ".join(map(hex, layout)))
     addresses = [symbols[k] for k in ("_ZL11draw_screenv", "_ZL4feedv", "m0_lcd_send_rows")]
     for name, size in (("p8_screen", 8192), ("p8_frames", 4)):
         offset = symbols[name] - 0x20000000
@@ -77,6 +83,7 @@ def main():
     out = Path(tempfile.mkdtemp(prefix="lcd.", dir=WORK))
     print(out, flush=True)
     build(out)
+    memory = {}
     with (out / "summary.csv").open("w") as stream:
         writer = csv.writer(stream, lineterminator="\n")
         writer.writerow(["cart", "mode", "frames", "metric", "mean", "spread", "median", "peak", "frame"])
@@ -89,6 +96,9 @@ def main():
                     rows = measure(out, args.meta / cart / mode, args.frames, dest)
                     if dest / "panel.dsy" != reference:
                         compare(reference, dest / "panel.dsy", args.frames)
+                    sample = list(map(int, (dest / "memory.out").read_text().split()))
+                    if len(sample) != 22 or memory.setdefault((cart, mode), sample) != sample:
+                        raise ValueError(f"inconsistent memory counters in {dest}")
                     runs[mode].append(rows)
                     print(dest.name, rows[0], flush=True)
             for mode, samples in runs.items():
@@ -98,6 +108,15 @@ def main():
                     writer.writerow([cart, mode, args.frames, key, round(median(averages), 2),
                                      round(max(averages)-min(averages), 2), median(values),
                                      max(values), values.index(max(values))+1])
+
+    with (out / "memory.csv").open("w") as stream:
+        writer = csv.writer(stream, lineterminator="\n")
+        writer.writerow(["cart", "mode", "frames", "c_bytes", "margin", "vals", "val_capacity",
+                         "heap_peak", "heap_capacity", "collections", "post_gc_peak",
+                         *(f"{kind}_{metric}" for kind in "str tab clo upv vals nodes chars".split()
+                           for metric in ("count", "bytes"))])
+        for (cart, mode), sample in memory.items():
+            writer.writerow([cart, mode, args.frames, *sample])
 
 
 if __name__ == "__main__":

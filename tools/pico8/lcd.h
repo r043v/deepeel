@@ -1,5 +1,6 @@
 /* Included in a temporary gm0 build. Observe the unmodified linked firmware. */
 #include "dsy4/writer.h"
+#include "memory.h"
 static unsigned lcd_draw_pc, lcd_feed_pc, lcd_send_pc, lcd_screen_addr, lcd_frames_addr, lcd_limit;
 static unsigned lcd_frame, lcd_rows, lcd_pixels, lcd_start, lcd_feed_start, lcd_conversion;
 static unsigned lcd_first, lcd_last, lcd_converting;
@@ -8,6 +9,7 @@ static DpDsyWriter lcd_expected, lcd_actual;
 static FILE *lcd_log;
 
 static void lcd_probe_init(void) {
+    memory_init();
     FILE *f = fopen("addresses", "r");
     if (!f || fscanf(f, "%x%x%x%x%x%u", &lcd_draw_pc, &lcd_feed_pc, &lcd_send_pc,
                      &lcd_screen_addr, &lcd_frames_addr, &lcd_limit) != 6) exit(2);
@@ -47,6 +49,7 @@ static void lcd_boundary(void) {
             if (!dp_dsy_flush(&lcd_expected) || !dp_dsy_flush(&lcd_actual)) exit(2);
             dp_dsy_close(&lcd_expected);
             dp_dsy_close(&lcd_actual);
+            memory_finish();
             exit(0);
         }
     }
@@ -63,6 +66,7 @@ static void lcd_boundary(void) {
 }
 
 static inline void lcd_probe_pc(unsigned pc) {
+    memory_step(pc);
     if (pc == lcd_draw_pc) lcd_boundary();
     if (!lcd_frame) return;
     if (pc == lcd_feed_pc) {
