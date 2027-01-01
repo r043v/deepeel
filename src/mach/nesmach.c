@@ -136,8 +136,18 @@ static void mapper_regs_init(DpNesMach *d) {
     if (d->mapper == 5) { d->rg.v[0] = 3; d->rg.v[1] = 3; d->rg.v[5] = (uint8_t)(0x80u | ((d->prg8k ? d->prg8k : 1u) - 1u)); }
 }
 
+/* nametable arrangement driven by the board: 0 horizontal, 1 vertical,
+ * 2 and 3 one screen */
+static void mirroring_apply(const DpNesMapRegs *r, int mapper) {
+    static const uint8_t mmc1[4] = {2, 3, 1, 0};
+    if (mapper == 1) nes_ppu_set_mirroring(&machine.ppu, mmc1[r->v[0] & 3u]);
+    else if (mapper == 7) nes_ppu_set_mirroring(&machine.ppu, 2u + ((r->v[0] >> 4) & 1u));
+    else if (mapper == 4 && (r->v[15] & 2u)) nes_ppu_set_mirroring(&machine.ppu, r->v[15] & 1u ? 0u : 1u);
+}
+
 static void mapper_apply(DpNesMach *d) {
     if (d->mapper < 3 && d->mapper != 1) return;  /* 0/2: the runtime's own */
+    mirroring_apply(&d->rg, d->mapper);
     maps_of(d, &d->rg, d->prg_map, d->chr_map);
     if (d->mapper != 3) {
         for (unsigned i = 0; i < 4; i++)
@@ -178,7 +188,9 @@ static void regs_write(const DpNesMach *d, DpNesMapRegs *r, unsigned a, unsigned
         if (!(a & 0x6000)) {
             if (!(a & 1)) r->v[0] = (uint8_t)v;
             else r->v[2 + (r->v[0] & 7)] = (uint8_t)v;
-        } else if (a >= 0xC000u) {   /* the scanline IRQ counter and its gate */
+        } else if (a < 0xC000u) {
+            if (!(a & 1)) r->v[15] = (uint8_t)(2u | (v & 1u));   /* $A000: mirroring */
+        } else {   /* the scanline IRQ counter and its gate */
             /* the fields live in v[10..14] — v[8]/v[9] are the R6/R7 bank
              * registers mapper_apply reads through the same array */
             if (a < 0xE000u) {
@@ -191,6 +203,18 @@ static void regs_write(const DpNesMach *d, DpNesMapRegs *r, unsigned a, unsigned
         }
         break;
     }
+}
+
+/* MMC3 IRQ counter, clocked once a rendered line (the A12 rise with sprites
+ * at $1000), pre-render line included.  A spent or reloaded counter takes the
+ * latch; reaching 0 raises the line while $E001 holds the gate open. */
+static void t_line(void *u, unsigned line) {
+    DpNesMach *d = u;
+    DpNesMapRegs *r = &d->rg;
+    if (d->mapper != 4 || (line >= 240u && line != 261u) || !(machine.ppu.mask & 0x18u)) return;
+    if (r->v[13] || !r->v[11]) { r->v[11] = r->v[10]; r->v[13] = 0; }
+    else r->v[11]--;
+    if (!r->v[11] && r->v[12]) machine.cpu.irq_line |= NES_IRQ_MAPPER;
 }
 
 static uint16_t watch_buf[160 * 128];   /* panel picture, see dp_nesmach_watch_enable */
@@ -379,6 +403,7 @@ void dp_nesmach_set_sp(unsigned sp) { machine.cpu.s = (uint8_t)sp; }
 
 /* the mapper IRQ line (MMC3 scanline counter) alongside the NMI edge: what a
  * DpMachine.irq_alt fork suppresses for `delay` instructions */
+unsigned dp_nesmach_mirroring(const DpNesMach *d) { (void)d; return machine.ppu.vertical_mirror; }
 unsigned dp_nesmach_irq_pending(const DpNesMach *d) {
     (void)d;
     /* the APU frame IRQ is raised from reset on: a program that keeps it
@@ -418,6 +443,7 @@ uint64_t dp_nesmach_run(DpNesMach *d, uint64_t max_steps) {
     nes_trace.step = t_step;
     nes_trace.rd = t_rd;
     nes_trace.wr = t_wr;
+    nes_trace.line = t_line;
     nes_trace.interrupt = t_interrupt;
     nes_trace.stop = 0;
     d->steps = 0;
@@ -428,16 +454,6 @@ uint64_t dp_nesmach_run(DpNesMach *d, uint64_t max_steps) {
             if (watch_on) machine.ppu.panel_out = watch_buf;
             nes_frame();
         } else nes_frame_rest();
-        if (d->mapper == 4 && machine.line < 240u) {   /* MMC3 scanline IRQ: the scanline
-            * approximation of the A12-edge counter (the standard banked-cart model:
-            * one count per visible line, reload through $C000/$C001, gate $E000/$E001) */
-            DpNesMapRegs *r = &d->rg;
-            if (r->v[12] && machine.line < 240u && machine.line != r->v[14]) {   // one count per visible line
-                r->v[14] = (uint8_t)machine.line;
-                if (r->v[13]) { r->v[11] = r->v[10]; r->v[13] = 0; }   // $C001: reload on the next line
-                else if (r->v[11] && !--r->v[11]) machine.cpu.irq_line |= NES_IRQ_MAPPER;
-            }
-        }
         /* the frame boundary is the vblank (see NES_FRAME_EDGE): on_frame once
          * it is passed, even when a hook stop raced it */
         if (!edge_cyc() && before < NES_FRAME_EDGE && machine.line >= NES_FRAME_EDGE && d->h.on_frame) d->h.on_frame(d->h.user);
@@ -451,6 +467,7 @@ void dp_nesmach_frame(DpNesMach *d) {
     nes_trace.step = t_step;
     nes_trace.rd = t_rd;
     nes_trace.wr = t_wr;
+    nes_trace.line = t_line;
     nes_trace.interrupt = t_interrupt;
     nes_trace.stop = 0;
     d->steps = 0;

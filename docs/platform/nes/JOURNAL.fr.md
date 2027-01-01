@@ -773,3 +773,10 @@ recompilé servait à tort une IRQ sans le délai d'une instruction après `CLI`
 désormais cette instruction. Conséquence visible : un programme qui fait `CLI` sans écrire `$4017` reçoit l'IRQ de
 trame, comme sur la console. Dans deepeel, la position du séquenceur est exclue de l'empreinte d'état et une IRQ APU
 masquée par I ne provoque pas de fourche.
+
+## 2027-01-02 — compteur MMC3 et miroir du pont (audit 21 et 22)
+
+Le pont deepeel n'évaluait le compteur MMC3 qu'au retour de `nes_frame`, ne le rechargeait pas à 0 et comptait sans
+rendu. Le runtime offre désormais un crochet par ligne (`nes_trace.line`) et le pont compte une fois par ligne rendue.
+MMC1 et MMC3 pilotent le miroir. Les campagnes sur des jeux MMC3 servent donc bien plus d'IRQ qu'avant : leurs
+couvertures ne sont pas comparables aux précédentes.

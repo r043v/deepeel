@@ -74,16 +74,19 @@ def build_nes_pce(out):
     n[6] = 0x40            # mapper 4 low nibble
     n[7] = 0x00            # mapper 4 high nibble
     mmc3_code = bytes([
-        0x58,                          # $8000: cli (the 6502 boots with I set)
-        0xA9, 0x02, 0x8D, 0x00, 0xC0,  # $8001: lda #2; sta $C000 (latch = 2 lines)
-        0x8D, 0x01, 0xC0,              # $8006: sta $C001 (reload now)
-        0xA9, 0x01, 0x8D, 0x01, 0xE0,  # $8009: lda #1; sta $E001 (enable)
-        0xAD, 0x02, 0x20,              # $800E: lda $2002 (spin)
-        0x4C, 0x0E, 0x80,              # $8011: jmp $800E
-        0xEA, 0xEA, 0xEA, 0xEA,        # $8014-$8017: padding
-        0xEA, 0xEA, 0xEA, 0xEA,        # $8018-$801B
-        0xEA, 0xEA, 0xEA, 0xEA,        # $801C-$801F
-        0xE6, 0x10, 0x40,              # $8020: inc $10; rti (the handler)
+        0xA9, 0x40, 0x8D, 0x17, 0x40,  # $8000: lda #$40; sta $4017 (no APU IRQ)
+        0xA9, 0x18, 0x8D, 0x01, 0x20,  # $8005: lda #$18; sta $2001 (the counter needs A12)
+        0x8D, 0x00, 0xA0,              # $800A: sta $A000 ($18: vertical mirroring)
+        0x58,                          # $800D: cli (the 6502 boots with I set)
+        0xA9, 0x02, 0x8D, 0x00, 0xC0,  # $800E: lda #2; sta $C000 (latch = 2 lines)
+        0x8D, 0x01, 0xC0,              # $8013: sta $C001 (reload now)
+        0x8D, 0x01, 0xE0,              # $8016: sta $E001 (enable)
+        0xAD, 0x02, 0x20,              # $8019: lda $2002 (spin)
+        0x4C, 0x19, 0x80,              # $801C: jmp $8019
+        0xEA,                          # $801F: padding
+        0x8D, 0x00, 0xE0,              # $8020: sta $E000 (the handler: ack)
+        0x8D, 0x01, 0xE0,              # sta $E001
+        0xE6, 0x10, 0x40,              # inc $10; rti
     ])
     n[16:16 + len(mmc3_code)] = mmc3_code
     for v, t in ((0xFFFA, 0x8000), (0xFFFC, 0x8000), (0xFFFE, 0x8020)):

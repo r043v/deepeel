@@ -31,9 +31,11 @@ aucune ne change la cadence des lignes, du NMI ou du DMA. Les 13 tests NES de de
 | 18 | BRK empile PC+1 | confirmé | corrigé |
 | 19 | Reset logiciel efface A/X/Y | confirmé, effet pratique nul : `nes6502_reset` ne sert qu'à l'allumage | non changé |
 | 20 | Mixeur linéaire écrêté, APU non cadencé sur le CPU | confirmé | corrigé : mixeur, et compteurs de longueur cadencés sur le temps CPU, avec ou sans rendu du son ; enveloppes et balayages restent avancés au rendu |
-| 21 | Miroir piloté par le mapper absent | confirmé | à faire (m0boy + pont deepeel) |
-| 22–24 | IRQ MMC3, MMC5, MMC1 incomplets | non revérifiés en détail | à faire |
-| 25 | Conflits de bus | non revérifié en détail | à faire |
+| 21 | Miroir piloté par le mapper absent | confirmé | corrigé : m0boy le faisait déjà ; le pont deepeel applique MMC1, MMC3 `$A000` et AxROM (MMC5 `$5105` et 4 écrans non faits) |
+| 22 | IRQ MMC3 | confirmé dans le pont : compteur évalué au retour de trame, jamais rechargé à 0, indépendant du rendu (m0boy correct) | corrigé dans le pont : un pas par ligne rendue, pré-rendu compris ; filtre A12 réel et révisions non faits (test `nes_mmc3`) |
+| 23 | MMC5 limité au PRG/CHR de base | confirmé | à faire (ExRAM, nametables, IRQ, PRG-RAM : grand chantier) |
+| 24 | MMC1 incomplet | confirmé | miroir corrigé (pont) ; écritures consécutives (l'interpréteur n'émet pas la double écriture des RMW), PRG-RAM et SUROM non faits |
+| 25 | Conflits de bus | non revérifié en détail | non changé : dépend de la carte (sous-type NES 2.0), les jeux écrivent des valeurs égales à la ROM |
 | 26, 27, 32 | Générateur : trainer, écritures indexées de banque, PRG-RAM | confirmés : trainer non sauté ; UxROM sans sortie de région sur écriture indexée, `(zp),Y` sans contrôle de banque ; PRG-RAM sans pile retirée sur PC | corrigés (PRG-RAM : toujours absente sur META et Pokitto) |
 | 28, 29 | Mode recompilé rapide | limite documentée du mode | non changé |
 | 30 | `$4016` sans les bits hauts `$40` | confirmé | corrigé |

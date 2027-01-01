@@ -23,6 +23,16 @@ int main(int argc, char **argv) {
     fclose(f);
     CHECK(rn == sizeof rom);
     char err[128] = "";
+    // two frames: an IRQ every 3 rendered lines (latch 2, 241 clocks a frame),
+    // counted by the handler in $10, and $A000 drives the mirroring
+    DpNesMach *n = dp_nesmach_open(rom, rn, -1, err, sizeof err);
+    CHECK(n);
+    dp_nesmach_frame(n);
+    dp_nesmach_frame(n);
+    const unsigned served = dp_nesmach_read(n, 0x10);
+    CHECK(served >= 140 && served <= 161);
+    CHECK(dp_nesmach_mirroring(n) == 1);
+    dp_nesmach_close(n);
     DpMachine *m = dp_machine_nes(rom, rn, -1, err, sizeof err);   // auto: mapper 4 from the header
     CHECK(m);
     DpCoreConfig cfg;
