@@ -34,7 +34,7 @@ aucune ne change la cadence des lignes, du NMI ou du DMA. Les 13 tests NES de de
 | 21 | Miroir piloté par le mapper absent | confirmé | à faire (m0boy + pont deepeel) |
 | 22–24 | IRQ MMC3, MMC5, MMC1 incomplets | non revérifiés en détail | à faire |
 | 25 | Conflits de bus | non revérifié en détail | à faire |
-| 26, 27, 32 | Générateur : trainer, écritures indexées de banque, PRG-RAM | non vérifiés : recompilateur, confié à un autre agent | à transmettre |
+| 26, 27, 32 | Générateur : trainer, écritures indexées de banque, PRG-RAM | confirmés : trainer non sauté ; UxROM sans sortie de région sur écriture indexée, `(zp),Y` sans contrôle de banque ; PRG-RAM sans pile retirée sur PC | corrigés (PRG-RAM : toujours absente sur META et Pokitto) |
 | 28, 29 | Mode recompilé rapide | limite documentée du mode | non changé |
 | 30 | `$4016` sans les bits hauts `$40` | confirmé | corrigé |
 | 31 | UxROM 32 Kio et tailles non puissance de 2 | non revérifié | à faire |

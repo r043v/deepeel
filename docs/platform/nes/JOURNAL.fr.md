@@ -748,3 +748,12 @@ L'éclaireur était compilé avec la structure machine réduite du jeu (ni PRG-R
 chargeait les états de deepeel, écrits avec la structure complète : erreur de segmentation dans `nes_ppu_line` au premier
 état repris (Super Mario Bros, observation sous gdb). Avec `--scout`, m0recomp émet désormais `NES_NO_PRG_RAM 0` et
 `NES_MMC3_ABLE 1`.
+
+## 2027-01-01 — générateur NES de m0boy : trainer, banques par écriture indexée, PRG-RAM
+
+Trois défauts d'audit (26, 27, 32) confirmés puis corrigés dans `recompiler/src/system/nes` de m0boy, visibles dans les
+projets générés. Le trainer de 512 octets est sauté (il n'est pas chargé en `$7000`). Une écriture indexée qui peut
+changer de banque quitte désormais la région : UxROM depuis la fenêtre `$8000`, et `(zp),Y` sur UxROM, MMC1, MMC3 et
+AxROM (le contrôle était sauté par un retour anticipé). La PRG-RAM d'une cartouche sans pile reste présente hors META et
+Pokitto. Cas ajoutés à `tests/test_nes_e2e.py`, vus en échec avant correction (cartouches synthétiques ; aucune ROM
+réelle essayée).
