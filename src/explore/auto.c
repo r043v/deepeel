@@ -1589,15 +1589,31 @@ static int read_snapshot_interval(FILE *file, char **line, size_t *capacity,
     return read_snapshot_interval_age(file, line, capacity, low, high, &age);
 }
 
+// One hexadecimal field of an access record; sscanf was a seventh of the supervisor's time on these lines.
+static int edge_field(const char **p, unsigned long long *value) {
+    const char *c = *p;
+    while (*c == ' ') c++;
+    unsigned long long v = 0;
+    const char *start = c;
+    for (;; c++) {
+        const unsigned d = (unsigned)(*c - '0'), a = (unsigned)((*c | 32) - 'a');
+        if (d < 10) v = v << 4 | d;
+        else if (a < 6) v = v << 4 | (a + 10);
+        else break;
+    }
+    *p = c; *value = v;
+    return c != start;
+}
 static void read_target_edges(FILE *f, char **line, size_t *capacity,
                               uint64_t first, uint64_t last, int gb,
                               TargetRead *before, TargetRead *after) {
     if (!*line || (*line)[0] != 'R') return;
     do {
-        unsigned long long offset, reader;
-        unsigned address;
+        unsigned long long offset, reader, at;
         if (**line == 'H' || **line == 'I' || **line == 'J') break;
-        if (sscanf(*line, "R %llx %llx %x", &offset, &reader, &address) != 3) continue;
+        const char *p = *line + 1;
+        if (**line != 'R' || !edge_field(&p, &offset) || !edge_field(&p, &reader) || !edge_field(&p, &at)) continue;
+        const unsigned address = (unsigned)at;
         if (offset < first && (!gb || offset / 0x4000 == first / 0x4000) &&
             (!before->seen || offset > before->offset))
             *before = (TargetRead){ offset, reader, address, 1 };
