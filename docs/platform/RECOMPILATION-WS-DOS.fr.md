@@ -112,7 +112,7 @@ Lecture de code sur m0boy `a801a6f2`, sans essai.
 | **Aucun natif en campagne** | `ws.c` et les profils DOS de deepeel ne posent pas `.scout`. La règle du propriétaire demande un natif dès que possible. | Étape **1bis** pour WS, puis à la fin de l'étape 4 pour DOS : export des replis réinjecté, empreintes égales à l'instrumenté avant de créditer un apport. **Fait pour WS** (« Étape 1bis » ci-dessous) ; DOS reste. |
 | Mesure de départ | L'étape 3 parle de « coût hôte » sans référence. Elles existent : `bench_ws` 44,44 et `bench_dos` (LE) 19,29 instructions hôte par instruction invitée. Le portage WS et le DOS réel n'en ont pas. | Les relever à l'étape 1, les reporter à chaque lot ; ajouter un banc portage et un banc MZ/COM. |
 | **Fenêtre DOS à part** | Réglé : `targets/dos/host/dos_window.c` passe par `pc_frontend`. | **Fait**, états compris (« États DOS » ci-dessous). |
-| **Programmes DOS compactés** | LZEXE, PKLITE ou EXEPACK décompressent en RAM : le code exécuté n'est pas dans le fichier. « Sortir sur code inconnu » laisserait ces jeux entièrement interprétés. Aucun traitement n'est prévu. | À l'étape 4 : code en RAM gardé par ses octets, comme les variantes RAM du Z80 ; fixture qui se décompresse puis s'exécute. |
+| **Programmes DOS compactés** | LZEXE, PKLITE ou EXEPACK décompressent en RAM : le code exécuté n'est pas dans le fichier. | **Fait dans m0boy** (1er janvier 2027, « Code en RAM » ci-dessous). Reste : deepeel ne produit pas encore ces relevés avant de publier, et aucun vrai programme compacté n'a été essayé. |
 | Périphériques DOS | EMS et XMS absents du runtime (le son passe par le pilote STK). Interruptions matérielles détournées par le programme. | `INT 9` livré ; `INT 8`/`INT 1Ch` livrés en mode réel depuis le 1er janvier 2027 (« Timer DOS » ci-dessous). Restent dehors : EMS, XMS, le timer en mode protégé (LE) et dans le CPU MZ/COM de deepeel, les canaux PIT 1 et 2, les lectures des ports `$40`-`$43`. |
 | Déterminisme WS | Un `state_hash` non reproductible a été soupçonné sur `wonderswan_end_to_end`. Non revérifié ici. | À l'étape 1 : relancer le test en série (cent fois) avant de s'appuyer sur les empreintes ; corriger avec `deepeel desync` s'il diverge. **Fait** : cause trouvée et corrigée, voir les résultats. |
 | Aléatoire | `wonderswan_random` et `dos_random` existent. L'étape 2 ne dit pas de s'y appuyer. | Étendre ces deux tests aux cas listés (préfixes, alias CS:IP, REP interrompu, banques), sans en créer de parallèles. |
@@ -553,3 +553,14 @@ Runtime m0boy `targets/dos/`, programmes réels (MZ/COM) des hôtes `dos_host` e
 
 Test : `dos_real` (programme qui détourne `INT 1Ch` par `INT 21h` et `INT 8` dans l'IVT en chaînant, PIT reprogrammé ;
 résumé et RAM égaux entre natif et `--interp` à cinq longueurs), 364 s, réussi.
+
+## Code en RAM des programmes DOS (1er janvier 2027)
+
+L'hôte généré écrit avec `M0_RAMCODE=<fichier>` les têtes interprétées dont les octets ne sont pas ceux du fichier
+(code décompressé, copié ou réécrit), avec leurs 15 octets. `m0recomp` accepte ce fichier par `--coverage`, à côté de
+la couverture ordinaire, et traduit ce code ; chaque entrée de région compare les octets en RAM, une autre version
+retourne à l'interpréteur. La première version relevée d'une adresse l'emporte.
+
+`dos_real` : COM dont la charge utile est chiffrée dans le fichier et déchiffrée 64 Kio plus haut ; 8 têtes
+relevées, natif et `--interp` égaux (résumé et RAM) à cinq longueurs, 3 têtes restantes au plus après traduction.
+Test réussi en 420 s.
