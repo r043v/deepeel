@@ -876,6 +876,8 @@ static void stop_child(pid_t pid, int secs) {
 typedef struct {
     pid_t pid;
     char coverage[1300], log[1250];
+    uint64_t revision;   // of the union it was seeded from, for the trace
+    double t0;
 } Inference;
 
 // outputs: NULL, or the prefix of the files a recompiler reads (<prefix>.cov, .json, .txt, the platform's map); a map
@@ -906,7 +908,12 @@ static void start_inference(Inference *job, const char *exe, const char *rom,
     }
     av[n] = NULL;
     job->pid = spawn(exe, av, job->log);
-    if (job->pid > 0) note("static inference on merged coverage (%s)\n", dir);
+    if (job->pid > 0) {
+        job->revision = un->revision;
+        job->t0 = dp_trace_ms();
+        dp_trace("inference", "\"what\":\"start\",\"revision\":%llu,\"final\":%d", (unsigned long long)job->revision, outputs != NULL);
+        note("static inference on merged coverage (%s)\n", dir);
+    }
 }
 
 // Lean snapshots can contain HIT1 and HDT1 before INF1. Older snapshots omit them.
@@ -934,8 +941,13 @@ static int finish_inference(Inference *job, Union *un, int block, double *cpu) {
     while (result < 0 && errno == EINTR);
     if (!result) return 0;
     job->pid = 0;
-    if (result > 0) *cpu += child_cpu(&usage);
+    const double used = result > 0 ? child_cpu(&usage) : 0;
+    *cpu += used;
+    const size_t rss = result > 0 ? (size_t)usage.ru_maxrss * 1024 : 0;
+    const uint64_t added_before = un->from_infer;
     if (result < 0 || !WIFEXITED(status) || WEXITSTATUS(status)) {
+        dp_trace("inference", "\"what\":\"failed\",\"revision\":%llu,\"ms\":%.0f,\"cpu_s\":%.3f,\"rss\":%zu",
+                 (unsigned long long)job->revision, dp_trace_ms() - job->t0, used, rss);
         note("static inference failed, see %s\n", job->log);
         return 0;
     }
@@ -963,6 +975,9 @@ static int finish_inference(Inference *job, Union *un, int block, double *cpu) {
     free(flags); free(inf); free(prov);
     if (!valid) note("incomplete static inference, see %s\n", job->log);
     if (valid) note("published static inference (%s)\n", job->log);
+    dp_trace("inference", "\"what\":\"%s\",\"revision\":%llu,\"now\":%llu,\"ms\":%.0f,\"cpu_s\":%.3f,\"rss\":%zu,\"added\":%llu",
+             valid ? "done" : "incomplete", (unsigned long long)job->revision, (unsigned long long)un->revision,
+             dp_trace_ms() - job->t0, used, rss, (unsigned long long)(un->from_infer - added_before));
     return valid;
 }
 

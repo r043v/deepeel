@@ -3,6 +3,11 @@
 Notes communes à plusieurs plateformes, de la plus ancienne à la plus récente. Les notes propres à une plateforme vont dans
 `platform/<plateforme>/JOURNAL.fr.md`. Les chiffres sont des observations de l'outil, pas des mesures de matériel.
 
+## 2027-01-01 — Campagne : inférence statique dans la trace
+
+La trace de campagne reçoit un évènement `inference` au lancement et à la fin : révision de l'union d'entrée et de
+sortie, durée, CPU, pic de RSS, octets ajoutés, ou échec.
+
 ## 2027-01-01 — Campagne : créneau laissé vide par une tâche idle
 
 Avec un `idle` déjà actif et un second en attente, un film au-delà de sa part n'était pas lancé : le créneau restait
