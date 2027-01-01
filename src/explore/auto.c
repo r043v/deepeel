@@ -2756,7 +2756,19 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
         if (inference.pid > 0) {
             size_t rss = proc_rss(inference.pid);
             if (rss < inference_need) headroom += inference_need - rss;
-        } else if (infer_every && !g_stop && !stopping && un.n && !swap_grew &&
+        } else if (dp_trace_on() && infer_every && !g_stop && !stopping && un.n && un.revision != last_observed &&
+                   tnow >= last_infer && (unsigned long)(tnow - last_infer) >= infer_every) {
+            // A due inference: what holds it, once per change of reason.  The launch below applies the same tests.
+            const char *why = swap_grew ? "swap" : dfree <= LOCAL_MIN_FREE / 2 ? "disk" : io >= CAMP_IO_PAUSE ? "io" :
+                              avail <= reserve + headroom + inference_need ? "memory" : running - paused >= cpu_cap ? "cpu" : NULL;
+            static const char *held; static double held_t;
+            if (why != held) {
+                if (why) { if (!held) held_t = dp_trace_ms(); dp_trace("inference", "\"what\":\"wait\",\"why\":\"%s\"", why); }
+                else dp_trace("inference", "\"what\":\"released\",\"waited_ms\":%.0f", dp_trace_ms() - held_t);
+                held = why;
+            }
+        }
+        if (inference.pid <= 0 && infer_every && !g_stop && !stopping && un.n && !swap_grew &&
                    dfree > LOCAL_MIN_FREE / 2 && io < CAMP_IO_PAUSE &&
                    avail > reserve + headroom + inference_need &&
                    running - paused < cpu_cap && un.revision != last_observed) {
