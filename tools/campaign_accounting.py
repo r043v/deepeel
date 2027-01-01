@@ -152,5 +152,11 @@ with open(os.path.join(full, "fix_bankwalk.state")) as f:
     check("status interrupted" in f.read(), "run 3 is not marked complete")
 check(glob.glob(os.path.join(full, "data", "*", "state", "coverage.bin")), "the children's coverage is kept")
 
+# A machine that indexes less than the file (the PRG of a NES ROM): its coverage is merged, not refused.
+rom = os.path.join(build, "tests", "fix_nes_cells.nes")
+code4, trace4, log4 = run("run4", os.path.join(work, "nes"), 8, {})
+account = bilan(trace4, "run 4")
+check(code4 == 0 and account and account["observed"] > 0, f"run 4 counts the bytes of a NES ROM ({code4})")
+
 print("campaign accounting:", "FAILED" if failures else "passed")
 sys.exit(1 if failures else 0)
