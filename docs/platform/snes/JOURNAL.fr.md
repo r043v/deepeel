@@ -707,3 +707,7 @@ Deux défauts trouvés à la lecture (m0boy) : en ExHiROM, les bancs `$80-$BF` v
 l'unité de calcul, le lecteur de bits et les compteurs HV du SA-1 répondaient au S-CPU au lieu du SA-1, et le port
 `$230C/$230D` manquait. Corrigés, avec cas dans `test_snes_runtime` (2 tests passent). Aucune cartouche SA-1 ni ExHiROM
 réelle n'a été essayée.
+
+Suite : les cartouches PAL sont cadencées à 50 Hz dans la fenêtre PC et le lecteur, et l'IRQ de STOP du SuperFX est levée
+immédiatement au lieu d'attendre la fin de ligne. Seuls `m0play_snes` et le test runtime ont été recompilés ; la
+comparaison sur Yoshi's Island n'a pas été relancée.
