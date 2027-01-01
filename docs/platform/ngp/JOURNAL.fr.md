@@ -105,3 +105,12 @@ Côté runtime m0boy, une requête de micro-DMA est de niveau 6 : sous le masque
 niveau 6) elle est retenue et servie quand le masque baisse. `DMAxV` ne garde que cinq bits. Les couvertures et
 empreintes NGP qui passent par le micro-DMA peuvent différer des précédentes. La durée du transfert n'est toujours pas
 comptée. Test : `ngp_fidelity_test` ; non vérifié sur ROM réelle.
+
+## 2027-01-01 — flash de la cartouche : géométrie des blocs
+
+Dans le runtime NGP de m0boy (partagé avec deepeel), l'effacement ne couvrait que 8 Kio quel que soit le bloc. Il suit
+désormais la puce (4, 8 ou 16 Mbit, deux puces à 32 Mbit) : blocs de 64 Kio, les 64 derniers Kio découpés en 32+8+8+16.
+`VECT_FLASHERS` efface le bloc demandé (puce RA3, numéro RB3) au lieu du seul bloc 31 d'une puce 16 Mbit, la seconde
+puce se déverrouille avec ses propres adresses et une programmation ne fait plus que baisser des bits. Cas ajouté à
+`ngp_fidelity_test` ; `ctest -R '^ngp'` (m0boy, 4 tests) et `ngp` (deepeel) passent. Aucune sauvegarde de jeu réel
+essayée. Identifiants (`0x90`), effacement de puce et protection restent absents.

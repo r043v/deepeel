@@ -23,7 +23,7 @@ identiques au logiciel ; l'ancien shader y échoue dès la première).
 | 8 bis | Transferts instantanés et sans regard sur le masque | confirmé par la fiche | masque corrigé (requête retenue sous le masque 7, servie quand il baisse) ; durée du transfert (8 états, 12 pour 4 octets) non comptée |
 | 9 | `ADC`/`SBC` à la borne de retenue | confirmé, et le code traduit avait le même défaut | corrigés (interpréteur et émetteur) |
 | 10 | `$87E0` réinitialise la console ; verrou `$87F0` absent | incertain : la référence citée (MAME) n'est pas parmi les documents ; `ngpcspec` dit le mode verrouillé sans donner la clé | non changé |
-| 11 | Flash (géométrie, identifiants, puce 2, ET binaire) | non revérifié | à faire |
+| 11 | Flash (géométrie, identifiants, puce 2, ET binaire) | confirmé | corrigés : blocs 64 Kio et 32+8+8+16 au sommet, `VECT_FLASHERS` par numéro de bloc, déverrouillage de la puce 2, programmation qui ne fait qu'effacer des bits ; identifiants (`0x90`), effacement de puce et protection absents ; géométrie reprise de l'audit (devwiki, MAME), non mesurée |
 | 12 | V-INT indépendant de la fenêtre | confirmé (`ngpcspec` : V-INT après la ligne `WBA.V+WSI.V`) | non changé : déplace la frontière de trame |
 | 12 bis | Ligne 151 non rafraîchie, latch de la fenêtre | incertain (aucun document de première main) | non changé |
 | 13 | `PO.H/PO.V` sur les plans de scroll | non retenu : `ngpcspec` ne le dit que pour les sprites ; la source contraire est secondaire | non changé |
