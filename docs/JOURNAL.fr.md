@@ -3,6 +3,12 @@
 Notes communes à plusieurs plateformes, de la plus ancienne à la plus récente. Les notes propres à une plateforme vont dans
 `platform/<plateforme>/JOURNAL.fr.md`. Les chiffres sont des observations de l'outil, pas des mesures de matériel.
 
+## 2027-01-01 — Play ne navigue plus dans les états d’une autre version de ROM
+
+Les flèches de Play parcouraient tous les instantanés, y compris ceux des films joués sur une autre version de la
+ROM, que le clic sur leur tuile refusait. Leurs dossiers de tâche sont marqués au lancement et la liste les saute.
+Vérifié à la compilation et par les tests d’interface ; pas essayé avec un tel film.
+
 ## 2027-01-01 — le dernier natif valide survit à une reconstruction
 
 Chaque reconstruction du scout vide `scout/project/build` : le repli « le binaire précédent continue » n’avait donc

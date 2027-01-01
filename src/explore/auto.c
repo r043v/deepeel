@@ -2212,6 +2212,12 @@ static int cmp_snapref(const void *a, const void *b) {
     return strcmp(x->path, y->path);   // the same frame in several lineages: a fixed order, so next/previous never swap
 }
 // every snapshot file the campaign has made so far, oldest first; entry 0 is the power-on state
+// The states of a task that plays another ROM version are marked at its launch: Play never walks into them.
+static int snap_other_rom(const char *path) {
+    char mark[1400];
+    const char *end = strstr(path, "/snaps/");
+    return end && snprintf(mark, sizeof mark, "%.*s/other-rom", (int)(end - path), path) < (int)sizeof mark && !access(mark, F_OK);
+}
 static void play_list(const char *outdir) {
     const double span0 = dp_trace_ms();
     char pat[1300]; snprintf(pat, sizeof pat, "%s/data/*/snaps/*.state", outdir);
@@ -2219,6 +2225,7 @@ static void play_list(const char *outdir) {
     if (!glob(pat, 0, NULL, &g)) {
         r = calloc(g.gl_pathc ? g.gl_pathc : 1, sizeof *r);
         for (size_t i = 0; r && i < g.gl_pathc; i++) {
+            if (snap_other_rom(g.gl_pathv[i])) continue;
             r[n].path = strdup(g.gl_pathv[i]);
             const char *b = strrchr(g.gl_pathv[i], '/'); r[n].mt = b && b[1] == 's' ? (time_t)strtoll(b + 2, NULL, 10) : 0;   // the game frame
             unsigned long long frame;
@@ -3007,6 +3014,10 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                 if (access(t->dir, F_OK) && access(other_base, F_OK)) break;
             }
             mkdirs(t->dir);
+            if (SIBLING(t)) {
+                char mark[1200]; snprintf(mark, sizeof mark, "%s/other-rom", t->dir);
+                FILE *o = fopen(mark, "w"); if (o) fclose(o);
+            }
             snprintf(t->live, sizeof t->live, "%s/deepeel-%d-%s.flags", dp_shm_dir(), (int)getpid(), id);
             snprintf(t->log, sizeof t->log, "%s/log.txt", t->dir);
             snprintf(t->rep, sizeof t->rep, "%s/report.txt", t->dir);
