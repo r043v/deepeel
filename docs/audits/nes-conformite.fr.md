@@ -15,7 +15,7 @@ aucune ne change la cadence des lignes, du NMI ou du DMA. Les 13 tests NES de de
 | 2 | Enveloppes sans redémarrage ni diviseur | confirmé | corrigé |
 | 3 | Triangle : compteur linéaire absent, séquence | confirmé (l'amplitude divisée par 2 relevait du mixeur) | corrigé |
 | 4 | Bruit : `$400F` écrase la période, +1, mode court, halt | confirmé | corrigé |
-| 5 | DMC absent | confirmé | à faire (canal, `$4011`, DMA, IRQ) |
+| 5 | DMC absent | confirmé | corrigé : canal, `$4010`–`$4013`, lecture mémoire (4 cycles volés), IRQ, `$4015` et niveau de sortie par ligne ; conflits de lecture des manettes non faits (test `nes_fidelity`) |
 | 6 | Sauvegarde batterie absente | confirmé par lecture | à faire dans l'hôte commun (ce n'est pas un écart du cœur) |
 | 7 | PAL absent | confirmé | à faire (grand chantier) |
 | 8 | `$2007` palette renvoie le tampon | confirmé | corrigé (gris compris) |
@@ -24,7 +24,7 @@ aucune ne change la cadence des lignes, du NMI ou du DMA. Les 13 tests NES de de
 | 11 | NMI immédiat par `$2000` | confirmé | non changé : temporisation, à valider sur films |
 | 12 | Gris et emphasis à l'image | confirmé | à faire (rendus et shader ; la lecture `$2007` en gris est faite) |
 | 13 | OAMADDR non remis à 0 | confirmé | remise à 0 corrigée ; départ d'évaluation depuis OAMADDR non fait |
-| 14 | DMC DMA, DMA OAM 513/514 | confirmé | non changé (temporisation) |
+| 14 | DMC DMA, DMA OAM 513/514 | confirmé | DMA DMC servi à la ligne (audit 5) ; alignement 513/514 et conflits non faits |
 | 15 | `$4017` et IRQ de trame | confirmé | corrigé : séquenceur de trame cadencé par ligne CPU, `$4017`, drapeau IRQ de trame et `$4015` ; précision à la ligne, pas au cycle (test `nes_fidelity`) |
 | 16 | Opcodes non officiels | confirmé | corrigés dans l'interpréteur ; les instables n'ont que longueur et cycles |
 | 17 | Délai d'IRQ après CLI/PLP | confirmé | non changé (temporisation) |

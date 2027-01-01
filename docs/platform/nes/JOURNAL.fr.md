@@ -780,3 +780,10 @@ Le pont deepeel n'évaluait le compteur MMC3 qu'au retour de `nes_frame`, ne le 
 rendu. Le runtime offre désormais un crochet par ligne (`nes_trace.line`) et le pont compte une fois par ligne rendue.
 MMC1 et MMC3 pilotent le miroir. Les campagnes sur des jeux MMC3 servent donc bien plus d'IRQ qu'avant : leurs
 couvertures ne sont pas comparables aux précédentes.
+
+## 2027-01-02 — canal DMC (audit 5)
+
+Le runtime joue le DMC et lève son IRQ ; les octets sont lus à la fin de la ligne qui en a besoin (4 cycles volés),
+ou tout de suite après l'écriture de `$4015` (sans vol). Le niveau est relevé une fois par ligne pour le son : les
+écritures de `$4011` plus rapides qu'une par ligne (PCM) sont sous-échantillonnées. Somme écrêtée seulement aux
+crêtes avec DMC fort.
