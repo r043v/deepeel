@@ -2069,7 +2069,7 @@ static void map_page(int step) {
 }
 
 // A click on a running session asks its worker for the state of now; the latest snapshot serves when none comes.
-static struct { char dir[1100]; unsigned want; double until; } g_ask;
+static struct { char dir[1100]; unsigned want; double until; unsigned long long frame; } g_ask;   // frame: shown at the click
 static int play_fallback(const Task *t) {
     if (task_state(t, g_pl.origin, sizeof g_pl.origin, &g_pl.origin_frame, NULL)) return 1;
     note("play: no snapshot yet for this worker\n");
@@ -2116,10 +2116,12 @@ static int play_select(int x, int y, const Movie *mv, size_t nm) {
             return 0;
         }
         g_ask.until = 0;   // a new click cancels the previous request
+        g_ask.frame = 0;
         if (t->screen && !t->done && strcmp(t->ph, "fork")) {   // a session publishes frames: ask for its state of now
             snprintf(g_ask.dir, sizeof g_ask.dir, "%s", t->dir);
             g_ask.want = __atomic_add_fetch(&t->screen->want, 1, __ATOMIC_ACQ_REL);
             g_ask.until = dp_trace_ms() + 2000;
+            g_ask.frame = __atomic_load_n(&t->screen->frame, __ATOMIC_RELAXED);
             return 0;
         }
         return play_fallback(t);
@@ -2300,7 +2302,11 @@ static void play_start(const char *exe, const char *rom, const char *outdir, int
     const char *b = g_pl.snaps[idx][0] ? strrchr(g_pl.snaps[idx], '/') : NULL;
     if (g_pl.snaps[idx][0]) snprintf(g_pl.name, sizeof g_pl.name, "snap %d/%zu  %s", idx, g_pl.ns - 1, b ? b + 1 : g_pl.snaps[idx]);
     else snprintf(g_pl.name, sizeof g_pl.name, "power-on");
-    if (g_pl.origin[0]) snprintf(g_pl.name, sizeof g_pl.name, "worker f%llu", g_pl.origin_frame);
+    if (g_pl.origin[0]) {   // a state older than the click says so
+        if (g_ask.frame > g_pl.origin_frame) snprintf(g_pl.name, sizeof g_pl.name, "worker f%llu (asked f%llu)", g_pl.origin_frame, g_ask.frame);
+        else snprintf(g_pl.name, sizeof g_pl.name, "worker f%llu", g_pl.origin_frame);
+        g_ask.frame = 0;
+    }
     g_pl.origin[0] = 0;
     g_pl.quick = 0;
     dp_trace_span("play_start", span0, 1.0);
