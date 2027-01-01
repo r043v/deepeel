@@ -53,6 +53,7 @@
 
 #include "campaign.h"
 #include "view_grid.h"
+#include "scout_sig.h"
 #include "live_buffer.h"
 #include "../core/tasdb.h"
 #include "stack.h"
@@ -1560,7 +1561,7 @@ static void collect_deep(Stack *s, Task *t, int splice, int forks, unsigned *cou
 // dry: passes in a row without new code; found: new code since the last build; films: movies still to play
 // DP_SCOUT_FILMS: a first build, still without a map, is made at once and plays the movies whole; the game is then
 // recompiled from what they ran, and again each time the scouts find enough.
-typedef struct { int state, early, failed; pid_t build; char bin[1500]; unsigned dry; size_t found, built_code; time_t built_t; int films, late; } Scout;   // state: 0 not yet, 1 building, 2 ready, 3 exporting coverage, -1 none
+typedef struct { int state, early, failed; pid_t build; char bin[1500]; unsigned dry; size_t found, built_code; time_t built_t; int films, late; DpScoutSig sig; DpScoutCost cost; } Scout;   // state: 0 not yet, 1 building, 2 ready, 3 exporting coverage, -1 none
 // The recompiler reads what the campaign keeps in its directory as it is: no profile to export first.
 static int scout_direct(const DpPlatInfo *p) { return !strcmp(p->id, "saturn"); }
 // The built games that replay a movie frame by frame (deepeel scout-run with a movie).
@@ -1582,33 +1583,22 @@ static void scout_build(Scout *sc, const char *exe, const char *rom, const char 
     if (sc->state == 1) note("%s: building a native scout (%s)\n", why, log);
 }
 
-// The scouts run a copy of the last good build, outside the build tree a rebuild empties: one that fails or is
-// stopped leaves it whole.  The copy is published by rename.
-static int scout_keep(const char *bin, const char *outdir, char *good, size_t cap) {
-    char part[1600];
-    if (snprintf(good, cap, "%s/scout.good", outdir) >= (int)cap) return 0;
-    snprintf(part, sizeof part, "%s.part", good);
-    FILE *in = fopen(bin, "rb"), *out = in ? fopen(part, "wb") : NULL;
-    int ok = out != NULL;
-    char buf[65536];
-    for (size_t n; ok && (n = fread(buf, 1, sizeof buf, in)); ) ok = fwrite(buf, 1, n, out) == n;
-    if (in) { ok = ok && !ferror(in); fclose(in); }
-    if (out) ok = !fclose(out) && ok;
-    if (ok) ok = !chmod(part, 0755) && !rename(part, good);
-    if (!ok) unlink(part);
-    return ok;
-}
-
+// The scouts run a published copy of the last good build, outside the build tree a rebuild empties: one that fails
+// or is stopped leaves it whole (scout_sig.c), and the next run of the campaign reuses it when its inputs are the same.
 static void scout_poll(Scout *sc, const char *outdir) {
     int st;
-    if (sc->state != 1 || waitpid(sc->build, &st, WNOHANG) != sc->build) return;
+    struct rusage ru;
+    if (sc->state != 1 || wait4(sc->build, &st, WNOHANG, &ru) != sc->build) return;
     sc->state = -1;
+    sc->cost.builds++;
+    sc->cost.build_cpu += child_cpu(&ru);
     char path[1200]; snprintf(path, sizeof path, "%s/scout/program", outdir);
     FILE *f = WIFEXITED(st) && !WEXITSTATUS(st) ? fopen(path, "r") : NULL;
     if (f) {
         char built[sizeof sc->bin], good[sizeof sc->bin];
         if (fgets(built, sizeof built, f) && !access(built, X_OK)) {
-            snprintf(sc->bin, sizeof sc->bin, "%s", scout_keep(built, outdir, good, sizeof good) ? good : built);
+            snprintf(sc->bin, sizeof sc->bin, "%s",
+                     dp_scout_publish(&sc->sig, built, outdir, sc->built_code, good, sizeof good) ? good : built);
             sc->state = 2;
         }
         fclose(f);
@@ -2882,7 +2872,23 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
         for (size_t i = 0; i < stk.nt; i++) if (tk[i].kind == K_MOVIE && (size_t)tk[i].movie < nm) film_scouted[tk[i].movie] = tk[i].done || mv[tk[i].movie].rom[0];
     if (!scout.state && scout_replays(plat) && film_scouted)
         for (size_t m = 0; m < nm; m++) scout.films += !film_scouted[m];
-    if (scout_films) {
+    int scout_reused = 0;
+    if (!scout.state) {
+        dp_scout_sig(&scout.sig, rom, plat->native_system, getenv(DP_STATE_CONFIG_ENV));
+        char good[sizeof scout.bin];
+        const char *why;
+        size_t code;
+        if (scout.sig.text[0] && dp_scout_reuse(&scout.sig, outdir, good, sizeof good, &code, &why)) {
+            snprintf(scout.bin, sizeof scout.bin, "%s", good);
+            scout.state = 2;
+            scout.late = 1;
+            scout.built_code = code;
+            scout.built_t = t_start;
+            scout_reused = 1;
+            note("native scout reused from the previous run (%zu bytes of code, no build)\n", code);
+        } else if (why) note("native scout of the previous run not reused: %s\n", why);
+    }
+    if (scout_films && !scout_reused) {
         scout_build(&scout, exe, rom, outdir, outdir, "start of the campaign");
     }
     pthread_t mp_th; int mp_on = pthread_create(&mp_th, NULL, map_render_main, &un) == 0;
@@ -2903,8 +2909,10 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
         double step_t0 = dp_trace_ms();
 #define STEP(name) do { dp_trace_span(name, step_t0, 0.0); step_t0 = dp_trace_ms(); } while (0)
         // 1. reap
+        const double cpu_before = reaped_cpu;
         int inferred = finish_inference(&inference, &un, 0, &reaped_cpu);
         if (scout.state == 3 && inference.pid <= 0) {
+            scout.cost.build_cpu += reaped_cpu - cpu_before;
             if (inferred && !g_stop && !stopping) scout_build(&scout, exe, rom, outdir, scout_films ? outdir : scout_profile, "coverage exported");
             else scout.state = -1;
         }
@@ -2939,6 +2947,8 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                 reaped_cpu += child_cpu(&ru);
                 const size_t found = eat_partial_file(&un, t->rep);
                 t->gain += found; scout.found += found; map_dirty |= found > 0;
+                scout.cost.pass_cpu += child_cpu(&ru);
+                scout.cost.bytes += t->gain;
                 collect_deep(&stk, t, t->film && SPLICES((size_t)t->movie), 1, &deep);
                 const int bad = !WIFEXITED(st) || WEXITSTATUS(st);
                 if (t->film) {
@@ -2964,6 +2974,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             const size_t gross = local_gain(t, un.n, sc);
             size_t a = credit_task(UNION_OF(t), t, sc); a += credit_task(UNION_OF(t), t, t->live);
             free(t->seen); t->seen = NULL;
+            if (!is_film(t)) { scout.cost.inst_bytes += a; scout.cost.inst_cpu += cpu; }
             prof_merge(t->dir, "profile");
             if (UNION_OF(t) != &un && a) other_new = 1;
             int ok = WIFEXITED(st) && !WEXITSTATUS(st);
@@ -3650,8 +3661,12 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     if (scout.state == 1) stop_child(scout.build, 1);
     if (mp_on) { __atomic_store_n(&g_map.stop, 1, __ATOMIC_RELAXED); pthread_join(mp_th, NULL); mp_on = 0; }
     prof_merge_found(outdir);
-    for (size_t i = 0; i < stk.nt; i++) if (running_task(&tk[i])) stop_child(tk[i].pid, 5);
-    for (size_t i = 0; i < stk.nt; i++) if (tk[i].pid && tk[i].kind == K_SCOUT && !tk[i].done) eat_partial_file(&un, tk[i].rep);
+    for (size_t i = 0; i < stk.nt; i++) if (running_task(&tk[i])) {
+        if (tk[i].kind == K_SCOUT) scout.cost.pass_cpu += dp_cpu_seconds(tk[i].pid);
+        stop_child(tk[i].pid, 5);
+    }
+    for (size_t i = 0; i < stk.nt; i++) if (tk[i].pid && tk[i].kind == K_SCOUT && !tk[i].done)
+        scout.cost.bytes += tk[i].gain + eat_partial_file(&un, tk[i].rep);
     for (size_t i = 0; i < stk.nt; i++) if (tk[i].pid && tk[i].kind != K_SCOUT) {
         Task *t = &tk[i];
         char sc[1250]; snprintf(sc, sizeof sc, "%s/state/coverage.bin", t->dir);
@@ -3739,6 +3754,19 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
         note("ROM bytes observed %zu = %llu carried over + %llu workers + %llu player + %llu generated binaries + %llu inference (%lld unattributed)\n",
              observed, (unsigned long long)un.from_load, (unsigned long long)un.from_tasks, (unsigned long long)un.from_player,
              (unsigned long long)un.from_reports, (unsigned long long)un.from_infer, unattributed);
+        if (scout.cost.builds || scout_reused) {
+            double so_far = 0, per_build = 0;
+            const int known = dp_scout_net(&scout.cost, &so_far, &per_build);
+            char net[160] = "not known (no instrumented gain to compare with)";
+            if (known) snprintf(net, sizeof net, "%.1f CPU s saved so far, %.1f expected of one more build", so_far, per_build);
+            note("native scout cost: %u builds%s, %.1f CPU s of builds, %.1f CPU s of passes, %llu bytes of code | amortization: %s\n",
+                 scout.cost.builds, scout_reused ? " (first binary reused)" : "", scout.cost.build_cpu, scout.cost.pass_cpu,
+                 scout.cost.bytes, net);
+            dp_trace("amortization", "\"builds\":%u,\"reused\":%d,\"build_cpu_s\":%.3f,\"pass_cpu_s\":%.3f,\"scout_bytes\":%llu,"
+                     "\"instrumented_bytes\":%llu,\"instrumented_cpu_s\":%.3f,\"net_cpu_s\":%.3f,\"known\":%d",
+                     scout.cost.builds, scout_reused, scout.cost.build_cpu, scout.cost.pass_cpu, scout.cost.bytes,
+                     scout.cost.inst_bytes, scout.cost.inst_cpu, so_far, known);
+        }
         if (dp_trace_on()) {
             struct rusage self = { 0 };
             getrusage(RUSAGE_SELF, &self);

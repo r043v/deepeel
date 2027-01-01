@@ -451,6 +451,9 @@ if(TARGET m0recomp)
   add_test(NAME campaign_timelines COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/campaign_timelines.py
     $<TARGET_FILE:deepeel>)
   set_tests_properties(campaign_timelines PROPERTIES TIMEOUT 900 ENVIRONMENT "M0BOY_DIR=${M0BOY_DIR}")
+  add_test(NAME scout_reuse COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/scout_reuse.py
+    $<TARGET_FILE:deepeel>)
+  set_tests_properties(scout_reuse PROPERTIES TIMEOUT 900 ENVIRONMENT "M0BOY_DIR=${M0BOY_DIR}")
 endif()
 add_test(NAME nes_cov COMMAND sh -c "$<TARGET_FILE:deepeel> nes explore ${CMAKE_CURRENT_BINARY_DIR}/fix_nes_branch.nes --attract-frames 0 --max-total 20000 --max-steps 1000 --cov ${CMAKE_CURRENT_BINARY_DIR}/nes.cov >/dev/null 2>&1 && grep -Eq '^00 0000 21 ([2-9]|[1-9][0-9]+) @8000$' ${CMAKE_CURRENT_BINARY_DIR}/nes.cov")
 set_tests_properties(nes_cov PROPERTIES FIXTURES_REQUIRED fixtures)

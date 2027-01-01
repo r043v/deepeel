@@ -3553,3 +3553,19 @@ statique seule), de même que la levée facultative du plafond de 4096 pas (test
 l’exploration exécute déjà elle-même les points d’entrée du test : il vérifie leur couverture, sans démontrer que les
 vecteurs statiques y ajoutent quelque chose. Tests ciblés : 141 sur 141 (`static_gaps`, noyau, couverture) ; pas de
 suite complète.
+
+## 2027-01-01 — 0.632.0 : le natif temporaire est signé, réutilisé et chiffré
+
+Le binaire publié `<sortie>/scout.good` est décrit par `scout.good.sig` : empreinte de l’exécutable deepeel (il
+embarque le recompilateur et les sources du runtime), empreinte de la ROM, système natif, profil de plateforme, BIOS,
+options de machine, compilateur imposé (`M0BOY_CC`, `M0BOY_CXX`), empreinte du binaire et octets de code dont il est
+issu. Une campagne reprise le rejoue sans le reconstruire quand tout concorde ; sinon le motif du refus est affiché.
+La version du compilateur système n’est pas comparée.
+
+En fin de campagne, une ligne « native scout cost » (évènement `amortization` de la trace) compare le coût des
+constructions et des passes au temps instrumenté qu’auraient demandé les octets rapportés, au rendement des workers
+instrumentés de la même campagne, et l’estime pour une construction de plus. Les films sont exclus du rendement. C’est
+une estimation d’outil, pas un critère de décision : la politique de reconstruction est inchangée.
+
+Test `scout_reuse` (cartouche Game Boy synthétique) : construction, reprise sans construction, binaire altéré refusé,
+autre compilateur refusé.

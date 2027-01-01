@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(deepeel VERSION 0.631.0 LANGUAGES C CXX)
+project(deepeel VERSION 0.632.0 LANGUAGES C CXX)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -385,6 +385,7 @@ add_library(deepeel_core STATIC
   src/explore/core_spool.c src/explore/core_threads.c src/explore/core_report.c src/explore/core_closure.c src/explore/core_screen.c src/explore/core_dsy.c src/explore/core_observe.c src/explore/core_sites.c src/explore/core_forced.c src/explore/core_profiles.c src/explore/core_workers.c
   src/explore/auto.c
   src/explore/view_grid.c
+  src/explore/scout_sig.c
   src/explore/camp_trace.c
   src/explore/camp_script.c
   src/explore/profile_set.c
