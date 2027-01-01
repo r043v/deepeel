@@ -797,10 +797,16 @@ static void fetch_n(DpMachine *m, uint32_t addr, uint8_t *out, unsigned n) {
     }
     for (unsigned i = 0; i < n; i++) out[i] = fetch(m, (addr & 0xff0000) | (uint16_t)(addr + i));
 }
+// A forced start of a native-mode vector: bit 24 of the seed address (pc() never returns it).
+#define SNES_SEED_NATIVE 0x01000000u
+
 static void set_pc(DpMachine *m, uint32_t addr) {
     if (machine.mdma_prefetched && addr == pc(m)) return;
     machine.mdma_prefetch = machine.mdma_prefetched = 0;
-    machine.cpu.k = addr >> 16;
+    // A native handler starts with E=0, I set, D clear.  M and X are those of the interrupted code, unknown
+    // here: they stay at 1 until the handler's own REP/SEP.
+    if (addr & SNES_SEED_NATIVE) { machine.cpu.e = 0; machine.cpu.p |= 0x04; machine.cpu.p &= (uint8_t)~0x08; }
+    machine.cpu.k = (addr >> 16) & 0xff;
     machine.cpu.pc = (uint16_t)addr;
 }
 
@@ -1220,6 +1226,30 @@ static uint64_t snes_cov_context(DpMachine *m) {
     return snes_ctx_pack(c->k, c->dbr, c->d, c->p, c->e);
 }
 
+// The 65C816 vectors at the end of bank 0: native ($FFE4-$FFEE) and emulation ($FFF4-$FFFE, reset is
+// already the natural entry; $FFF6 is reserved).  A handler no run takes is still a forced code root.
+static unsigned snes_vector_seeds(DpMachine *m, uint32_t *out, unsigned max) {
+    (void)m;
+    static const uint16_t cells[] = { 0xFFE4, 0xFFE6, 0xFFE8, 0xFFEA, 0xFFEE, 0xFFF4, 0xFFF8, 0xFFFA, 0xFFFE };
+    unsigned n = 0;
+    for (unsigned i = 0; i < sizeof cells / sizeof *cells && n < max; i++) {
+        const uint32_t a = cells[i];
+        const uint32_t t = (uint32_t)snes_peek(a) | ((uint32_t)snes_peek(a + 1) << 8);
+        if (!(t & 0x8000u) || snes_rom_index(t) < 0) continue;
+        unsigned pad = 1;
+        for (unsigned k = 0; k < 8 && pad; k++) {
+            const uint8_t b = snes_peek(t + k);
+            pad = b == 0x00 || b == 0xff;
+        }
+        if (pad) continue;
+        const uint32_t seed = t | (a < 0xFFF0 ? SNES_SEED_NATIVE : 0u);
+        unsigned dup = 0;
+        for (unsigned j = 0; j < n; j++) dup |= out[j] == seed;
+        if (!dup) out[n++] = seed;
+    }
+    return n;
+}
+
 DpMachine *dp_machine_snes(const uint8_t *rom, uint32_t size, const DpMovie *movie,
                            unsigned boundary, int wram_fill, unsigned reset_clocks,
                            uint32_t spc_clock_hz, int sram_fill, int s9x_poweron,
@@ -1230,6 +1260,7 @@ DpMachine *dp_machine_snes(const uint8_t *rom, uint32_t size, const DpMovie *mov
         .name = "snes", .plat = &snes_platform, .isa = &isa, .state_bytes = state_bytes, .save = save, .load = load,
         .rom_index = rom_index, .fetch = fetch, .fetch_n = fetch_n, .run = step,
         .pc = pc, .set_pc = set_pc, .invert_condition = invert,
+        .vector_seeds = snes_vector_seeds,
         .set_input = set_input, .frame_ns = 16639267, .frame = frame, .advance_frame = advance_frame, .render = render, .observe = observe, .observed_fetch = 1,
         .input_bits = 0xff, .input_bits_ext = DP_IN_C | DP_IN_X | DP_IN_Y | DP_IN_Z,
         .data_dest = data_dest, .copy_dest = copy_dest, .ram_index = ram_index, .ram_addr = ram_addr, .ram_view = ram_view, .ram_view_len = 0x20000,

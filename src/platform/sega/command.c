@@ -159,10 +159,21 @@ static int sega_core_run(const DpSegaSystem *s,const uint8_t *rom,size_t size,co
     unsigned nbanks=0; uint16_t wlo=0;
     if(o->seed_banks && b->seed_geometry) { DpSegaSeedGeometry g; if(b->seed_geometry(&g) && g.banks) { nbanks=g.banks; wlo=g.window_lo; } }
     // the reset/RST vectors seed the run unless a music rip or an explicit --entry already names the entry points
-    size_t nv=(o->seed_vectors && !mks.n && !o->entry_count)?sizeof vec/sizeof *vec:0;
+    const int asked=mks.n || o->entry_count;
+    size_t nv=(o->seed_vectors && !msx && !asked)?sizeof vec/sizeof *vec:0;
     DpSeedSet kseeds; size_t ne=0;
     for(size_t i=0;i<nv;i++,ne++) { core_entry_pc[ne]=vec[i]; core_entry_bank[ne]=0xFFFF; }
     for(size_t i=0;i<o->entry_count;i++,ne++) { core_entry_pc[ne]=o->entry[i].addr; core_entry_bank[ne]=(uint16_t)o->entry[i].bank; }
+    // MSX: the RST vectors belong to the BIOS.  The cartridge's own roots are the code pointers of its AB header
+    // (INIT, STATEMENT, DEVICE; TEXT points to tokenized BASIC).
+    if(msx && o->seed_vectors && !asked && size>=10 && rom[0]=='A' && rom[1]=='B')
+        for(unsigned h=0;h<3;h++) {
+            const uint16_t a=(uint16_t)(rom[2+2*h]|rom[3+2*h]<<8);
+            if(a<0x4000 || a>=0xC000) continue;
+            size_t j=0;
+            while(j<ne && core_entry_pc[j]!=a) j++;
+            if(j==ne) { core_entry_pc[ne]=a; core_entry_bank[ne++]=0xFFFF; }
+        }
     if(seedset_build(&cfg,&mks,core_entry_pc,core_entry_bank,ne,nbanks,wlo,&kseeds)) { dp_music_seeds_kernel_free(&mks); m->close(m); return 0; }
     if(!cfg.rom_image) { cfg.rom_image=rom; cfg.rom_image_size=size; }   // B8/C4: the image feeds the speculative gaps and the static inference
     if(!cfg.hooks) {
@@ -191,7 +202,7 @@ static int sega_core_run(const DpSegaSystem *s,const uint8_t *rom,size_t size,co
 int dp_sega_explore_command(int argc,char **argv) {
     if(argc<5) goto usage;
     const DpSegaSystem *s=!strcmp(argv[3],"msx")?dp_msx_system():dp_sega_system(argv[3]); if(!s) goto usage;
-    DpSegaOptions o=dp_sega_options(); if(!strcmp(s->id,"msx")) o.seed_vectors=0;
+    DpSegaOptions o=dp_sega_options();
     DpCoreConfig kcfg; dp_core_config_default(&kcfg);
     DpCli cli={0};
     const char *midx_file=NULL; DpMusicSeed *music_seeds=NULL; size_t music_n=0;

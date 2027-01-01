@@ -5,6 +5,8 @@
 #include "../core/coverage.h"
 #include "../core/machine.h"
 #include "../explore/core.h"
+#include "../explore/core_internal.h"
+#include "../explore/static_walk.h"
 
 #define R(lo, hi, name, category, rw, impl) {lo, hi, name, category, rw, DP_IMPL_MODELLED | (impl)}
 static const DpIoReg regs[] = {
@@ -484,6 +486,29 @@ static unsigned vector_seeds(DpMachine *m, uint32_t *pcs, unsigned max)
     return n;
 }
 
+// The Z80 sound CPU's fixed vectors: reset at $0000, the RST blocks
+// $0008..$0038 (IM 1 uses $0038 too) and NMI at $0066.  The handlers live in
+// the M1/SM1 sound ROM; those that no run takes are still code roots.
+static unsigned sound_vector_seeds(DpMachine *m, uint32_t *pcs, unsigned max)
+{
+    static const uint16_t fixed[] = { 0x0000, 0x0008, 0x0010, 0x0018, 0x0020, 0x0028, 0x0030, 0x0038, 0x0066 };
+    unsigned n = 0;
+    for (unsigned i = 0; i < sizeof fixed / sizeof *fixed && n < max; i++) {
+        const uint32_t a = fixed[i];
+        if (rom_index(m, a) < 0) continue;
+        unsigned pad = 1;
+        for (unsigned k = 0; k < 8 && pad; k++) {
+            const uint8_t b = fetch(m, a + k);
+            pad = b == 0x00 || b == 0xff;
+        }
+        if (pad) continue;
+        unsigned dup = 0;
+        for (unsigned j = 0; j < n; j++) dup |= pcs[j] == a;
+        if (!dup) pcs[n++] = a;
+    }
+    return n;
+}
+
 static uint8_t pad(uint32_t b)
 {
     return (uint8_t)((b & 0x3f) | ((b & (DP_IN_C | DP_IN_X)) >> 2));
@@ -602,10 +627,49 @@ void dp_neogeo_set_rtc(DpMachine *m, uint32_t epoch)
     ng_set_rtc_epoch(dp_ng(m)->ng, epoch);
 }
 
+// Static walk of the sound Z80's fixed vectors in the M1 and SM1 ROMs, at the end of every Neo Geo exploration:
+// speculative code with its Z80 address and the sound CPU context.  Only the fixed low 32 KiB window is walked:
+// the banks mapped above $8000 are not known statically.
+typedef struct { DpCoreResult *r; size_t base; } NgSoundStatic;
+
+static void ng_sound_emit(void *u, uint32_t pc, const uint8_t *b, unsigned len)
+{
+    (void)b;
+    const NgSoundStatic *w = u;
+    DpCoreResult *r = w->r;
+    for (unsigned i = 0; i < len; i++) {
+        const size_t idx = w->base + pc + i;
+        if (idx >= r->rom_size) return;
+        const uint8_t old = r->flags[idx];
+        if (!(old & DP_CORE_STATIC)) {
+            r->flags[idx] = (uint8_t)(old | DP_CORE_STATIC);
+            if (!(old & (DP_CORE_NATURAL | DP_CORE_FORCED))) r->closure_bytes++;
+        }
+        if (i == 0 && r->starts) r->starts[idx] = 1;
+    }
+    if (!(r->flags[w->base + pc] & (DP_CORE_NATURAL | DP_CORE_FORCED)))
+        dp_cov_token_add(r, (uint32_t)(w->base + pc), pc, 1, 0);
+}
+
+static void sound_static_finish(void *user, DpCoreResult *r)
+{
+    if (!user || !r) return;
+    const DpNeoGeo *d = dp_ng((DpMachine *)user);
+    static const uint16_t roots[] = { 0x00, 0x08, 0x10, 0x18, 0x20, 0x28, 0x30, 0x38, 0x66 };
+    const struct { unsigned region; const NgRom *rom; } image[] = { { NG_M, &d->roms.m }, { NG_SM1, &d->roms.sm1 } };
+    for (unsigned i = 0; i < 2; i++) {
+        if (!d->regions[image[i].region].size) continue;
+        NgSoundStatic w = { r, d->regions[image[i].region].base };
+        const size_t n = image[i].rom->size < 0x8000 ? image[i].rom->size : 0x8000;
+        dp_static_walk(dp_isa_z80(), image[i].rom->bytes, n, roots, sizeof roots / sizeof *roots, ng_sound_emit, &w);
+    }
+}
+
 const DpPlatformHooks *dp_neogeo_hooks(void)
 {
     static const DpPlatformHooks hooks = {
-        .irq_source_count = 3, .irq_source_alt = irq_alt, .irq_source_ready = irq_ready
+        .irq_source_count = 3, .irq_source_alt = irq_alt, .irq_source_ready = irq_ready,
+        .finish = sound_static_finish
     };
     return &hooks;
 }
@@ -633,7 +697,7 @@ DpMachine *dp_machine_neogeo(const NgRoms *roms, int sound_cpu)
         .ram_size = NG_DP_RAM, .ram_view_len = 0x10000, .ram_view = ram_view, .ram_index = ram_index,
         .ram_addr = ram_addr, .ram_source = source_get, .ram_source_set = source_set,
         .state_bytes = state_bytes, .save = save, .load = load, .rom_index = rom_index, .fetch = fetch, .fetch_n = fetch_n,
-        .vector_seeds = sound_cpu ? NULL : vector_seeds, .seed_regs = sound_cpu ? seed_sound : NULL, .run = run, .pc = pc, .set_pc = set_pc, .invert_condition = invert,
+        .vector_seeds = sound_cpu ? sound_vector_seeds : vector_seeds, .seed_regs = sound_cpu ? seed_sound : NULL, .run = run, .pc = pc, .set_pc = set_pc, .invert_condition = invert,
         .data_dest = data_dest, .poke = poke, .option_domain = option_domain, .arm_read = arm_read, .mapper_reg = mapper_reg, .get_regs = sound_cpu ? sound_regs : get_regs,
         .port2 = 1, .input_bits = 0x37f, .input_bits_ext = NG_DP_COIN1 | NG_DP_COIN2 | NG_DP_SERVICE | NG_DP_TEST,
         .play_pads = pads, .n_play_pads = sizeof pads / sizeof *pads, .set_input = input, .frame_ns = 16896000,

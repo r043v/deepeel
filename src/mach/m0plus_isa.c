@@ -1,6 +1,7 @@
 // m0plus_isa.c: ARMv6-M Thumb static decoding for the Cortex-M0+ machines.
 #include "../core/dpmachine.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static int m0_length(uint8_t op) {
@@ -110,6 +111,70 @@ static int m0_disasm(const uint8_t *rom, uint32_t rom_size, uint16_t addr, char 
     return 2;
 }
 
+// Static analysis of a Cortex-M0+ image: odd function pointers aimed at a
+// prologue (`push {..., lr}`) and switch tables (a run of at least three even
+// code addresses close to a `mov pc, rm` site), as m0recomp used to discover
+// before static analysis moved to deepeel.  The targets are returned as
+// untrusted roots: the explorer walks them as provisional, speculative code
+// and never counts them as executed.
+static uint16_t m0_rd16(const uint8_t *p) { return (uint16_t)(p[0] | p[1] << 8); }
+static uint32_t m0_rd32(const uint8_t *p) {
+    return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+}
+static int m0_add_root(uint32_t *out, size_t *c, size_t max, uint32_t v) {
+    for (size_t i = 0; i < *c; i++) if (out[i] == v) return 0;
+    if (*c >= max) return 0;
+    out[(*c)++] = v;
+    return 1;
+}
+static size_t m0_static_roots(const uint8_t *rom, size_t n, uint32_t base, uint32_t *out, size_t max) {
+    size_t c = 0;
+    if (!rom || n < 4 || !max) return 0;
+    // Odd function pointers: (pointer & 1) with target halfword `push {..., lr}` (0xb5xx).
+    for (size_t k = 0; k + 4 <= n; k += 4) {
+        const uint32_t v = m0_rd32(rom + k);
+        if (!(v & 1u)) continue;
+        const uint32_t t = v & ~1u;
+        if (t < base || (uint64_t)t - base + 2 > n) continue;
+        if ((m0_rd16(rom + (t - base)) & 0xff00u) != 0xb500u) continue;
+        if (!m0_add_root(out, &c, max, t)) { if (c >= max) break; }
+    }
+    // Switch tables: collect `mov pc, rm` sites, then runs of >=3 aligned even
+    // words whose targets stay within 4 KiB of one of those sites.
+    uint32_t *sites = malloc((n / 2 + 1) * sizeof *sites);
+    if (sites) {
+        size_t ns = 0;
+        for (size_t k = 0; k + 2 <= n; k += 2) {
+            const uint16_t h = m0_rd16(rom + k);
+            if ((h & 0xff87u) == 0x4687u) sites[ns++] = base + (uint32_t)k;
+        }
+        if (ns) {
+            uint32_t run[3] = {0, 0, 0};
+            unsigned rn = 0;
+            for (size_t k = 0; k + 4 <= n; k += 4) {
+                const uint32_t v = m0_rd32(rom + k);
+                int near = 0;
+                if (!(v & 1u) && v >= base && (uint64_t)v - base + 2 <= n) {
+                    for (size_t j = 0; j < ns && !near; j++) {
+                        if ((uint32_t)(v - sites[j] + 4096u) < 8192u) near = 1;
+                    }
+                }
+                if (!near) { rn = 0; continue; }
+                if (rn < 3) {
+                    run[rn++] = v;
+                    if (rn == 3)
+                        for (unsigned q = 0; q < 3; q++) m0_add_root(out, &c, max, run[q]);
+                } else {
+                    run[0] = run[1]; run[1] = run[2]; run[2] = v;
+                    m0_add_root(out, &c, max, v);
+                }
+            }
+        }
+        free(sites);
+    }
+    return c;
+}
+
 static const DpIsa isa = {
     .name = "armv6m",
     .ptr_width = 4,
@@ -120,6 +185,7 @@ static const DpIsa isa = {
     .cond_flag = m0_cond_flag,
     .disasm = m0_disasm,
     .sp_slot = 13, .sp_width = 4, .sp_addr_mask = 0xffffffffu,
+    .static_roots = m0_static_roots,
 };
 
 const DpIsa *dp_isa_m0plus(void) { return &isa; }

@@ -190,23 +190,23 @@ Relevé de lecture du code (27 décembre 2026) ; « essai » dit ce qui a été 
 | Game Boy, GBC (SM83) | oui | reset, interruptions | — | — |
 | NES (6502) | oui | reset, NMI, IRQ | — | — |
 | PC Engine HuCard (HuC6280) | oui | reset, interruptions | — | — |
-| PC Engine CD | **non** (coupée) | reset, interruptions | — | fermeture et analyse des fichiers du disque |
-| SNES (65C816) | oui | **non** | — | vecteurs natifs et émulation |
+| PC Engine CD | oui | reset, interruptions | — | analyse des fichiers du disque |
+| SNES (65C816) | oui | vecteurs natifs et émulation | — | M/X des gestionnaires natifs inconnus (1 jusqu’au REP/SEP) |
 | Mega Drive (68000) | oui | vecteurs 2-63 | — | analyse du Z80 son chargé en RAM |
-| Neo Geo (68000 ; Z80 son) | oui | 68000 seul | — | vecteurs du Z80 son (RST, IM1, NMI) |
-| Neo Geo Pocket (TLCS-900 ; Z80) | oui | TLCS-900 | — | Z80 son |
-| Master System, Game Gear, SG-1000, MSX (Z80) | oui, plus la fermeture Sega | `--seed-vectors` seulement | entrées `--entry` | vecteurs non semés par défaut |
+| Neo Geo (68000 ; Z80 son) | oui | 68000 et Z80 son (RST, IM1, NMI) | marche directe de M1/SM1 sous $8000 | banques du Z80 son au-delà de $8000 (inconnues statiquement) |
+| Neo Geo Pocket (TLCS-900 ; Z80) | oui | TLCS-900 | marche directe de la RAM son écrite par le jeu | envoi par micro-DMA non vu |
+| Master System, Game Gear, SG-1000, MSX (Z80) | oui, plus la fermeture Sega | vecteurs Z80 par défaut (SMS, GG, SG) ; MSX : en-tête `AB` | entrées `--entry` (remplacent les vecteurs) | vecteurs RST du BIOS MSX non semés |
 | WonderSwan (V30MZ) | oui | oui | — | — |
 | GBA (ARM7TDMI) | oui | oui | — | export des marques statiques dans la carte de code non vérifié |
 | GP32 (ARM920T) | oui | oui | — | idem GBA |
-| Vectrex (6809) | oui | reset seul | — | vecteurs IRQ, FIRQ, SWI, NMI ; en-tête de cartouche |
+| Vectrex (6809) | oui | vecteurs du BIOS et entrée de cartouche | — | — |
 | Cortex-M0+ (META, Pokitto) | oui | table des vecteurs 1-47 (0.618.0, essai sur fixture) | — | tables `mov pc` et balayage des pointeurs impairs vers un `push {…, lr}` |
-| DOS (x86) | oui (LE, HLE) | point d’entrée LE | — | MZ/COM réels (fermeture coupée) |
+| DOS (x86) | oui (LE, HLE ; MZ/COM par la vue machine) | point d’entrée LE | — | — |
 | PICO-8 (Lua) | sans objet | sans objet | tout le Lua est compilé | — |
 
-Retiré de `m0recomp` le 27 décembre (`77c80d19`, `ee577d27`, `462ecb86`) et sans équivalent complet dans
-`deepeel` à ce jour : les tables de sauts et le balayage de pointeurs du Cortex-M0+, les vecteurs 6809 autres que
-reset. La marche Z80 partait aussi de vecteurs que `deepeel` ne sème pas d’office (colonne de droite).
+Retiré de `m0recomp` le 27 décembre (`77c80d19`, `ee577d27`, `462ecb86`), alors sans équivalent complet dans
+`deepeel` : les tables de sauts et le balayage de pointeurs du Cortex-M0+, les vecteurs 6809 autres que
+reset. Depuis la 0.628.0, ces tables, ces balayages et ces vecteurs sont repris par `deepeel` (tableau ci-dessus).
 
 ## Audit du 27 décembre 2026 : analyse statique, traducteurs et parité
 

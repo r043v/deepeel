@@ -50,6 +50,10 @@ static void add_hits(DpRamArch *a, uint32_t pc, const uint8_t *b, int len, int32
 }
 void dp_ramarch_add(DpRamArch *a, uint32_t pc, const uint8_t *b, int len, int32_t src) { add_hits(a, pc, b, len, src, -1, 1); }
 void dp_ramarch_add_p(DpRamArch *a, uint32_t pc, const uint8_t *b, int len, int32_t src, int32_t prod) { add_hits(a, pc, b, len, src, prod, 1); }
+void dp_ramarch_add_static(DpRamArch *a, uint32_t pc, const uint8_t *b, int len) { add_hits(a, pc, b, len, -1, -1, 0); }
+int dp_ramarch_has(const DpRamArch *a, uint32_t pc, const uint8_t *b, int len) {
+    return a->cap && slot((DpRamArch *)a, key_of(pc, b, len > 10 ? 10 : len))->key != 0;
+}
 void dp_ramarch_merge(DpRamArch *d, const DpRamArch *s) {
     for (uint32_t i = 0; i < s->cap; i++)
         if (s->e[i].key && s->e[i].len) add_hits(d, s->e[i].pc, s->e[i].b, s->e[i].len, s->e[i].src, s->e[i].prod, s->e[i].hits);

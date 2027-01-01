@@ -3532,3 +3532,24 @@ son fichier de manette, sans fenêtre).
 2027-01-01 : chemin Play, F5, fermeture essayé sans joueur avec `DEEPEEL_CAMPAIGN_SCRIPT` (`10 tile 0`, `16 key F5`, `22 key Escape`) sur une campagne Mega Drive de 60 s : l’état sauvegardé entre dans la pile et des lancements en partent.
 
 2027-01-01 : grille de campagne au clavier : flèches ou Tab (Maj+Tab en arrière) choisissent une tuile, dont la ligne de survol s’affiche ; Entrée ouvre Play. Page précédente / Page suivante épinglent le détail du carré de carte précédent ou suivant.
+
+## 2027-01-01 — 0.628.0 : l’analyse statique retirée de `m0recomp` arrive dans `deepeel`
+
+- Cortex-M0+ : pointeurs impairs vers un `push {…, lr}` et tables près d’un `mov pc`.
+- Vectrex : vecteurs du BIOS et entrée de cartouche. SNES : vecteurs natifs (E=0) et d’émulation.
+- Neo Geo : vecteurs du Z80 son dans M1/SM1. La marche s’arrête à $8000 : au-delà, la banque n’est pas connue
+  statiquement.
+- Neo Geo Pocket : instructions exécutées par le Z80 son et marche statique de la RAM son, en lignes v1 RAM (`~`
+  bit 63), que les lecteurs v1 indexés par la ROM ignorent. Un envoi par micro-DMA n’est pas vu. Demande le crochet
+  `ngp_trace_z80` de `m0boy`.
+- Master System, Game Gear, SG-1000 : vecteurs semés par défaut comme avant ; MSX : en-tête `AB`, à la place de l’absence
+  de toute graine.
+- DOS (MZ/COM) : fermeture statique activée.
+- Toutes les marques statiques restent spéculatives (drapeaux 4 et 32), jamais comptées exécutées. Test
+  `static_gaps_*` sur des fixtures synthétiques.
+
+Écarts à l’application : l’activation pour le PC Engine CD est abandonnée (son test ne produisait aucune marque
+statique seule), de même que la levée facultative du plafond de 4096 pas (test sans fin en 180 s). Pour Vectrex et SNES,
+l’exploration exécute déjà elle-même les points d’entrée du test : il vérifie leur couverture, sans démontrer que les
+vecteurs statiques y ajoutent quelque chose. Tests ciblés : 141 sur 141 (`static_gaps`, noyau, couverture) ; pas de
+suite complète.

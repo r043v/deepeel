@@ -6,6 +6,7 @@
 #include <dirent.h>
 #include <unistd.h>
 #include "core_internal.h"
+#include "static_walk.h"
 #include "flightrec.h"
 #include "stop.h"
 #include "tasshot.h"
@@ -717,7 +718,7 @@ int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, D
             char hl[128];
             size_t n = 0;
             while (fgets(hl, sizeof hl, hf)) {
-                if (hl[0] == '#' || hl[0] == '\n') continue;
+                if (hl[0] == '#' || hl[0] == '\n' || dp_cov_line_is_ram(hl)) continue;
                 unsigned bank = 0, off = 0, flags = 0, hits = 0;
                 if (sscanf(hl, "%x %x %x %u", &bank, &off, &flags, &hits) < 4 || !hits) continue;
                 if ((off >= 0x4000u) != (bank != 0)) continue;   // the v1 geometry

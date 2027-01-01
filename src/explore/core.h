@@ -298,6 +298,7 @@ typedef struct DpCoreResult {
     uint64_t option_forks;     // states queued with a BIOS option byte set to another value of its declared domain
     uint64_t rng_forks;        // states queued with a volatile RAM byte forced to 00/01/80/FF
     DpRamArch ra;              // distinct (pc, bytes) variants executed outside ROM, with their ROM copy source / approximate producer
+    DpRamArch ra_static;       // second-CPU code found by a static walk, never executed
     uint64_t promoted_forced;             // A9: forced-only sides proven natural by the resolution
     uint64_t solved_forks, solve_tries;   // technique 1: natural states proving the other side / replays tried
     uint64_t learned_sigs;     // signature states queued from observed `ld a,(nn); cp n`

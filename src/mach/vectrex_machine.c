@@ -279,6 +279,33 @@ static unsigned vx_domains(DpMachine *m, DpDomain *out, unsigned max) {
     return n;
 }
 
+// The cartridge entry after the "g GCE" header and the CPU vectors of the
+// system ROM (SWI3, SWI2, FIRQ, IRQ, SWI, NMI, reset; big-endian 16-bit
+// cells at $FFF2-$FFFE).  A handler no run takes is still a code root for
+// the explorer: it is queued as a forced start (never counted as executed
+// code of the natural flow).
+static unsigned vx_vector_seeds(DpMachine *m, uint32_t *out, unsigned max) {
+    VxWrap *w = m->impl;
+    unsigned n = 0;
+    uint32_t entry = cart_entry(w->cart, w->cart_size);
+    if (entry && entry < w->cart_size && n < max) out[n++] = entry;
+    if (!w->has_bios) return n;
+    for (uint32_t cell = 0xfff2; cell <= 0xfffe && n < max; cell += 2) {
+        const uint32_t to = ((uint32_t)vx_fetch(m, cell) << 8) | vx_fetch(m, cell + 1);
+        if (vx_rom_index(m, to) < 0) continue;
+        unsigned pad = 1;
+        for (unsigned k = 0; k < 8 && pad; k++) {
+            const uint8_t b = vx_fetch(m, to + k);
+            pad = b == 0x00 || b == 0xff;
+        }
+        if (pad) continue;
+        unsigned dup = 0;
+        for (unsigned j = 0; j < n; j++) dup |= out[j] == to;
+        if (!dup) out[n++] = to;
+    }
+    return n;
+}
+
 static DpMachine *vx_clone(DpMachine *m, unsigned worker) {
     (void)worker;
     VxWrap *w = m->impl;
@@ -342,6 +369,7 @@ DpMachine *dp_machine_vectrex(const uint8_t *cart, size_t size, const uint8_t *b
     m->work_ram_base = 0xc800u;
     m->work_ram_len = 0x0400u;
     m->rom_index = vx_rom_index;
+    m->vector_seeds = vx_vector_seeds;
     m->fetch = vx_fetch;
     m->fetch_n = vx_fetch_n;
     m->run = vx_run;

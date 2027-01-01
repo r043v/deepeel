@@ -915,6 +915,13 @@ add_test(NAME flightrec COMMAND test_flightrec ${CMAKE_CURRENT_BINARY_DIR}/fligh
 add_test(NAME core_dos COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/core_dos.py $<TARGET_FILE:deepeel> ${CMAKE_CURRENT_BINARY_DIR}/fix_dos.exe)
 set_tests_properties(core_dos PROPERTIES TIMEOUT 30)
 
+# static analysis: unexecuted synthetic code must appear in the common v1 coverage and code maps
+# as speculative instruction starts, never as executed code
+foreach(case m0plus arm vectrex snes neogeo_sound ngp_sound z80_seeds dos)
+  add_test(NAME static_gaps_${case} COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/static_gaps.py $<TARGET_FILE:deepeel> ${case})
+  set_tests_properties(static_gaps_${case} PROPERTIES TIMEOUT 180)
+endforeach()
+
 # Saturn: the data-track fixture and the flat binary (--load) explore to the same four code sections
 add_test(NAME saturn_iso_explore COMMAND deepeel saturn explore ${CMAKE_CURRENT_BINARY_DIR}/fix_saturn.iso --max-steps 100000)
 set_tests_properties(saturn_iso_explore PROPERTIES PASS_REGULAR_EXPRESSION "sections 4" FIXTURES_REQUIRED fixtures TIMEOUT 120)

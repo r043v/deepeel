@@ -113,6 +113,7 @@ void dp_core_live_release(void (*cb)(const DpCoreResult *)) { g_release_cb = cb;
 void dp_core_result_free(DpCoreResult *r) {
     if (g_release_cb) g_release_cb(r);
     dp_ramarch_free(&r->ra);
+    dp_ramarch_free(&r->ra_static);
     free(r->flags);
     free(r->starts);
     free(r->prov);

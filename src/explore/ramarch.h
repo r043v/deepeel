@@ -15,6 +15,9 @@ void dp_ramarch_add(DpRamArch *a, uint32_t pc, const uint8_t *b, int len, int32_
 // prod: approximate producer (last ROM cell read before the byte was stored), -1 when none; only
 // meaningful when src is -1 (generated code)
 void dp_ramarch_add_p(DpRamArch *a, uint32_t pc, const uint8_t *b, int len, int32_t src, int32_t prod);
+// a variant found statically (no execution), and whether the archive already holds a variant
+void dp_ramarch_add_static(DpRamArch *a, uint32_t pc, const uint8_t *b, int len);
+int dp_ramarch_has(const DpRamArch *a, uint32_t pc, const uint8_t *b, int len);
 void dp_ramarch_merge(DpRamArch *dst, const DpRamArch *src);
 void dp_ramarch_write(const DpRamArch *a, FILE *out, const char *platform);
 void dp_ramarch_free(DpRamArch *a);

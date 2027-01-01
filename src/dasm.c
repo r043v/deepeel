@@ -12,6 +12,7 @@
 // annotations survive a regeneration.  `--review` writes the list of the
 // places a human should look at, in the notes syntax (a ready-made template).
 #include "core/dpmachine.h"
+#include "explore/static_walk.h"
 #include "platform/platform.h"
 #include "platform/nes/explore.h"
 #include "platform/pce/pce.h"
@@ -448,7 +449,7 @@ int dp_dasm_main(int argc, char **argv) {
         char line[256];
         while (fgets(line, sizeof line, cf)) {
             unsigned bank, off, fl, hits = 1;
-            if (line[0] == '#' || sscanf(line, "%x %x %x %u", &bank, &off, &fl, &hits) < 3) continue;
+            if (line[0] == '#' || dp_cov_line_is_ram(line) || sscanf(line, "%x %x %x %u", &bank, &off, &fl, &hits) < 3) continue;
             size_t i = sys->linear ? (size_t)off : ((size_t)bank << 14) | (off & 0x3FFFu);
             if (!sys->linear && (off >> 14) == bank) i = off;
             if (i >= size) continue;

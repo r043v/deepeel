@@ -9,6 +9,7 @@ def load(p):
     for l in open(p):
         if l[0] == '#': continue
         q = l.split()
+        if any(t.startswith('~') and int(t[1:], 16) >> 35 == 1 << 28 for t in q[3:]): continue   # second CPU RAM, not ROM
         if len(q) >= 3: d[int(q[0], 16) * 0x4000 + (int(q[1], 16) & 0x3fff)] = int(q[2], 16)
     return d
 ref, our = load(sys.argv[1]), load(sys.argv[2])

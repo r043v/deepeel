@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(deepeel VERSION 0.627.0 LANGUAGES C CXX)
+project(deepeel VERSION 0.628.0 LANGUAGES C CXX)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -396,6 +396,7 @@ add_library(deepeel_core STATIC
   src/explore/frontier.c
   src/explore/ramarch.c
   src/explore/stop.c
+  src/explore/static_walk.c
   src/platform/gb/gambatte_init.c
   src/platform/gb/gambatte_cgb_init.c
   src/explore/tas.c
@@ -637,7 +638,7 @@ dp_embed_runtime(ngp deepeel_ngp_raw ${DP_NGP_ARCHIVE} dp_ngp_ "machine|ngp_[A-Z
 add_library(deepeel_ngp STATIC IMPORTED GLOBAL)
 set_target_properties(deepeel_ngp PROPERTIES IMPORTED_LOCATION ${DP_NGP_ARCHIVE})
 add_dependencies(deepeel_ngp dp_ngp_runtime)
-target_link_libraries(deepeel_ngp INTERFACE deepeel_profiles)
+target_link_libraries(deepeel_ngp INTERFACE deepeel_profiles deepeel_core deepeel_z80)
 target_link_libraries(deepeel_lib PUBLIC deepeel_ngp)
 
 # --- the m0boy WonderSwan machine (V30MZ + SoC) ------------------------------

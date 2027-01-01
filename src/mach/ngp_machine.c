@@ -7,6 +7,7 @@
 
 #include "../core/dpmachine.h"
 #include "../explore/core.h"
+#include "../explore/static_walk.h"
 #include "../cpu/tlcs900/tlcs900.h"
 #include "ngpmach.h"
 #include "../platform/ngp/ngp_platform.h"
@@ -239,7 +240,19 @@ static int ngp_irq_alt(void *user, DpMachine *m, unsigned delay, uint8_t *save) 
     return 1;
 }
 
-static const DpPlatformHooks ngp_hooks = { .event_probe = ngp_event_probe, .irq_alt = ngp_irq_alt };
+// The sound Z80's fixed vectors in the RAM the game uploaded: code no run executed.
+static void ngp_sound_emit(void *u, uint32_t pc, const uint8_t *b, unsigned len) {
+    if (len <= 4) dp_ramarch_add_static(u, DP_RAM_COPROC | pc, b, (int)len);
+}
+static void ngp_sound_finish(void *user, DpCoreResult *r) {
+    (void)user;
+    static const uint16_t roots[] = { 0x00, 0x08, 0x10, 0x18, 0x20, 0x28, 0x30, 0x38, 0x66 };
+    dp_static_walk(dp_isa_z80(), dp_ngp_sound_image(), 0x1000, roots, sizeof roots / sizeof *roots,
+                   ngp_sound_emit, &r->ra_static);
+}
+
+static const DpPlatformHooks ngp_hooks = { .event_probe = ngp_event_probe, .irq_alt = ngp_irq_alt,
+                                             .finish = ngp_sound_finish };
 const DpPlatformHooks *dp_machine_ngp_hooks(void) { return &ngp_hooks; }
 
 // the runtime is thread-local: a clone is a shell until its worker attaches
@@ -280,6 +293,7 @@ DpMachine *dp_machine_ngp(void) {
     DpMachine *m = calloc(1, sizeof *m);
     if (!w || !m) { free(w); free(m); return NULL; }
     m->name = "ngp";
+    dp_ngp_sound_image_reset();
     m->domains = ngp_domains;
     m->plat = dp_ngp_platform();
     m->isa = dp_isa_tlcs900();

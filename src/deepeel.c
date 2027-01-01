@@ -79,6 +79,7 @@ const void *const dp_tasshot_keep[] = { (const void *)dp_tasshot_capture, (const
 #include "dsy4/select.h"
 #include "dsy4/domain_map.h"
 #include "mach/neogeo_machine.h"
+#include "explore/static_walk.h"
 #include "core/sha256.h"
 #include "dsy4/reader.h"
 #include "core/dputil.h"
@@ -781,7 +782,7 @@ static int cmd_covmap(int argc, char **argv) {
     char line[256]; unsigned long lines = 0;
     while (fgets(line, sizeof line, cf)) {
         unsigned bank, off, fl, hits = 1;
-        if (line[0] == '#' || sscanf(line, "%x %x %x %u", &bank, &off, &fl, &hits) < 3) continue;
+        if (line[0] == '#' || dp_cov_line_is_ram(line) || sscanf(line, "%x %x %x %u", &bank, &off, &fl, &hits) < 3) continue;
         size_t i = ((size_t)bank << 14) + (off & 0x3FFFu);
         if (i >= (size_t)rs) continue;
         if (fl & 1) r.flags[i] |= DP_CORE_NATURAL;
@@ -1630,6 +1631,12 @@ static int cmd_neogeo(int argc, char **argv)
         fprintf(stderr, "deepeel neogeo: cannot allocate machine or compact ROM image\n");
         status = 1;
         goto done;
+    }
+    {   // the finish hook reads the machine's sound ROMs
+        static DpPlatformHooks neohooks;
+        neohooks = *dp_neogeo_hooks();
+        neohooks.user = m;
+        cfg.hooks = &neohooks;
     }
     if (boot_profile) {
         uint32_t frame;
@@ -2807,7 +2814,6 @@ static int cmd_dos(int argc, char **argv) {
         cfg.rom_image = image;
         cfg.rom_image_size = size;
         dp_core_profile(&cfg, "dos");
-        if (hle) cfg.no_closure = 0;   // flat LE keeps file offsets: the static closure seeds from the LE entry
         DpCli cli = {0};
         for (int i = 4; i < argc && !rc; ++i)   // state capture has its own subcommand: no --dsy here
             if (!strncmp(argv[i], "--dsy", 5) || dp_cli_option(&cli, &cfg, argc, argv, &i) <= 0) rc = 2;

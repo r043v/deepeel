@@ -6,6 +6,7 @@
 #include "../core/sha1.h"
 #include "../report/report.h"
 #include "core_internal.h"
+#include "static_walk.h"
 
 void dp_core_report(FILE *out, const char *label, const DpCoreResult *r) {
     size_t nat = 0, forced = 0, copied = 0;
@@ -193,7 +194,7 @@ size_t dp_core_transfer_seeds(const uint8_t *rom, size_t rom_size,
     while (fgets(line, sizeof line, cf)) {
         if (line[0] == '#' || line[0] == '\n') continue;
         unsigned bank = 0, off = 0, flags = 0;
-        if (sscanf(line, "%x %x %x", &bank, &off, &flags) < 3) continue;
+        if (dp_cov_line_is_ram(line) || sscanf(line, "%x %x %x", &bank, &off, &flags) < 3) continue;
         if (!(flags & 5)) continue;                                  // executed or speculative code only
         if ((off >= 0x4000u) != (bank != 0)) continue;               // the v1 geometry: bank 0 is 0000-3FFF, others 4000-7FFF
         size_t idx = ((size_t)bank << 14) | (off & 0x3fffu);
@@ -302,6 +303,15 @@ void dp_core_write_cov(const char *path, const char *id, const DpMachine *m, con
         uint64_t ctx = (1ull << 63) | ((uint64_t)e->len << 32);
         for (unsigned j = 0; j < e->len; ++j) ctx |= (uint64_t)e->b[j] << (8u * j);
         fprintf(cf, "00 %04x 21 %u @%04x ~%016llx\n", pc, e->hits, pc, (unsigned long long)ctx);
+    }
+    // the same for the instructions only a static walk found: speculative (flags 4|32), never executed
+    for (uint32_t i = 0; i < r->ra_static.cap; ++i) {
+        const DpRamEntry *e = r->ra_static.e + i;
+        if (!e->key || !e->len || dp_ramarch_has(&r->ra, e->pc, e->b, e->len)) continue;
+        const unsigned pc = e->pc & 0xFFFFu;
+        uint64_t ctx = (1ull << 63) | ((uint64_t)e->len << 32);
+        for (unsigned j = 0; j < e->len; ++j) ctx |= (uint64_t)e->b[j] << (8u * j);
+        fprintf(cf, "00 %04x 24 1 @%04x ~%016llx\n", pc, pc, (unsigned long long)ctx);
     }
     dp_ramarch_write_cov(&r->ra, cf);
     free(tok_head); free(tok_next);

@@ -17,6 +17,19 @@ static M0_TL const DpObservers *obs;
 static M0_TL void *obs_user;
 static M0_TL unsigned pad_armed, pad_seen;   // the pad probe's dry-run detection
 
+// The sound RAM as the natural paths wrote it, shared by the workers.  A forced path may write bytes no run
+// would hold, and a micro-DMA upload is not seen here.
+static uint8_t sound_image[0x1000];
+static int sound_image_seen;
+
+void ngp_trace_z80(uint16_t pc, const uint8_t *bytes, unsigned len) {
+    if (obs && obs->on_coproc) obs->on_coproc(obs_user, pc, bytes, len);
+}
+const uint8_t *dp_ngp_sound_image(void) {
+    return __atomic_load_n(&sound_image_seen, __ATOMIC_RELAXED) ? sound_image : NULL;
+}
+void dp_ngp_sound_image_reset(void) { memset(sound_image, 0, sizeof sound_image); sound_image_seen = 0; }
+
 void ngp_trace_step(uint32_t pc, uint8_t op) {
     if (obs && obs->on_step) obs->on_step(obs_user, pc, op, 0);
 }
@@ -26,6 +39,10 @@ void ngp_trace_read(uint32_t addr, uint8_t v) {
 void ngp_trace_write(uint32_t addr, uint8_t v) {
     if (pad_armed && addr == 0x6F82u) pad_seen = 1;   // the BIOS's pad workspace byte
     if (obs && obs->on_write) obs->on_write(obs_user, addr, v);
+    if (addr - 0x7000u < 0x1000u && obs && obs->mode && !obs->mode(obs_user)) {
+        __atomic_store_n(&sound_image[addr - 0x7000u], v, __ATOMIC_RELAXED);
+        __atomic_store_n(&sound_image_seen, 1, __ATOMIC_RELAXED);
+    }
 }
 void ngp_trace_dma(uint32_t addr, unsigned width) {
     if (obs && obs->on_copy) obs->on_copy(obs_user, addr, width, DP_COPY_DMA);

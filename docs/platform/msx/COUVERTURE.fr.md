@@ -14,8 +14,9 @@ build/deepeel z80 explore msx jeu.rom --mapper auto --text rapport.txt --map car
 build/deepeel z80 explore msx jeu.rom --mapper ascii8 --max-total 20000000 --input-total 20000000
 ```
 
-Aucun en-tête de copieur Sega n'est retiré d'une image MSX. Les graines de vecteurs BIOS sont désactivées : les
-interruptions sont prises par la machine concrète.
+Aucun en-tête de copieur Sega n'est retiré d'une image MSX. Les graines de vecteurs BIOS (`RST`) sont désactivées : les
+interruptions sont prises par la machine concrète. Les pointeurs `INIT`, `STATEMENT` et `DEVICE` de l’en-tête `AB`
+sont amorcés ; `--no-vector-seeds` les coupe.
 
 ## Profil matériel
 

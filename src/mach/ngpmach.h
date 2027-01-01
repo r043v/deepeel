@@ -33,5 +33,8 @@ uint32_t dp_ngp_reg(unsigned slot);                   // a 32-bit register view 
 void dp_ngp_pad_arm(int arm);                         // the pad probe's dry-run detector
 int dp_ngp_pad_seen(void);
 void dp_ngp_observe(const struct DpObservers *o, void *user);   // the trace hooks' route
+// the sound RAM written by natural paths (NULL if never written): the image of the static walk
+const uint8_t *dp_ngp_sound_image(void);
+void dp_ngp_sound_image_reset(void);
 
 #endif
