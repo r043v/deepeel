@@ -113,7 +113,7 @@ Lecture de code sur m0boy `a801a6f2`, sans essai.
 | Mesure de départ | L'étape 3 parle de « coût hôte » sans référence. Elles existent : `bench_ws` 44,44 et `bench_dos` (LE) 19,29 instructions hôte par instruction invitée. Le portage WS et le DOS réel n'en ont pas. | Les relever à l'étape 1, les reporter à chaque lot ; ajouter un banc portage et un banc MZ/COM. |
 | **Fenêtre DOS à part** | Réglé : `targets/dos/host/dos_window.c` passe par `pc_frontend`. | **Fait**, états compris (« États DOS » ci-dessous). |
 | **Programmes DOS compactés** | LZEXE, PKLITE ou EXEPACK décompressent en RAM : le code exécuté n'est pas dans le fichier. « Sortir sur code inconnu » laisserait ces jeux entièrement interprétés. Aucun traitement n'est prévu. | À l'étape 4 : code en RAM gardé par ses octets, comme les variantes RAM du Z80 ; fixture qui se décompresse puis s'exécute. |
-| Périphériques DOS | EMS et XMS absents du runtime (le son passe par le pilote STK). Interruptions matérielles détournées par le programme (timer, clavier) non citées. | À l'étape 4 : recenser ce qu'exigent les jeux visés, écrire ce qui reste dehors ; tester des gestionnaires `INT 8` et `INT 9` installés par le programme. |
+| Périphériques DOS | EMS et XMS absents du runtime (le son passe par le pilote STK). Interruptions matérielles détournées par le programme. | `INT 9` livré ; `INT 8`/`INT 1Ch` livrés en mode réel depuis le 1er janvier 2027 (« Timer DOS » ci-dessous). Restent dehors : EMS, XMS, le timer en mode protégé (LE) et dans le CPU MZ/COM de deepeel, les canaux PIT 1 et 2, les lectures des ports `$40`-`$43`. |
 | Déterminisme WS | Un `state_hash` non reproductible a été soupçonné sur `wonderswan_end_to_end`. Non revérifié ici. | À l'étape 1 : relancer le test en série (cent fois) avant de s'appuyer sur les empreintes ; corriger avec `deepeel desync` s'il diverge. **Fait** : cause trouvée et corrigée, voir les résultats. |
 | Aléatoire | `wonderswan_random` et `dos_random` existent. L'étape 2 ne dit pas de s'y appuyer. | Étendre ces deux tests aux cas listés (préfixes, alias CS:IP, REP interrompu, banques), sans en créer de parallèles. |
 | Films TAS | Aucune étape ne rejoue un film. | À l'étape 3 : un film WS de référence en fidèle et en port, sans adaptation, métadonnées par l'API TASVideos. Pour DOS, vérifier ce que deepeel sait rejouer et l'écrire. |
@@ -538,3 +538,18 @@ Aucun jeu réel essayé. Restent : les fonctions DOS chaudes en portage (étape 
 Banc `dos_com` (31 décembre) : COM réel traduit 29,46 instructions hôte par instruction d’origine, `--interp` 322,77
 (boucle synthétique de 6 instructions, couverture `deepeel dos explore`). L’ancien chiffre, 228,15, était l’hôte
 interprété de deepeel.
+
+## Timer DOS (1er janvier 2027)
+
+Runtime m0boy `targets/dos/`, programmes réels (MZ/COM) des hôtes `dos_host` et natif généré.
+
+- IRQ0 à la cadence du canal 0 du PIT (18,2 Hz par défaut, reprogrammable par `$43` puis `$40`), comptée en
+  instructions invitées sur l'horloge d'une trame VGA. Une nouvelle valeur prend effet à la période suivante.
+- `INT 8` et `INT 1Ch` de l'IVT pointent au démarrage sur un stub en `F000:1C00` : le `INT 8` par défaut appelle
+  `INT 1Ch` et envoie l'EOI. Un programme peut chaîner vers l'ancien vecteur. Tant qu'aucun des deux n'est détourné,
+  aucune interruption n'est livrée.
+- Les tranches natives s'arrêtent au tic : natif et `--interp` prennent l'interruption à la même instruction.
+- `DosServices` a de nouveaux champs : les états DOS antérieurs ne se rechargent pas.
+
+Test : `dos_real` (programme qui détourne `INT 1Ch` par `INT 21h` et `INT 8` dans l'IVT en chaînant, PIT reprogrammé ;
+résumé et RAM égaux entre natif et `--interp` à cinq longueurs), 364 s, réussi.
