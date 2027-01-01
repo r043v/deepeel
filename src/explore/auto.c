@@ -1042,8 +1042,9 @@ static unsigned live_fps(Task *t, uint64_t frame) {
     return t->fps;
 }
 // The rate part of a tile caption. A picture whose frame counter stopped says for how long, so that an old image
-// is not read as a running one; "wait" is a child that has published nothing yet.
+// is not read as a running one; "wait" is a child that has published nothing yet, "paused" one the campaign suspended.
 static const char *live_rate(Task *t, const LiveFrame *lf, const char *unit, char *buf, size_t n) {
+    if (t->paused) { t->moved_ms = 0; t->fps_t = 0; return "paused"; }   // both measures start again on resume
     if (!lf->px) return "wait";
     const unsigned fps = live_fps(t, lf->frame);
     const double now = mono_ms();

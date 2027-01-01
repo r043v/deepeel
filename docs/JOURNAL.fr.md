@@ -3,6 +3,11 @@
 Notes communes à plusieurs plateformes, de la plus ancienne à la plus récente. Les notes propres à une plateforme vont dans
 `platform/<plateforme>/JOURNAL.fr.md`. Les chiffres sont des observations de l'outil, pas des mesures de matériel.
 
+## 2027-01-01 — Campagne : tâche suspendue légendée
+
+La vignette d'une tâche suspendue par la campagne (manque de mémoire) affiche « paused » au lieu de « still Ns ».
+La mesure d'image figée et la cadence repartent de zéro à la reprise.
+
 ## 2027-01-01 — Campagne : couverture d'enfant refusée signalée
 
 Un `coverage.bin` ou un fichier de publication d'enfant présent mais illisible (en-tête invalide, autre taille
