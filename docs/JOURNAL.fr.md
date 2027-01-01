@@ -3575,3 +3575,11 @@ autre compilateur refusé.
 - 2027-01-01 : Play — format d'état vérifié avant ouverture, Maj+Page précédente/suivante (ou Maj+clic) parcourent les branches d'une même trame, la navigation écarte les états d'autres périphériques et liste les instantanés `.png`.
 
 - 2027-01-01 : Play annonce qu'une session qui suit des fourches n'a pas d'image à rendre et qu'il prend son dernier état.
+
+## 2027-01-01 — fenêtre commune : composition Vulkan
+
+- Rectangles et texte sont envoyés au GPU en lots ; chaque tuile a sa texture, envoyée seulement quand son image change.
+- Le dessin par lots de SDL, coupé par le choix explicite du pilote, est rétabli.
+- Sans GPU, la fenêtre affiche directement le canevas CPU.
+- Le zoom entier du canevas CPU ne décale plus d'une colonne (pas arrondi vers le haut).
+- Option de construction `BUILD_WINDOW_VULKAN`, test `live_gpu`.

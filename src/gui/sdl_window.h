@@ -8,20 +8,29 @@
 static inline SDL_Window *dp_sdl_window(const char *title, int w, int h, SDL_Renderer **renderer, int vsync) {
     SDL_Window *window = NULL;
     *renderer = NULL;
-    const char *driver = SDL_getenv("SDL_RENDER_DRIVER");
+#ifdef DP_NO_WINDOW_VULKAN
+    if (0) {
+#else
+    const char *driver = SDL_getenv("SDL_RENDER_DRIVER");   // the explicit choice; unset: Vulkan when it works
     if (!driver || !SDL_strcasecmp(driver, "vulkan")) {
+#endif
         for (int i = 0; i < SDL_GetNumRenderDrivers(); i++) {
             SDL_RendererInfo info;
             if (SDL_GetRenderDriverInfo(i, &info) || SDL_strcasecmp(info.name, "vulkan")) continue;
             window = SDL_CreateWindow(title, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
                                       w, h, SDL_WINDOW_RESIZABLE | SDL_WINDOW_VULKAN);
             if (!window) break;
+            // asking for a driver by its number turns batching off, and every call then goes to the GPU on its own
+            SDL_SetHint(SDL_HINT_RENDER_BATCHING, "1");
             *renderer = SDL_CreateRenderer(window, i, vsync ? SDL_RENDERER_PRESENTVSYNC : 0);
             if (*renderer) { SDL_Log("deepeel: Vulkan renderer"); return window; }
             SDL_DestroyWindow(window);
             break;
         }
     }
+#ifndef DP_NO_WINDOW_VULKAN
+    if (!driver || !SDL_strcasecmp(driver, "vulkan")) SDL_Log("deepeel: no Vulkan renderer (%s), using another one", SDL_GetError());
+#endif
     window = SDL_CreateWindow(title, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, h, SDL_WINDOW_RESIZABLE);
     if (!window) return NULL;
     if (vsync) *renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);

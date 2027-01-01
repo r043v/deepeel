@@ -1,3 +1,4 @@
+#include "font5x7.h"
 #include "livewin.h"
 #include "../explore/camp_trace.h"
 #include "logpanel.h"
@@ -211,28 +212,82 @@ static int prepare(const DpCanvas *c, const char *title) {
     return 1;
 }
 
-// Batch runs of equal-colour glyph pixels and reuse image textures across frames.
+// Rectangles and glyphs are one stream of coloured quads over one texture (the font, and a white cell for the plain
+// rectangles), so a map of thousands of squares and its captions are a handful of draw calls.  A tile ends a run.
 static double upload_ms;
+static size_t uploads;   // tile pictures sent since the start
+size_t dp_livewin_uploads(void) { return uploads; }
 static size_t upload_count, upload_bytes;
-static SDL_Rect rects[1024];
-static int count;
-static uint32_t ink;
-static void flush_rects(void) {
-    if (!count) return;
-    SDL_SetRenderDrawColor(ren, ink >> 16, ink >> 8, ink, 255);
-    SDL_RenderFillRects(ren, rects, count);
-    count = 0;
+enum { GLYPHS = 95, ATLAS_W = GLYPHS * 6 + 4, ATLAS_H = 8, QUADS = 4096 };
+static SDL_Texture *atlas;
+static SDL_Vertex vertices[QUADS * 4];
+static int indices[QUADS * 6];
+static int quads;
+static int make_atlas(void) {
+    static uint32_t px[ATLAS_H][ATLAS_W];
+    memset(px, 0, sizeof px);
+    for (int g = 0; g < GLYPHS; g++) for (int cx = 0; cx < 5; cx++) for (int cy = 0; cy < 7; cy++)
+        if (dp_font5x7[g][cx] & (1 << cy)) px[cy][g * 6 + cx] = 0xffffffffu;
+    for (int y = 0; y < 3; y++) for (int x = GLYPHS * 6; x < ATLAS_W; x++) px[y][x] = 0xffffffffu;
+    atlas = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, ATLAS_W, ATLAS_H);
+    if (!atlas) return 0;
+    SDL_UpdateTexture(atlas, NULL, px, sizeof px[0]);
+    SDL_SetTextureBlendMode(atlas, SDL_BLENDMODE_BLEND);
+    SDL_SetTextureScaleMode(atlas, SDL_ScaleModeNearest);
+    for (int q = 0; q < QUADS; q++) {
+        static const int corner[6] = { 0, 1, 2, 2, 1, 3 };
+        for (int k = 0; k < 6; k++) indices[q * 6 + k] = q * 4 + corner[k];
+    }
+    return 1;
+}
+static void drop_textures(void);
+static void flush_quads(void) {
+    if (quads) SDL_RenderGeometry(ren, atlas, vertices, quads * 4, indices, quads * 6);
+    quads = 0;
+}
+static void quad(int x, int y, int w, int h, float u0, float v0, float u1, float v1, uint32_t color) {
+    if (!atlas && !make_atlas()) return;
+    if (quads == QUADS) flush_quads();
+    SDL_Vertex *v = &vertices[quads++ * 4];
+    const SDL_Color c = { (Uint8)(color >> 16), (Uint8)(color >> 8), (Uint8)color, 255 };
+    for (int k = 0; k < 4; k++) {
+        v[k].position.x = (float)(x + (k & 1 ? w : 0));
+        v[k].position.y = (float)(y + (k & 2 ? h : 0));
+        v[k].color = c;
+        v[k].tex_coord.x = k & 1 ? u1 : u0;
+        v[k].tex_coord.y = k & 2 ? v1 : v0;
+    }
 }
 static void live_rect(int x, int y, int w, int h, uint32_t color) {
-    if (count == 1024 || ink != color) flush_rects();
-    ink = color;
-    rects[count++] = (SDL_Rect){x, y, w, h};
+    const float u = (GLYPHS * 6 + 2) / (float)ATLAS_W, v = 1.5f / ATLAS_H;   // the middle of the white cell
+    if (w > 0 && h > 0) quad(x, y, w, h, u, v, u, v, color);
 }
-typedef struct { SDL_Texture *texture; int w, h; } Image;
+static void live_text(int x, int y, const char *s, int scale, uint32_t color) {
+    for (; *s; s++, x += 6 * scale) {
+        unsigned ch = (unsigned char)*s; if (ch < 0x20 || ch > 0x7E) ch = '?';
+        if (ch == ' ') continue;
+        const float u = (ch - 0x20) * 6;
+        quad(x, y, 5 * scale, 7 * scale, u / ATLAS_W, 0.f, (u + 5) / ATLAS_W, 7.f / ATLAS_H, color);
+    }
+}
+// A tile keeps its texture and a copy of what it holds: an unchanged picture is not sent again.
+typedef struct { SDL_Texture *texture; int w, h; uint32_t *held; } Image;
 static Image *images;
 static size_t used, capacity;
 static void live_tile(int x, int y, int w, int h, const uint32_t *pixels, int stride, int sw, int sh) {
-    flush_rects();
+    flush_quads();
+    // A reduced picture is averaged here, exactly as on the CPU canvas (a filter of the GPU only looks at four pixels),
+    // and only what is shown is sent.
+    static uint32_t *small; static size_t small_cap;
+    if (w < sw || h < sh) {
+        if ((size_t)w * h > small_cap) {
+            uint32_t *more = realloc(small, (size_t)w * h * 4);
+            if (!more) return;
+            small = more; small_cap = (size_t)w * h;
+        }
+        dp_canvas_reduce(small, w, h, pixels, stride, sw, sh);
+        pixels = small; stride = sw = w; sh = h;
+    }
     if (used == capacity) {
         size_t next = capacity ? capacity * 2 : 8;
         Image *more = realloc(images, next * sizeof *more);
@@ -241,16 +296,27 @@ static void live_tile(int x, int y, int w, int h, const uint32_t *pixels, int st
         images = more; capacity = next;
     }
     Image *im = &images[used++];
+    int fresh = 0;
     if (!im->texture || im->w != sw || im->h != sh) {
         if (im->texture) SDL_DestroyTexture(im->texture);
+        free(im->held);
+        im->held = malloc((size_t)sw * sh * 4);
+        fresh = 1;
         im->texture = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, sw, sh);
         if (!im->texture) return;
+        SDL_SetTextureScaleMode(im->texture, SDL_ScaleModeNearest);
         im->w = sw; im->h = sh;
     }
     SDL_Rect dst = {x, y, w, h};
     const double t0 = dp_trace_ms();
-    SDL_UpdateTexture(im->texture, NULL, pixels, stride * 4);
-    upload_ms += dp_trace_ms() - t0; upload_count++; upload_bytes += (size_t)sw * sh * 4;
+    int same = !fresh && im->held != NULL;
+    for (int j = 0; same && j < sh; j++) same = !memcmp(im->held + (size_t)j * sw, pixels + (size_t)j * stride, (size_t)sw * 4);
+    if (!same) {
+        SDL_UpdateTexture(im->texture, NULL, pixels, stride * 4);
+        if (im->held) for (int j = 0; j < sh; j++) memcpy(im->held + (size_t)j * sw, pixels + (size_t)j * stride, (size_t)sw * 4);
+        upload_ms += dp_trace_ms() - t0; upload_count++; upload_bytes += (size_t)sw * sh * 4;
+        uploads++;
+    }
     SDL_RenderCopy(ren, im->texture, NULL, &dst);
 }
 DpCanvas *dp_livewin_canvas(int w, int h, uint32_t bg, int play) {
@@ -260,8 +326,13 @@ DpCanvas *dp_livewin_canvas(int w, int h, uint32_t bg, int play) {
     if (!c) return NULL;
     c->w = w; c->h = h;
     if (!prepare(c, "deepeel")) { free(c); return NULL; }
-    c->rect = live_rect; c->tile = live_tile;
-    used = count = 0;
+    SDL_RendererInfo info;
+    if (SDL_GetRendererInfo(ren, &info) || (info.flags & SDL_RENDERER_SOFTWARE)) {   // no GPU: our own canvas, sent whole
+        free(c);
+        return dp_canvas_new(w, h, bg);
+    }
+    c->rect = live_rect; c->tile = live_tile; c->text = live_text;
+    used = 0; quads = 0;
     SDL_SetRenderDrawColor(ren, bg >> 16, bg >> 8, bg, 255);
     SDL_RenderClear(ren);
     return c;
@@ -280,6 +351,7 @@ DpLiveWinStatus dp_livewin_show(const DpCanvas *c, const char *title) {
             else if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED)
                 dp_trace("resize", "\"w\":%d,\"h\":%d,\"age\":%u", e.window.data1, e.window.data2, SDL_GetTicks() - e.common.timestamp);
         }
+        if (e.type == SDL_RENDER_DEVICE_RESET || e.type == SDL_RENDER_TARGETS_RESET) { drop_textures(); continue; }
         const int act = dp_sdl_action(&e);
         if (act == DP_SDL_HANDLED) continue;
         if (log_event(&e)) continue;
@@ -313,12 +385,19 @@ DpLiveWinStatus dp_livewin_show(const DpCanvas *c, const char *title) {
         SDL_UpdateTexture(tex, NULL, c->px, c->w * 4);
         upload_ms += dp_trace_ms() - canvas0; upload_count++; upload_bytes += (size_t)c->w * c->h * 4;
         SDL_RenderClear(ren); SDL_RenderCopy(ren, tex, NULL, NULL);
-    } else flush_rects();
+    } else flush_quads();
     SDL_RenderPresent(ren);
     dp_trace_span("present", present0, 0.0);
     if (upload_count) dp_trace("upload", "\"ms\":%.3f,\"count\":%zu,\"bytes\":%zu", upload_ms, upload_count, upload_bytes);
     upload_ms = 0; upload_count = upload_bytes = 0;
     return DP_LIVEWIN_SHOWN;
+}
+// The picture drawn so far, read back from the renderer (tests and snapshots only); before dp_livewin_show presents it.
+int dp_livewin_read(uint32_t *argb, int w, int h) {
+    if (!ren || w != tw || h != th) return 0;
+    flush_quads();
+    const SDL_Rect all = { 0, 0, w, h };
+    return !SDL_RenderReadPixels(ren, &all, SDL_PIXELFORMAT_ARGB8888, argb, w * 4);
 }
 // Scripted commands travel the same path as the user's: the window manager for a size, the event queue for the rest.
 void dp_livewin_resize(int w, int h) {
@@ -360,11 +439,19 @@ void dp_livewin_push_close(void) {
     e.quit.timestamp = SDL_GetTicks();
     SDL_PushEvent(&e);
 }
+// Every texture is made again at its next use: after the renderer lost them, or before it goes.
+static void drop_textures(void) {
+    for (size_t i = 0; i < capacity; i++) { if (images[i].texture) SDL_DestroyTexture(images[i].texture); free(images[i].held); }
+    free(images); images = NULL; capacity = used = 0;
+    if (atlas) SDL_DestroyTexture(atlas);
+    atlas = NULL;
+    if (tex) SDL_DestroyTexture(tex);
+    tex = NULL;
+    quads = 0;
+}
 void dp_livewin_close(void) {
     dp_playwin_close();
-    for (size_t i = 0; i < capacity; i++) if (images[i].texture) SDL_DestroyTexture(images[i].texture);
-    free(images); images = NULL; capacity = used = count = 0;
-    if (tex) SDL_DestroyTexture(tex);
+    drop_textures();
     if (ren) SDL_DestroyRenderer(ren);
     if (win) SDL_DestroyWindow(win);
     tex = NULL; ren = NULL; win = NULL;
@@ -373,6 +460,8 @@ void dp_livewin_close(void) {
 #endif
 }
 #else
+size_t dp_livewin_uploads(void) { return 0; }
+int dp_livewin_read(uint32_t *argb, int w, int h) { (void)argb; (void)w; (void)h; return 0; }
 DpCanvas *dp_livewin_canvas(int w, int h, uint32_t bg, int play) { (void)play; return dp_canvas_new(w, h, bg); }
 DpLiveWinStatus dp_livewin_show(const DpCanvas *c, const char *title) { (void)c; (void)title; return DP_LIVEWIN_UNAVAILABLE; }
 int dp_livewin_area(int *w, int *h) { *w = 1900; *h = 1000; return 0; }

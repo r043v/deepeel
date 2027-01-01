@@ -50,6 +50,11 @@ else()
   endif()
 endif()
 option(BUILD_GUI "Build the SDL2 live viewer" ON)
+# The windows' Vulkan renderer (SDL's: no SDK needed), independent of the GBA and Saturn compositors.
+option(BUILD_WINDOW_VULKAN "Let the deepeel windows use the Vulkan renderer" ON)
+if(NOT BUILD_WINDOW_VULKAN)
+  add_compile_definitions(DP_NO_WINDOW_VULKAN)
+endif()
 
 # --- the m0boy GB machine (FEMTO8_DIR-style dependency) --------------------
 set(M0BOY_DIR "${PROJECT_SOURCE_DIR}/../m0boy" CACHE PATH

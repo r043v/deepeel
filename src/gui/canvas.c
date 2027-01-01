@@ -26,6 +26,7 @@ void dp_canvas_frame(DpCanvas *c, int x, int y, int w, int h, int t, uint32_t ar
 }
 int dp_canvas_text_w(const char *s, int scale) { return (int)strlen(s) * 6 * scale; }
 void dp_canvas_text(DpCanvas *c, int x, int y, const char *s, int scale, uint32_t argb) {
+    if (c->text) { c->text(x, y, s, scale, argb); return; }
     for (; *s; s++, x += 6 * scale) {
         unsigned ch = (unsigned char)*s; if (ch < 0x20 || ch > 0x7E) ch = '?';
         const uint8_t *g = dp_font5x7[ch - 0x20];
@@ -43,6 +44,20 @@ int dp_canvas_fit(int w, int h, int cw, int ch, int *dw, int *dh) {
 int dp_canvas_tile(DpCanvas *c, int cx, int cy, int cw, int ch, const uint32_t *src, int sw, int sh) { return dp_canvas_tile_crop(c, cx, cy, cw, ch, src, sw, sw, sh); }
 
 // Same for a window of the picture: src points at its top-left pixel, `stride` is the pixel pitch of the whole picture.
+// Row y of a picture reduced to dw x dh: each pixel is the mean of the source block under it.
+static void reduce_row(uint32_t *dst, int y, int x0, int x1, int dw, int dh, const uint32_t *src, int stride, int sw, int sh) {
+    int j0 = (int)((long)y * sh / dh), j1 = (int)((long)(y + 1) * sh / dh); if (j1 <= j0) j1 = j0 + 1;
+    int xs = (int)((long)x0 * sw / dw);
+    for (int x = x0; x < x1; x++) {
+        int i0 = xs, i1 = (int)((long)(x + 1) * sw / dw); if (i1 <= i0) i1 = i0 + 1; xs = i1;
+        unsigned r = 0, g = 0, b = 0, n = 0;
+        for (int j = j0; j < j1 && j < sh; j++) for (int i = i0; i < i1 && i < sw; i++) { uint32_t q = src[(size_t)j * stride + i]; r += (q >> 16) & 255; g += (q >> 8) & 255; b += q & 255; n++; }
+        dst[x] = n ? 0xff000000u | (r / n) << 16 | (g / n) << 8 | (b / n) : 0xff000000u;
+    }
+}
+void dp_canvas_reduce(uint32_t *dst, int dw, int dh, const uint32_t *src, int stride, int sw, int sh) {
+    for (int y = 0; y < dh; y++) reduce_row(dst + (size_t)y * dw, y, 0, dw, dw, dh, src, stride, sw, sh);
+}
 int dp_canvas_tile_crop(DpCanvas *c, int cx, int cy, int cw, int ch, const uint32_t *src, int stride, int sw, int sh) {
     if (sw <= 0 || sh <= 0 || cw <= 0 || ch <= 0) return 0;
     int dw, dh;   // the picture fills the cell (aspect kept) at any scale: fractional nearest zoom up, box average down
@@ -58,18 +73,11 @@ int dp_canvas_tile_crop(DpCanvas *c, int cx, int cy, int cw, int ch, const uint3
         uint32_t *dst = c->px + (size_t)Y * c->w + ox;
         if (up) {   // nearest source pixel, stepped in 16.16 fixed point (no per-pixel division)
             const uint32_t *row = src + (size_t)((long)y * sh / dh) * stride;
-            const uint32_t step = (uint32_t)(((uint64_t)sw << 16) / (uint32_t)dw);
+            const uint32_t step = (uint32_t)((((uint64_t)sw << 16) + (uint32_t)dw - 1) / (uint32_t)dw);   // rounded up: a whole zoom repeats each pixel exactly
             uint32_t sx = step * (uint32_t)x0c;
             for (int x = x0c; x < x1c; x++, sx += step) dst[x] = row[sx >> 16] | 0xff000000u;
         } else {    // mean of the source block under the destination pixel
-            int j0 = (int)((long)y * sh / dh), j1 = (int)((long)(y + 1) * sh / dh); if (j1 <= j0) j1 = j0 + 1;
-            int xs = (int)((long)x0c * sw / dw);
-            for (int x = x0c; x < x1c; x++) {
-                int i0 = xs, i1 = (int)((long)(x + 1) * sw / dw); if (i1 <= i0) i1 = i0 + 1; xs = i1;
-                unsigned r = 0, g = 0, b = 0, n = 0;
-                for (int j = j0; j < j1 && j < sh; j++) for (int i = i0; i < i1 && i < sw; i++) { uint32_t q = src[(size_t)j * stride + i]; r += (q >> 16) & 255; g += (q >> 8) & 255; b += q & 255; n++; }
-                dst[x] = n ? 0xff000000u | (r / n) << 16 | (g / n) << 8 | (b / n) : 0xff000000u;
-            }
+            reduce_row(dst, y, x0c, x1c, dw, dh, src, stride, sw, sh);
         }
     }
     return f;

@@ -15,6 +15,8 @@ DpLiveWinStatus dp_livewin_show(const DpCanvas *c, const char *title);
 // maximized: compose exactly *w x *h), 0 when the canvas chooses its own size within *w x *h (what the screen offers)
 int dp_livewin_area(int *w, int *h);
 void dp_livewin_close(void);
+size_t dp_livewin_uploads(void);                      // tile pictures sent to the renderer since the start
+int dp_livewin_read(uint32_t *argb, int w, int h);    // the canvas as the renderer drew it, before it is shown; 0: none
 // Scripted commands (tests and measures), delivered through the same event queue as the user's. Canvas coordinates.
 void dp_livewin_resize(int w, int h);
 void dp_livewin_push_click(int x, int y);
