@@ -94,7 +94,7 @@ uint64_t cell_key(const DpCoreConfig *cfg, const uint8_t *ramread, DpMachine *m,
         // no contiguous view and indices that are addresses: read 32 bytes per fetch_n (one bank lookup, same bytes as fetch)
         uint8_t buf[32]; uint32_t base = UINT32_MAX;
         const int bulk = m->fetch_n && !m->ram_addr;
-        // the read-set is sparse: skip whole unread blocks (this scan runs under the shared lock at every fork)
+        // the read-set is sparse: skip whole unread blocks (this scan runs at every fork)
         for (uint32_t a = 0, rn = rsize(m); a < rn && n < 4096; ) {
             uint64_t w = 0, v = 0;
             if (!(a & ((8u << RAMREAD_BLOCK) - 1)) && rn - a >= (8u << RAMREAD_BLOCK)) { memcpy(&w, ramread + rn + (a >> RAMREAD_BLOCK), 8); if (!w) { a += 8u << RAMREAD_BLOCK; continue; } }

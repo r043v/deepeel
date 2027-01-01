@@ -1646,20 +1646,19 @@ void run_path(Worker *w, Pending *p) {
                     pk = proj_key(loc, m, pc, other) ^ 0xC11C11C11ull;
                     if (w->pcache[keyhash(pk) & (w->pcap - 1)] == pk + 1) { loc->proj_pruned++; PRE_DROP(); continue; }
                 }
+                // the cell scan reads this worker's machine only: computed before the shared lock
+                const int cells = cfg->cell_hi > cfg->cell_lo || !cfg->no_cells;
+                const uint64_t cell = cells ? cell_key(cfg, sh->ramread, m, other) : 0;
                 pthread_mutex_lock(&sh->mu);
                 int64_t sk_ = m->rom_index(m, pc);
                 uint32_t *cnt = site_count(&sh->sites, (sk_ >= 0 ? (uint32_t)sk_ + 1u : (pc | 0x80000000u)) ^ ((uint32_t)cur_epoch * 0x9E3779B1u));   // B3: the cap restarts in each checkpoint epoch   // A5: per ROM site (bank-aware), not per pc
                 int pushed = 0;
-                if (!cfg->no_proj && m->ctx_reg_hash && loc->live && w->pcache) {   // A5: the memo before the locks: a (site, projection) key once spent stays spent (the shared set only grows)
-                    uint64_t pk = proj_key(loc, m, pc, other) ^ 0xC11C11C11ull;
-                    if (w->pcache[keyhash(pk) & (w->pcap - 1)] == pk + 1) { loc->proj_pruned++; pthread_mutex_unlock(&sh->mu); PRE_DROP(); continue; }
-                }
-                if (cfg->cell_hi > cfg->cell_lo || !cfg->no_cells) {
-                    if (cell_insert(sh, cell_key(cfg, sh->ramread, m, other))) loc->cells++;
+                if (cells) {
+                    if (cell_insert(sh, cell)) loc->cells++;
                     else { loc->cell_pruned++; pthread_mutex_unlock(&sh->mu); PRE_DROP(); continue; }
                 }
                 if (!cfg->no_proj && m->ctx_reg_hash && loc->live) {   // C11: the same target under the same projected context was queued already
-                    if (!cell_insert(sh, proj_key(loc, m, pc, other) ^ 0xC11C11C11ull)) { loc->proj_pruned++; pthread_mutex_unlock(&sh->mu); PRE_DROP(); continue; }
+                    if (!cell_insert(sh, pk ? pk : proj_key(loc, m, pc, other) ^ 0xC11C11C11ull)) { loc->proj_pruned++; pthread_mutex_unlock(&sh->mu); PRE_DROP(); continue; }
                     else if (w->pcache && pk) w->pcache[keyhash(pk) & (w->pcap - 1)] = pk + 1;   // A5: remember the freshly spent key
                 }
                 if (pre_kept && cfg->fork_site_cap && *cnt >= cfg->fork_site_cap && !defer_keeps(sh)) pre = NULL;   // saturated and recorded nowhere: no copy

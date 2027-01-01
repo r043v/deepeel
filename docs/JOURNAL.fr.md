@@ -3,6 +3,14 @@
 Notes communes à plusieurs plateformes, de la plus ancienne à la plus récente. Les notes propres à une plateforme vont dans
 `platform/<plateforme>/JOURNAL.fr.md`. Les chiffres sont des observations de l'outil, pas des mesures de matériel.
 
+## 2027-01-01 — la clé de cellule se calcule hors du verrou
+
+À chaque fourche, `cell_key` (balayage de la RAM lue, ~8 % du profil Game Boy à un fil) tournait sous le verrou
+commun. Il ne lit que la machine du fil et des marques atomiques : il est calculé avant le verrou, et la clé de
+projection déjà calculée est réutilisée. 133 tests du noyau et de couverture passent. Gain à plusieurs fils non
+mesuré : sur la ROM d'essai l'exploration varie du simple au double d'un run à l'autre (et varie aussi à un fil,
+sans cette modification). Même profil : la file balayée dans `worker_main` ne pèse plus que 3 %, levier abandonné.
+
 ## 2027-01-01 — Fenêtres : une table d'actions commune, plein écran
 
 Toutes les boucles d'évènements passent par `dp_sdl_action` : fermeture (Échap, q, bouton) et plein écran (F11 ou
