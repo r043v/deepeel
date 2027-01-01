@@ -19,6 +19,6 @@ Les bouts en bout m0boy (ports `sms`, `gg`, `sg1000`, `msx`, natifs SG-1000, GG 
 | 7 | Bruit en `±volume` au lieu de `0/+volume` | réfuté comme défaut : la source citée propose elle-même de doubler le bruit pour compenser la sortie réelle | non changé |
 | 8 | TMS9918 : sprites transparents et hors écran sans coïncidence ; 5S | confirmé (TI §2.3.2) | corrigé (SG-1000, MSX) ; les modes TMS de `gg_vdp.c` n'ont pas été revus |
 | 9 | Rendu TMS en fin de ligne | non revérifié | non changé : temporisation, à valider |
-| 10 | Clavier et BIOS MSX partiels | confirmé (deux rangées) | à faire (interface clavier des hôtes, BIOS) |
+| 10 | Clavier et BIOS MSX partiels | confirmé (deux rangées) | clavier corrigé : matrice de 11 rangées, tampon, CHGET attend et CHSNS le lit (m0boy `042aa052`), clavier du PC branché sur le programme MSX (m0boy `593f8259`, `test_pc_frontend`). Restent les routines BIOS non simulées (BASIC, disque, cassette, imprimante) et le mot de mode du 8255 |
 | 11 | RAM MSX, slots, MSX2 | limites de plateforme documentées | non changé |
 | 12–20 | Faibles ou faible/moyen | non revérifiés | à faire si utile |
