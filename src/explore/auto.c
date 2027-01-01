@@ -56,6 +56,7 @@
 #include "live_buffer.h"
 #include "../core/tasdb.h"
 #include "stack.h"
+#include "state_id.h"
 #include "camp_trace.h"
 #include "camp_script.h"
 #include "padding.h"
@@ -1223,8 +1224,10 @@ static void tile_caption(DpCanvas *c, int x, int y, int width, char *line, uint3
     dp_canvas_text(c, x, y, line, 1, color);
 }
 // The state Play would start from for this task: its newest snapshot, else the one it was launched from.
-static int task_state(const Task *t, char *out, size_t cap, unsigned long long *frame_out, time_t *when) {
+// `why`: set when a newer state was passed over because it was made with another machine.
+static int task_state(const Task *t, char *out, size_t cap, unsigned long long *frame_out, time_t *when, const char **why) {
     out[0] = 0;
+    if (why) *why = NULL;
     char dir[1200];
     snprintf(dir, sizeof dir, "%s/snaps", t->dir);
     DIR *d = opendir(dir);
@@ -1240,6 +1243,8 @@ static int task_state(const Task *t, char *out, size_t cap, unsigned long long *
             char path[1400]; struct stat st;
             if (snprintf(path, sizeof path, "%s/%s", dir, file) >= (int)sizeof path ||
                 stat(path, &st) || st.st_size <= 0 || DP_MTIME_NS(st) <= latest) continue;
+            const char *no = state_id_refusal(path, NULL, NULL);
+            if (no) { if (why) *why = no; continue; }
             latest = DP_MTIME_NS(st);
             snprintf(out, cap, "%s", path);
             *frame_out = frame;
@@ -1248,7 +1253,9 @@ static int task_state(const Task *t, char *out, size_t cap, unsigned long long *
         closedir(d);
     }
     struct stat st;
-    if (!out[0] && t->snap[0] && !stat(t->snap, &st)) {
+    const char *no = !out[0] && t->snap[0] ? state_id_refusal(t->snap, NULL, NULL) : NULL;
+    if (no && why) *why = no;
+    if (!out[0] && t->snap[0] && !no && !stat(t->snap, &st)) {
         snprintf(out, cap, "%s", t->snap);
         *frame_out = t->frame;
         if (when) *when = st.st_mtime;
@@ -1282,9 +1289,17 @@ static void hover_line(DpCanvas *c, const Movie *mv, size_t nm) {
         const Task *t = r->task;
         char l[64], path[1400]; unsigned long long frame = 0; time_t when = 0;
         if ((size_t)t->movie < nm && mv[t->movie].rom[0]) snprintf(l, sizeof l, "other ROM: no play");
-        else if (task_state(t, path, sizeof path, &frame, &when))
-            snprintf(l, sizeof l, "play f%llu, %lds old", frame, (long)(time(NULL) - when));
-        else snprintf(l, sizeof l, "no state yet");
+        else {
+            const char *why = NULL; DpStateId id;
+            if (task_state(t, path, sizeof path, &frame, &when, &why)) {
+                state_id_refusal(path, NULL, &id);
+                snprintf(l, sizeof l, "play f%llu, %lds old%s%s", frame, (long)(time(NULL) - when),
+                         !id.verified ? ", unverified" : strcmp(id.version, DEEPEEL_VERSION) ? ", v" : "",
+                         id.verified && strcmp(id.version, DEEPEEL_VERSION) ? id.version : "");
+            }
+            else if (why) snprintf(l, sizeof l, "state refused: %s", why);
+            else snprintf(l, sizeof l, "no state yet");
+        }
         dp_canvas_rect(c, r->x, r->y, r->w, 11, 0xff000000u);
         tile_caption(c, r->x + 2, r->y + 2, r->w, l, 0xffffd060u);
         return;
@@ -2167,8 +2182,10 @@ static void map_page(int step) {
 // A click on a running session asks its worker for the state of now; the latest snapshot serves when none comes.
 static struct { char dir[1100]; unsigned want; double until; unsigned long long frame; } g_ask;   // frame: shown at the click
 static int play_fallback(const Task *t) {
-    if (task_state(t, g_pl.origin, sizeof g_pl.origin, &g_pl.origin_frame, NULL)) return 1;
-    note("play: no snapshot yet for this worker\n");
+    const char *why = NULL;
+    if (task_state(t, g_pl.origin, sizeof g_pl.origin, &g_pl.origin_frame, NULL, &why)) return 1;
+    if (why) note("play: this worker's states are refused: %s\n", why);
+    else note("play: no snapshot yet for this worker\n");
     return 0;
 }
 static int play_asked(void) {   // 1: g_pl.origin is ready
@@ -2180,6 +2197,8 @@ static int play_asked(void) {   // 1: g_pl.origin is ready
         if (b && __atomic_load_n(&b->got, __ATOMIC_ACQUIRE) == g_ask.want) {
             g_ask.until = 0;
             if (snprintf(g_pl.origin, sizeof g_pl.origin, "%s.state", t->lfr) >= (int)sizeof g_pl.origin) return play_fallback(t);
+            const char *why = state_id_refusal(g_pl.origin, NULL, NULL);
+            if (why) { note("play: the worker's state of now is refused: %s\n", why); return play_fallback(t); }
             g_pl.origin_frame = b->state_frame;
             return 1;
         }
@@ -2312,14 +2331,51 @@ static int snap_other_rom(const char *path) {
     const char *end = strstr(path, "/snaps/");
     return end && snprintf(mark, sizeof mark, "%.*s/other-rom", (int)(end - path), path) < (int)sizeof mark && !access(mark, F_OK);
 }
+// The campaign whose heavy data sits in an overflow directory is named in its task directory.
+static char g_overflow[1100], g_owner[PATH_MAX];
+static int overflow_owner(const char *state) {   // 1: this campaign's, 0: another's, -1: not said
+    char mark[1400], line[PATH_MAX + 2] = "";
+    const char *end = strstr(state, "/snaps/");
+    if (!end || snprintf(mark, sizeof mark, "%.*s/campaign", (int)(end - state), state) >= (int)sizeof mark) return -1;
+    FILE *f = fopen(mark, "r");
+    if (!f) return -1;
+    if (!fgets(line, sizeof line, f)) line[0] = 0;
+    fclose(f);
+    line[strcspn(line, "\n")] = 0;
+    return !strcmp(line, g_owner);
+}
+static void glob_escape(const char *in, char *out, size_t cap) {   // ROM names carry [!] and the like
+    size_t n = 0;
+    for (; *in && n + 3 < cap; in++) {
+        if (strchr("*?[\\", *in)) out[n++] = '\\';
+        out[n++] = *in;
+    }
+    out[n] = 0;
+}
 static void play_list(const char *outdir) {
     const double span0 = dp_trace_ms();
-    char pat[1300]; snprintf(pat, sizeof pat, "%s/data/*/snaps/*.state", outdir);
+    char pat[2700], esc[2600];
     glob_t g; SnapRef *r = NULL; size_t n = 0;
-    if (!glob(pat, 0, NULL, &g)) {
+    glob_escape(outdir, esc, sizeof esc);
+    snprintf(pat, sizeof pat, "%s/data/*/snaps/*.state", esc);
+    int found = glob(pat, 0, NULL, &g) == 0;
+    const size_t local_count = found ? g.gl_pathc : 0;
+    if (g_overflow[0]) {   // the heavy data that went to the overflow disk
+        glob_escape(g_overflow, esc, sizeof esc);
+        snprintf(pat, sizeof pat, "%s/*/snaps/*.state", esc);
+        if (!glob(pat, found ? GLOB_APPEND : 0, NULL, &g)) found = 1;
+    }
+    unsigned refused = 0, unmarked = 0; const char *why = NULL;
+    if (found) {
         r = calloc(g.gl_pathc ? g.gl_pathc : 1, sizeof *r);
         for (size_t i = 0; r && i < g.gl_pathc; i++) {
             if (snap_other_rom(g.gl_pathv[i])) continue;
+            if (i >= local_count) {   // an overflow directory may serve several campaigns
+                const int mine = overflow_owner(g.gl_pathv[i]);
+                if (mine <= 0) { unmarked += mine < 0; continue; }
+            }
+            const char *no = state_id_refusal(g.gl_pathv[i], NULL, NULL);
+            if (no) { refused++; why = no; continue; }
             r[n].path = strdup(g.gl_pathv[i]);
             const char *b = strrchr(g.gl_pathv[i], '/'); r[n].mt = b && b[1] == 's' ? (time_t)strtoll(b + 2, NULL, 10) : 0;   // the game frame
             unsigned long long frame;
@@ -2328,6 +2384,9 @@ static void play_list(const char *outdir) {
         }
         globfree(&g);
     }
+    static unsigned said_refused, said_unmarked;
+    if (refused > said_refused) { said_refused = refused; note("play: %u states not offered (%s)\n", refused, why); }
+    if (unmarked > said_unmarked) { said_unmarked = unmarked; note("play: %u states of unmarked overflow directories not offered\n", unmarked); }
     if (r) qsort(r, n, sizeof *r, cmp_snapref);
     char *cur = g_pl.cur > 0 && (size_t)g_pl.cur < g_pl.ns ? strdup(g_pl.snaps[g_pl.cur]) : NULL;
     for (size_t i = 1; i < g_pl.ns; i++) free(g_pl.snaps[i]);
@@ -2400,11 +2459,18 @@ static void play_start(const char *exe, const char *rom, const char *outdir, int
     const char *b = g_pl.snaps[idx][0] ? strrchr(g_pl.snaps[idx], '/') : NULL;
     if (g_pl.snaps[idx][0]) snprintf(g_pl.name, sizeof g_pl.name, "snap %d/%zu  %s", idx, g_pl.ns - 1, b ? b + 1 : g_pl.snaps[idx]);
     else snprintf(g_pl.name, sizeof g_pl.name, "power-on");
+    // what is about to be opened says when nothing tells how it was made
+    const char *opened = g_pl.quick ? g_pl.quickp : g_pl.origin[0] ? g_pl.origin : g_pl.snaps[idx];
+    DpStateId id = { 0 };
+    const int unverified = opened[0] && !state_id_refusal(opened, NULL, &id) && !id.verified;
     if (g_pl.origin[0]) {   // a state older than the click says so
         if (g_ask.frame > g_pl.origin_frame) snprintf(g_pl.name, sizeof g_pl.name, "worker f%llu (asked f%llu)", g_pl.origin_frame, g_ask.frame);
         else snprintf(g_pl.name, sizeof g_pl.name, "worker f%llu", g_pl.origin_frame);
         g_ask.frame = 0;
     }
+    if (unverified) note("play: this state does not say how it was made (older campaign or native scout): loaded unverified\n");
+    else if (id.verified && strcmp(id.version, DEEPEEL_VERSION)) note("play: this state was written by deepeel %s\n", id.version);
+    if (id.verified && id.emu[0] && strcmp(id.emu, "-")) note("play: this state comes from a movie replayed as %s\n", id.emu);
     g_pl.origin[0] = 0;
     g_pl.quick = 0;
     dp_trace_span("play_start", span0, 1.0);
@@ -2469,7 +2535,9 @@ static void play_tick(const char *exe, const char *rom, const char *outdir, Unio
     }
     if (btn == 1) {
         int loaded = 0; struct stat qs;
+        const char *why = state_id_refusal(g_pl.quickp, NULL, NULL);
         if (stat(g_pl.quickp, &qs) || qs.st_size <= 0) snprintf(g_pl.msg, sizeof g_pl.msg, "no save yet");
+        else if (why) { snprintf(g_pl.msg, sizeof g_pl.msg, "save refused"); note("play: quick save refused: %s\n", why); }
         else if (play_jump(g_pl.quickp, "quick save")) { loaded = 1; snprintf(g_pl.msg, sizeof g_pl.msg, "loading"); }
         else { const int keep = g_pl.cur; g_pl.quick = 1; play_start(exe, rom, outdir, keep, un); loaded = 1; snprintf(g_pl.name, sizeof g_pl.name, "quick save"); snprintf(g_pl.msg, sizeof g_pl.msg, "loading"); }
         g_pl.msg_t = time(NULL);
@@ -2554,6 +2622,29 @@ static void play_tick(const char *exe, const char *rom, const char *outdir, Unio
         play_stop(un);
     }
     dp_canvas_free(c);
+}
+
+// The machine this campaign builds, as its states describe it (state_id.h): platform profile, BIOS, machine options.
+static void set_state_config(const char *platform) {
+    char bios[1100] = "none", options[1024] = "";
+    for (int c = 0; c < 3 && plat->cli[c]; c++) snprintf(options + strlen(options), sizeof options - strlen(options), " %s", plat->cli[c]);
+    for (int i = 0; i < g_nchild_args; i++) {
+        const char *a = g_child_args[i], *v = i + 1 < g_nchild_args ? g_child_args[i + 1] : "";
+        if (!strcmp(a, "--bios")) {   // by content: a BIOS moved is the same, a BIOS replaced is not
+            size_t n; uint8_t *b = read_rom(v, &n);
+            if (b) { uint8_t h[20]; dp_sha1(b, n, h); for (int k = 0; k < 20; k++) sprintf(bios + 2 * k, "%02x", h[k]); free(b); }
+            else snprintf(bios, sizeof bios, "%s", v);
+            i++;
+        } else if (!strcmp(a, "--bios-hle")) { snprintf(bios, sizeof bios, "hle:%s", v); i++; }
+        else if (!strncmp(a, "--bios-hle=", 11)) snprintf(bios, sizeof bios, "hle:%s", a + 11);
+        else if (!strcmp(a, "--entry") || !strcmp(a, "--load") || !strcmp(a, "--hle-boot") || !strcmp(a, "--card") || !strcmp(a, "--cpi") || !strcmp(a, "--ntsc")) {
+            snprintf(options + strlen(options), sizeof options - strlen(options), " %s %s", a, v);
+            i++;
+        }
+    }
+    char config[2300];
+    snprintf(config, sizeof config, "platform %s\nbios %s\noptions%s \n", platform, bios, options);
+    setenv(DP_STATE_CONFIG_ENV, config, 1);
 }
 
 int dp_auto_campaign(const char *exe, const char *platform, const char *rom, const char *overflow, size_t rom_size, const char *outdir, const char *name, const char *const *ids, size_t nids, const char *boot_profile) {
@@ -2775,6 +2866,9 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             note("no --bios: using the HLE BIOS for the BIOS services (--bios-hle auto)\n");
         }
     }
+    set_state_config(platform);
+    if (!realpath(outdir, g_owner)) snprintf(g_owner, sizeof g_owner, "%s", outdir);
+    snprintf(g_overflow, sizeof g_overflow, "%s", overflow ? overflow : "");
     for (int i = 0; i < g_nchild_args; i++) {   // the machine of the scout is the one of the explorer
         if (!strcmp(g_child_args[i], "--bios") && i + 1 < g_nchild_args) {
             char *bios = realpath(g_child_args[i + 1], NULL);
@@ -2903,6 +2997,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                 if (is_pads(t)) collect_deep(&stk, t, SPLICES((size_t)t->movie), !SIBLING(t), &deep);   // also of a run cut short: its bytes are known now
             }
             char st_[1160]; snprintf(st_, sizeof st_, "%s.st", t->lfr); unlink(st_); unlink(t->lfr); snprintf(st_, sizeof st_, "%s.state", t->lfr); unlink(st_);
+            { char id_[1600]; if (state_id_path(st_, id_, sizeof id_)) unlink(id_); }
             if (ok && !is_film(t) && !(t->kind == K_FORK && getenv("DEEPEEL_AUTO_KEEP"))) gone[ngone++] = t;   // test control: the forks keep their coverage files
         }
         if (ngone) {   // the merged coverage is on disk before a child's copy of it goes
@@ -3124,6 +3219,10 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                 if (access(t->dir, F_OK) && access(other_base, F_OK)) break;
             }
             mkdirs(t->dir);
+            if (base != local) {
+                char mark[1200]; snprintf(mark, sizeof mark, "%s/campaign", t->dir);
+                FILE *o = fopen(mark, "w"); if (o) { fprintf(o, "%s\n", g_owner); fclose(o); }
+            }
             if (SIBLING(t)) {
                 char mark[1200]; snprintf(mark, sizeof mark, "%s/other-rom", t->dir);
                 FILE *o = fopen(mark, "w"); if (o) fclose(o);
@@ -3468,6 +3567,8 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             if (g_pl.seed_save && !films_only) {   // reached by hand from natural states: pad runs and forks start there too
                 char seed[1300]; snprintf(seed, sizeof seed, "%s/play/seed-%lld.state", outdir, play_save_stamp());
                 copy_file(g_pl.quickp, seed);
+                char from_id[1600], to_id[1600];
+                if (state_id_path(g_pl.quickp, from_id, sizeof from_id) && state_id_path(seed, to_id, sizeof to_id)) copy_file(from_id, to_id);
                 struct stat sb;
                 if (!stat(seed, &sb) && sb.st_size > 0 && stack_add_snapshot(&stk, (int)nm, seed, 0, 0, 0, 0, 0, 1, 0, 0)) {
                     dp_trace("player_seed", "\"state\":\"quick save\"");
@@ -3591,7 +3692,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     save_union(&un, cb);
     if (repf) fclose(repf);
     if (snapf) fclose(snapf);
-    for (size_t i = 0; i < stk.nt; i++) if (tk[i].lfr[0]) { char st[1160]; snprintf(st, sizeof st, "%s.st", tk[i].lfr); unlink(st); snprintf(st, sizeof st, "%s.state", tk[i].lfr); unlink(st); unlink(tk[i].lfr); unlink(tk[i].live); }   // screens published in /dev/shm
+    for (size_t i = 0; i < stk.nt; i++) if (tk[i].lfr[0]) { char st[1160]; snprintf(st, sizeof st, "%s.st", tk[i].lfr); unlink(st); snprintf(st, sizeof st, "%s.state", tk[i].lfr); unlink(st); { char id[1600]; if (state_id_path(st, id, sizeof id)) unlink(id); } unlink(tk[i].lfr); unlink(tk[i].live); }   // screens published in /dev/shm
     // Keep counting human discoveries until the player returns to the completed campaign.
     if (win_on && g_pl.on && !g_stop) {
         snprintf(campaign_phase, sizeof campaign_phase, "Campaign finished");

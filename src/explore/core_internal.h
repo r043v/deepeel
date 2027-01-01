@@ -120,6 +120,7 @@ int frontier_save(Shared *sh, const char *path, DpCoreResult *out);
 extern FILE *g_bus_f; extern uint64_t g_bus_frame;   // the optional bus-write trace (core.c)
 void core_snapshot(DpMachine *m, const char *path);
 int core_load_state(DpMachine *m, const char *path);
+const char *core_state_refusal(const DpMachine *m, const char *path);   // state_id.h; NULL: may be loaded
 
 // the DSY capture drivers (core_dsy.c)
 int core_dsy_boot(DpMachine *m, const DpCoreConfig *cfg, DpCoreResult *out);

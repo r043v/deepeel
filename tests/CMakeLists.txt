@@ -1181,6 +1181,11 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   set_tests_properties(gba_live_native PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 180)
   add_test(NAME play_pause COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/play_pause.py $<TARGET_FILE:deepeel> ${CMAKE_CURRENT_BINARY_DIR}/fix_nes_branch.nes)
   set_tests_properties(play_pause PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 60)
+  if(SDL2_FOUND AND BUILD_GUI)   # the navigation needs the campaign window
+    set(PLAY_STATE_CAMPAIGN ${CMAKE_CURRENT_BINARY_DIR}/fix_bankwalk.gb)
+  endif()
+  add_test(NAME play_state_id COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/play_state_id.py $<TARGET_FILE:deepeel> ${CMAKE_CURRENT_BINARY_DIR}/fix_nes_branch.nes ${PLAY_STATE_CAMPAIGN})
+  set_tests_properties(play_state_id PROPERTIES FIXTURES_REQUIRED fixtures TIMEOUT 120)
 endif()
 
 if(TARGET deepeel AND TARGET m0recomp)

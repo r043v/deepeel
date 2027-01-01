@@ -12,6 +12,7 @@
 #include "../report/report.h"
 #include "core_internal.h"
 #include "live_buffer.h"
+#include "state_id.h"
 extern void dp_watch_frame(const uint32_t *argb, int w, int h, uint64_t frame, uint32_t movie_frame, uint32_t total, int done) __attribute__((weak));
 extern int  dp_fb_ref_configured(void) __attribute__((weak));
 extern void dp_fb_sync_gate(uint64_t frame) __attribute__((weak));
@@ -76,7 +77,7 @@ void core_live_frame(const DpCoreConfig *cfg, DpMachine *m, uint64_t f) {
                 snprintf(state, sizeof state, "%s.state", cfg->live_frame); snprintf(part, sizeof part, "%s.part", state);
                 unlink(state);
                 core_snapshot(m, part);
-                if (!rename(part, state)) { screen->state_frame = f; __atomic_store_n(&screen->got, want, __ATOMIC_RELEASE); }
+                if (!rename(part, state)) { state_id_rename(part, state); screen->state_frame = f; __atomic_store_n(&screen->got, want, __ATOMIC_RELEASE); }
             }
             return;
         }

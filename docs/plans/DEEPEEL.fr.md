@@ -160,7 +160,7 @@ est construit dès qu'il y a du code et reconstruit quand la couverture grandit 
 #### P2c et P2d — Play et prise en main
 
 - [x] Basculer depuis une tuile vers une session humaine indépendante sur le dernier état disponible ou l’état de départ. Conserver la campagne et fusionner les découvertes du joueur.
-- [ ] Indiquer avant le clic l’état disponible et son âge. (Fait le 2026-12-31 au survol d’une tuile, affichage vérifié sur capture le 2027-01-01.) Vérifier ROM, version de machine, BIOS, profil, périphériques et origine de l’état. Filtrer la navigation globale et inclure les états du disque de débordement. Autoriser des branches différentes de même trame. (2027-01-01 : la navigation entre instantanés saute ceux d’une autre version de ROM, comme le clic le faisait déjà. Restent : version de machine, BIOS, profil, périphériques et états du débordement.)
+- [ ] Indiquer avant le clic l’état disponible et son âge. (Fait le 2026-12-31 au survol d’une tuile, affichage vérifié sur capture le 2027-01-01.) Vérifier ROM, version de machine, BIOS, profil, périphériques et origine de l’état. Filtrer la navigation globale et inclure les états du disque de débordement. Autoriser des branches différentes de même trame. (2027-01-01 : la navigation entre instantanés saute ceux d’une autre version de ROM, comme le clic le faisait déjà. Restent : version de machine, BIOS, profil, périphériques et états du débordement.) (2027-01-01 : BIOS, profil, options de machine et périphériques vérifiés avant ouverture et dans la navigation, débordement inclus ; voir le relevé en fin de fichier. La case reste ouverte : aucune machine ne déclare de version de format d’état, une autre version de deepeel est seulement annoncée, et la navigation n’atteint pas toutes les branches d’une même trame.)
 - [ ] Demander au worker un état frais à la prochaine limite de trame sûre. Conserver l’identité de la trame demandée et celle réellement obtenue. Prévoir annulation, expiration, fin du worker et état incompatible. En cas d’indisponibilité, proposer explicitement le dernier état compatible. Ne pas injecter les entrées humaines dans le rejeu de référence. (2027-01-01 : un clic sur une session qui publie ses images demande l’état à la prochaine image, sur son chemin naturel ; identité de la trame obtenue affichée, expiration à 2 s, repli annoncé sur le dernier état. Essayé par script sur Mega Drive : Play part du fichier demandé. Restent : trame demandée conservée, état incompatible, fourches sans image.) (2027-01-01 : la trame montrée au clic est conservée ; une session reprise sur un état plus ancien affiche les deux.)
 - [ ] Conserver le masque des entrées, les changements de périphérique et la cadence réelle du profil. Référence fixe de 60 Hz remplacée le 2026-12-31 (`frame_ns` par machine ; PAL fait pour SNES, à faire ailleurs). Distinguer vitesse invitée et fréquence de présentation. (Hors SNES, les cœurs n’émulent que le NTSC : 60 Hz est juste pour ce qu’ils calculent ; le PAL demande d’abord le timing PAL dans le cœur. Hors focus le masque vaut 0 ; débranchement et rebranchement d’une manette essayés avec une manette virtuelle dans `play_view`, 2027-01-01. La perte de focus elle-même n’est pas simulée.) Neutraliser les touches à la perte de focus, tester déconnexion et reconnexion.
 - [x] Accuser réception de F5 et F9 après réussite de la machine (2026-12-31 : « saved » / « not saved », « loaded » / « load failed »). Signaler les erreurs, conserver la sauvegarde précédente si l’écriture échoue. Ajouter pause, avance d’une trame, retour à l’état initial et enregistrement/rejeu générique. (Pause P et avance d’une trame N faites le 2026-12-31 ; retour à la mise sous tension par Origine fait aussi ; rejeu R de la session en cours fait le 2026-12-31 — manettes par numéro de trame depuis le lancement ou le dernier chargement ; écrit dans `play/session.rec` depuis le 2027-01-01, précédent gardé en `.prev`, relu avec `DEEPEEL_PLAY_REPLAY=fichier`.)
@@ -446,3 +446,21 @@ Option d'essai : 24 des 64 runs aléatoires n'envoyaient qu'un bouton à la fois
 silence). Sur une ROM Game Boy, 10 M pas, deux tâches, une seule mesure : 18 004 octets naturels contre 22 623 sans
 l'option ; 1 878 → 2 478 octets vus seulement sur chemin forcé. Moins bon : code non conservé. Une reprise partirait
 d'un état réellement arrêté sur un menu, et non du lancement.
+
+### 2027-01-01 — Play : vérification de l’état avant ouverture
+
+Révision : 0.631.0, sur `9545e44d`. Chaque état écrit pendant une campagne est accompagné d’un fichier caché
+`.id-<nom>` (version de deepeel, plateforme, SHA-1 du BIOS ou mode HLE, options de machine, manettes branchées,
+profil d’émulateur). Play, le clic sur une tuile, F9 et la navigation refusent avec la raison un état écrit sur une
+autre machine. Les instantanés du débordement disque sont listés quand `<tâche>/campaign` désigne cette campagne.
+Les états sans description (anciennes campagnes, éclaireur natif) restent utilisables et sont signalés « non
+vérifiés ».
+
+Commandes : `ctest -R '^(play_state_id|play_pause|vectrex_bridge)$'` — 3/3. `play_state_id` couvre l’écriture de la
+description, les refus (BIOS, profil, options, périphériques, description illisible), l’état ancien sans description, puis une
+campagne avec débordement : états refusés non proposés (les siens, débordement compris), débordement non marqué
+écarté.
+
+Écarts : les manettes ne sont comparées que par la machine de Play (chargement), pas par la liste de navigation ;
+les machines qui écrivent les instantanés de film en `.png` ne les voient toujours pas listés (défaut antérieur) ;
+essais sur fixtures seulement, sans BIOS réel ni joueur.

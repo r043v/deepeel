@@ -609,6 +609,8 @@ int dp_core_explore(DpMachine *m, size_t rom_size, const DpCoreConfig *cfg_in, D
     if (ok) {
         // every worker observes its own machine; the start state is the main one's
         if (cfg->from_state && *cfg->from_state) {   // --from-state: the exploration starts from a saved machine state (a movie snapshot)
+            const char *why = cfg->pad_file ? core_state_refusal(m, cfg->from_state) : NULL;
+            if (why) { fprintf(stderr, "deepeel: --from-state %s: not a state of this machine: %s\n", cfg->from_state, why); ok = 0; goto cleanup; }
             if (!core_load_state(m, cfg->from_state)) { fprintf(stderr, "deepeel: --from-state %s: not a state%s of this machine\n", cfg->from_state, m->shot_load ? " nor a shot" : ""); ok = 0; goto cleanup; }
             if (cfg->resave) {   // a conversion only: no exploration, and the state directory is left as it was
                 core_snapshot(m, cfg->resave);

@@ -7,6 +7,7 @@
 #include <unistd.h>
 #include "core_internal.h"
 #include "play_record.h"
+#include "state_id.h"
 #include "../core/tas_pad.h"
 #include "index_probe.h"
 #include "flightrec.h"
@@ -142,13 +143,17 @@ static int worth_a_snapshot(DpMachine *m, const DpCoreConfig *cfg) {
 
 static int write_snapshot(DpMachine *m, const DpCoreConfig *cfg, const char *path, int portable) {
     if (!worth_a_snapshot(m, cfg)) return 0;
+    // the description goes first: a state is never seen before it
+#define DESCRIBE(p) state_id_write(p, m->input_bits, m->input_bits_ext, m->port2, cfg->tas_emu)
     if (portable && m->shot_save) {
         size_t n = strlen(path);
         if (n > 6 && !strcmp(path + n - 6, ".state")) n -= 6;
         else if (n > 4 && !strcmp(path + n - 4, ".png")) n -= 4;
         char png[1500];
-        if (snprintf(png, sizeof png, "%.*s.png", (int)n, path) < (int)sizeof png && m->shot_save(m, png))
-            return 1;
+        if (snprintf(png, sizeof png, "%.*s.png", (int)n, path) < (int)sizeof png) {
+            DESCRIBE(png);
+            if (m->shot_save(m, png)) return 1;
+        }
     } else if (m->state_write || (m->state_bytes && m->save)) {
         char tmp[1500];
         FILE *f = snprintf(tmp, sizeof tmp, "%s.tmp", path) < (int)sizeof tmp ? fopen(tmp, "wb") : NULL;
@@ -162,12 +167,21 @@ static int write_snapshot(DpMachine *m, const DpCoreConfig *cfg, const char *pat
                 ok = b && fwrite(b, 1, n, f) == n;
                 free(b);
             }
+            DESCRIBE(path);
             if (fclose(f) == 0 && ok && rename(tmp, path) == 0) return 1;
             unlink(tmp);
         }
     }
     fprintf(stderr, "deepeel: cannot write the snapshot %s\n", path);
     return 0;
+}
+
+#undef DESCRIBE
+
+// Play's machine only: a state made with another BIOS, profile or pads is refused, with the reason
+const char *core_state_refusal(const DpMachine *m, const char *path) {
+    char pads[64]; snprintf(pads, sizeof pads, "%x %x %d", (unsigned)m->input_bits, (unsigned)m->input_bits_ext, (int)m->port2);
+    return state_id_refusal(path, pads, NULL);
 }
 
 void core_snapshot(DpMachine *m, const char *path) { static const DpCoreConfig anywhere; write_snapshot(m, &anywhere, path, 1); }
@@ -853,7 +867,9 @@ void run_path(Worker *w, Pending *p) {
                         FILE *lf = fopen(lp, "r");
                         if (lf) { if (!fgets(path, sizeof path, lf)) path[0] = 0; fclose(lf); }
                         path[strcspn(path, "\r\n")] = 0;
-                        const int ok = path[0] && core_load_state(m, path);
+                        const char *why = path[0] ? core_state_refusal(m, path) : NULL;
+                        if (why) fprintf(stderr, "deepeel: %s: state refused: %s\n", path, why);
+                        const int ok = path[0] && !why && core_load_state(m, path);
                         loaded = ok;
                         if (ok) {
                             play_record_start(&rec, m, dp_state_alloc, sh->sbytes);
