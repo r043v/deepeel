@@ -3,6 +3,12 @@
 Notes communes à plusieurs plateformes, de la plus ancienne à la plus récente. Les notes propres à une plateforme vont dans
 `platform/<plateforme>/JOURNAL.fr.md`. Les chiffres sont des observations de l'outil, pas des mesures de matériel.
 
+## 2027-01-01 — Campagne : couverture d'enfant refusée signalée
+
+Un `coverage.bin` ou un fichier de publication d'enfant présent mais illisible (en-tête invalide, autre taille
+de ROM, lecture écourtée) était fusionné comme vide, sans message. La campagne écrit désormais « coverage lost in
+part » et un évènement `reject` dans la trace. Un fichier vide ou absent reste normal.
+
 ## 2026-12-31 — Campagne : image figée signalée
 
 La légende d’une tuile dit « wait » tant que le processus n’a rien publié et « still Ns » quand son compteur de trames

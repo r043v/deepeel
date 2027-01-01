@@ -557,15 +557,17 @@ static size_t or_flags(Union *un, size_t o, const uint8_t *src, size_t l) {
     for (; i < l; i++) added += or_flag(un, u + i, src[i]);
     return added;
 }
+static unsigned g_merge_rejected;   // coverage files present but refused or cut short (under g_merge_mu)
 static size_t merge_flags_unlocked(Union *un, const char *path) {   // header "COV1" + size, one flag byte per ROM index, then optional sections
     FILE *f = dp_zopen(path, "rb"); uint32_t hd[2];
     if (!f) return 0;
-    if (fread(hd, 4, 2, f) != 2) { fclose(f); return 0; }
+    const size_t got = fread(hd, 4, 2, f);
+    if (got != 2) { fclose(f); g_merge_rejected += got != 0; return 0; }   // empty: the child wrote nothing yet
     const int live = hd[0] == 0x3156444Cu;   // LDV1 carries the same compact size as COV1
     uint32_t bs = 0, cnt = 0;
-    if ((!live && hd[0] != 0x31564F43u) || !hd[1] || (un->n && hd[1] != un->n)) { fclose(f); return 0; }
+    if ((!live && hd[0] != 0x31564F43u) || !hd[1] || (un->n && hd[1] != un->n)) { fclose(f); g_merge_rejected++; return 0; }
     if (live && (fread(&bs, 4, 1, f) != 1 || fread(&cnt, 4, 1, f) != 1 ||
-                 !bs || bs > 65536 || cnt > 1 + (hd[1] - 1) / bs)) { fclose(f); return 0; }
+                 !bs || bs > 65536 || cnt > 1 + (hd[1] - 1) / bs)) { fclose(f); g_merge_rejected++; return 0; }
     if (!un->n) {
         uint8_t *u = calloc(hd[1], 1), *inf = calloc(hd[1], 1), *prov = calloc(hd[1], 1);
         if (!u || !inf || !prov) { free(u); free(inf); free(prov); fclose(f); return 0; }
@@ -576,7 +578,7 @@ static size_t merge_flags_unlocked(Union *un, const char *path) {   // header "C
         size_t added = 0;
         uint8_t blk[65536];
         for (uint32_t k = 0; k < cnt; k++) {
-            uint32_t idx; if (fread(&idx, 4, 1, f) != 1 || fread(blk, 1, bs, f) != bs) break;
+            uint32_t idx; if (fread(&idx, 4, 1, f) != 1 || fread(blk, 1, bs, f) != bs) { g_merge_rejected++; break; }
             size_t o = (size_t)idx * bs; if (o >= un->n) continue;
             added += or_flags(un, o, blk, un->n - o < bs ? un->n - o : bs);
         }
@@ -614,7 +616,7 @@ static size_t merge_flags_unlocked(Union *un, const char *path) {   // header "C
             long skip = sh[0] == 0x31524353u ? 4l * (long)un->n : (long)un->n;   // SCR1, HIT1 are words
             if (fseek(f, skip, SEEK_CUR)) break;
         }
-    }
+    } else g_merge_rejected++;
     fclose(f);
     return added;
 }
@@ -763,7 +765,12 @@ static size_t local_gain(const Task *t, size_t rom_size, const char *coverage) {
 static size_t credit_task(Union *un, Task *t, const char *path) {
     pthread_mutex_lock(&g_merge_mu);
     const uint64_t code = un->code_new, data = un->data_new;
+    const unsigned rejected = g_merge_rejected;
     const size_t added = merge_flags_unlocked(un, path);
+    if (g_merge_rejected != rejected) {
+        note("coverage lost in part: %s is unreadable or cut short\n", path);
+        dp_trace("reject", "\"uid\":%llu,\"file\":\"%s\"", t->uid, path);
+    }
     un->from_tasks += added;
     t->gain += added; t->gain_code += un->code_new - code; t->gain_data += un->data_new - data;
     pthread_mutex_unlock(&g_merge_mu);
