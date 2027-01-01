@@ -415,4 +415,30 @@ Dans l'ordre :
 3. Étape 6 : les trois pilotes Quintet d'abord, un par un ; poignées de main servies dans l'appel.
 4. Mettre à jour le tableau d'état et `JOURNAL.fr.md`.
 
-Prochaine action : point 1.
+### Point 1 fait (1er janvier 2027)
+
+600 trames, export `--spx` corrigé. Dr. Mario et Yoshi's Island non mesurés : cartouches absentes de la machine.
+
+| jeu | interprété, 65816 non traduit (avant correction) | interprété, portage avec couverture |
+|---|---|---|
+| Actraiser | 5,6 % (13,8) | 10,4 % |
+| Illusion of Time | 4,3 % (12,0) | 10,9 % |
+| Terranigma | 13,3 % (95,9) | 18,8 %, puis 10,3 % (émetteur corrigé) |
+
+Son sans couverture : identique à la référence sur les trois (niveau 0,000, spectre 1,0000, écritures à 0 trame).
+
+Deux régressions trouvées et corrigées dans m0boy avec la couverture 65816 :
+
+- `port_wait_loop` ne reconnaissait plus les attentes sur `$2140-$217F` et `$4210-$4212` (le portage ne finissait pas
+  60 trames) ;
+- les lectures de port spécialisées du pilote traduit (`MOV A/Y,$F4`, `CMP Y,$F4`) ne consommaient pas leur opérande :
+  Illusion of Time s'arrêtait à la trame 44.
+
+Point 2, première cause traitée : l'émetteur abandonnait un span entier dès que le bourrage du précédent en avait déjà
+décodé la première instruction ; il passe maintenant par-dessus et continue. Les parts sans couverture et les deux
+autres jeux sont à remesurer.
+
+Avec couverture, le portage joue le son plus tôt que le fidèle (attendu sans comptage de cycles) : le témoin du pilote
+traduit est alors le même portage sans `--spx`.
+
+Prochaine action : point 2.

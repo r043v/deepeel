@@ -339,3 +339,28 @@ trame 60 (quatre autres) identiques ; audible dans la tolérance sur les cinq (n
 quota d'espace disque » (même `pwd` échouait), diagnostic par `df`/`du`, arbres de projets passés libérés,
 hôtes de référence déplacés dans `/tmp/e5-hosts`, dumps `.aram` et journaux gardés. Leçon : l'espace de /tmp
 est une ressource du plan — le balayage regénère tout, ne garder que les binaires et les mesures.
+
+## 1er janvier 2027 — son : remesure du SPC700 traduit et deux régressions
+
+Commandes : `deepeel snes explore ROM --max-total 20000000 --cov F.cov --spx F.spx` ; `m0recomp --system snes ROM
+--target desktop --output DIR --snes-port [--coverage F.cov] --spx F.spx` ; `DEEPEEL_SNES_SPC_STATS=1` sur 600 trames ;
+`tools/snes_sound_ref.py` puis `desync audible`. Résultats : tableau du [plan son](PLAN-PORTAGE-SON.fr.md).
+
+Écart 1 : depuis `516ea15a`, une attente `CMP $2140/BNE` du 65816 brûlait le budget de tours au lieu de rendre la main. Elle rend de nouveau la main, sous l’étiquette `may_wait` (pas une preuve).
+
+Écart 2 : le pilote traduit lisait `$F4-$F7` sans avancer le compteur ordinal. Trouvé par dichotomie sur les plages du
+`.spx` puis par comparaison des traces APU (`DEEPEEL_SNES_APU_TRACE`, construction `SNES_TRACE`) du même portage avec
+et sans pilote traduit. Après correctif : Illusion of Time, mêmes écritures DSP à 0 trame ; Actraiser, 53 324
+écritures appariées à une trame près, son identique jusqu'à la trame 505 puis décalé d'au plus une trame.
+
+`tests/test_snes_spx_random.py` ne couvre rien dans `ctest` faute de cartouche : le lancer avec `--rom` après tout
+changement de l'émetteur SPC700.
+
+Écart 3 : `SpxEmitter::walk` faisait `break` sur une instruction déjà décodée par le span précédent. Terranigma,
+portage avec couverture, 600 trames : 545 899 instructions interprétées (18,8 %) avant, 311 487 (10,3 %) après,
+empreintes inchangées.
+
+Écart 4 : l'émetteur n'avait aucun cas `TCALL` (`$x1`) ; l'instruction était émise sans corps. Trouvé avec
+`DEEPEEL_SNES_APU_TRACE` et `desync trace-cmp` (Terranigma, divergence après 83 100 instructions, `TCALL 6` en
+`$034A`). Un opcode sans traduction fait maintenant échouer la construction, et `snes_spx_random` vérifie les 256
+opcodes sans cartouche.
