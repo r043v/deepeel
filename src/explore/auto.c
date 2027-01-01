@@ -1952,6 +1952,7 @@ typedef struct {
     char origin[1400]; unsigned long long origin_frame; int mute, quick, paused; uint32_t steps, replays; uint32_t load_seq;
     uint32_t save_seq; char quickp[1300]; time_t msg_t; char msg[40];   // quick: restart from the quick save
     int saving; long long saving_from;   // F5 asked for, and the stamp the quick save had then
+    int seed_save;   // a quick save was just written: the campaign takes a copy as a starting state
     int loading; time_t loading_t;       // a snapshot asked for, waiting for the child's <pad file>.ack
 } Player;
 static pthread_mutex_t play_live_mu = PTHREAD_MUTEX_INITIALIZER;
@@ -2201,6 +2202,7 @@ static void play_tick(const char *exe, const char *rom, const char *outdir, Unio
         const int late = time(NULL) - g_pl.msg_t >= 3;
         if ((stamp && stamp != g_pl.saving_from) || late) {
             snprintf(g_pl.msg, sizeof g_pl.msg, stamp && stamp != g_pl.saving_from ? "saved" : "not saved");
+            g_pl.seed_save = stamp && stamp != g_pl.saving_from;
             g_pl.msg_t = time(NULL); g_pl.saving = 0;
         }
     }
@@ -3183,7 +3185,17 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             const double draw0 = dp_trace_ms();
             const int was_play = g_pl.on;
             if (win_on && g_pl.on) play_tick(exe, rom, outdir, &un);
-            else if (win_on) {
+            if (g_pl.seed_save && !films_only) {   // reached by hand from natural states: pad runs and forks start there too
+                char seed[1300]; snprintf(seed, sizeof seed, "%s/play/seed-%lld.state", outdir, play_save_stamp());
+                copy_file(g_pl.quickp, seed);
+                struct stat sb;
+                if (!stat(seed, &sb) && sb.st_size > 0 && stack_add_snapshot(&stk, (int)nm, seed, 0, 0, 0, 0, 0, 1, 0, 0)) {
+                    dp_trace("player_seed", "\"state\":\"quick save\"");
+                    note("the quick save joins the work stack as a starting state\n");
+                }
+            }
+            g_pl.seed_save = 0;
+            if (win_on && !was_play) {
                 const double dl0 = mono_ms();
                 DpLiveWinStatus status = draw_live(&un, name, t_start, &stk, mv, nm, cap, &scr_w, &scr_h);
                 if (getenv("DEEPEEL_TICKPROF") && mono_ms() - dl0 > atof(getenv("DEEPEEL_TICKPROF"))) note("draw_live %.0f ms\n", mono_ms() - dl0);
