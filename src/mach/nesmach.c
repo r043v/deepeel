@@ -302,8 +302,8 @@ DpNesMach *dp_nesmach_open(const uint8_t *data, size_t size, int mapper,
                  prg / 1024);
         return NULL;
     }
-    if (mapper_id == 2 && (prg % 16384u || prg <= 32768u)) {
-        snprintf(err, errsz, "UxROM wants >32 KiB of PRG in 16 KiB banks, "
+    if (mapper_id == 2 && (prg % 16384u || prg < 32768u)) {
+        snprintf(err, errsz, "UxROM wants at least 32 KiB of PRG in 16 KiB banks, "
                  "image has %u KiB", prg / 1024);
         return NULL;
     }
@@ -319,6 +319,8 @@ DpNesMach *dp_nesmach_open(const uint8_t *data, size_t size, int mapper,
     d->chr1k = chr / 1024u;
     if (BRIDGED(mapper_id))
         machine.cpu.banked = 0;  /* the bridge owns the windows, not the UxROM write */
+    else if (mapper_id == 2)
+        machine.cpu.banked = 1;  /* a 32 KiB UxROM switches too */
     memset(&d->rg, 0, sizeof d->rg);
     mapper_regs_init(d);
     mapper_apply(d);
@@ -640,7 +642,7 @@ int dp_nesmach_mapper_write(const DpNesMach *d, unsigned addr, unsigned value,
                             unsigned *old_slot, unsigned *new_slot) {
     if (d->mapper == 2) {
         *old_slot = machine.cpu.bank;
-        *new_slot = value & (machine.cpu.bank_count - 1u);
+        *new_slot = nes_uxrom_bank((uint8_t)value, machine.cpu.bank_count);
         return *old_slot != *new_slot ? 1 : 0;
     }
     if (d->mapper == 0) return 0;

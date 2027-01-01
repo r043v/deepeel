@@ -76,6 +76,30 @@ static void test_machine_nrom(void) {
     free(rom);
 }
 
+// 32 KiB and 48 KiB UxROM images switch, and a bank number past the end folds
+static void test_machine_uxrom_sizes(void) {
+    for (unsigned banks = 2; banks <= 3; banks++) {
+        uint8_t *rom = calloc(1, 16 + banks * 0x4000 + 0x2000);
+        set_header(rom, banks, 0, 2);
+        put(rom, banks - 1, 0x0000, 0xA9, 0x01,     // LDA #1
+                                    0x8D, 0x00, 0x80,   // STA $8000
+                                    -1);
+        set_vector(rom, banks - 1, 0xFFFC, 0xC000);
+        char err[256];
+        DpNesMach *m = dp_nesmach_open(rom, 16 + banks * 0x4000 + 0x2000, -1, err, sizeof err);
+        CHECK(m, "UxROM %u banks open: %s", banks, err);
+        dp_nesmach_reset(m);
+        for (unsigned guard = 0; guard < 10 && dp_nesmach_pc(m) != 0xC005; guard++)
+            dp_nesmach_run(m, 1);
+        CHECK(dp_nesmach_rom_index(m, 0x8000) == 0x4000, "%u banks: bank 1 shows at $8000", banks);
+        unsigned old_slot, new_slot;
+        dp_nesmach_mapper_write(m, 0x8000, 3, &old_slot, &new_slot);
+        CHECK(new_slot == (banks == 2 ? 1u : 0u), "%u banks: 3 selects %u", banks, new_slot);
+        dp_nesmach_close(m);
+        free(rom);
+    }
+}
+
 static void test_machine_uxrom(void) {
     uint8_t *rom = calloc(1, 16 + 4 * 0x4000 + 1 * 0x2000);
     set_header(rom, 4, 0, 2);
@@ -425,6 +449,7 @@ static void test_ctx_projection(void) {
 
 int main(void) {
     test_machine_nrom();
+    test_machine_uxrom_sizes();
     test_machine_uxrom();
     test_unsupported_mappers();
     test_cnrom_axrom();

@@ -757,3 +757,10 @@ changer de banque quitte désormais la région : UxROM depuis la fenêtre `$8000
 AxROM (le contrôle était sauté par un retour anticipé). La PRG-RAM d'une cartouche sans pile reste présente hors META et
 Pokitto. Cas ajoutés à `tests/test_nes_e2e.py`, vus en échec avant correction (cartouches synthétiques ; aucune ROM
 réelle essayée).
+
+## 2027-01-01 — UxROM 32 Kio et nombres de banques impairs
+
+Défaut d'audit 31, confirmé puis corrigé. Une UxROM de 32 Kio ignorait les écritures de banque (runtime m0boy, code
+recompilé, pont deepeel qui la refusait), et une image de 48 Kio masquait le numéro avec `banques - 1`. Le numéro est
+désormais replié sur les banques présentes et la cartouche de 32 Kio commute. Cas synthétiques dans `nes_fidelity`,
+`test_nes_e2e.py` (interpréteur contre précis) et `test_nes` ; aucune ROM réelle essayée.

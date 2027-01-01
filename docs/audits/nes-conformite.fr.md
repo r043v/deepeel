@@ -37,7 +37,7 @@ aucune ne change la cadence des lignes, du NMI ou du DMA. Les 13 tests NES de de
 | 26, 27, 32 | Générateur : trainer, écritures indexées de banque, PRG-RAM | confirmés : trainer non sauté ; UxROM sans sortie de région sur écriture indexée, `(zp),Y` sans contrôle de banque ; PRG-RAM sans pile retirée sur PC | corrigés (PRG-RAM : toujours absente sur META et Pokitto) |
 | 28, 29 | Mode recompilé rapide | limite documentée du mode | non changé |
 | 30 | `$4016` sans les bits hauts `$40` | confirmé | corrigé |
-| 31 | UxROM 32 Kio et tailles non puissance de 2 | non revérifié | à faire |
+| 31 | UxROM 32 Kio et tailles non puissance de 2 | confirmé (`banked` faux à 32 Kio, masque `banks-1` faux à 48 Kio) | corrigé : runtime, code recompilé (profil compris) et pont deepeel ; numéro de banque replié sur les banques présentes. Tests `nes_fidelity`, `nes_end_to_end`, `test_nes` |
 | 33 | `--no-render` fige `v` | confirmé | corrigé |
 | 34 | `src/cpu/m6502` : Z pour `$80`, branche non prise, B sur NMI/IRQ | confirmé | corrigé, avec en plus BRK compté 14 cycles au lieu de 7 (non signalé par l'audit) |
 
