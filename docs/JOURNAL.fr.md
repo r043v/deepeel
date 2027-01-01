@@ -3,6 +3,11 @@
 Notes communes à plusieurs plateformes, de la plus ancienne à la plus récente. Les notes propres à une plateforme vont dans
 `platform/<plateforme>/JOURNAL.fr.md`. Les chiffres sont des observations de l'outil, pas des mesures de matériel.
 
+## 2027-01-01 — Campagne : créneau laissé vide par une tâche idle
+
+Avec un `idle` déjà actif et un second en attente, un film au-delà de sa part n'était pas lancé : le créneau restait
+vide. Le choix de la tâche suivante n'a plus qu'un prédicat « lançable » ; `stack_targets` couvre le cas.
+
 ## 2027-01-01 — Campagne : format du bloc d'écran versionné
 
 Le bloc partagé porte un numéro de format : un enfant d'un autre format ne l'écrit pas et publie par fichier.

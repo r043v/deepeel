@@ -149,6 +149,16 @@ int main(void) {
     stack.boot_only = 0;
     CHECK(stack_next(&stack, 1, 1, 1, 0, 1, NULL)->kind == K_SPLICE);
     stack_free(&stack);
+    // With only a second idle run waiting, which may not start, a film over its share takes the free place.
+    CHECK(stack_init(&stack, 8, 1, names, sibling));
+    Task *playing = stack_add(&stack, K_MOVIE, 0), *next_film = stack_add(&stack, K_MOVIE, 0);
+    Task *idle_on = stack_add(&stack, K_IDLE, 0), *idle_wait = stack_add(&stack, K_IDLE, 0);
+    CHECK(playing && next_film && idle_on && idle_wait);
+    playing->pid = idle_on->pid = 1;
+    snprintf(idle_on->snap, sizeof idle_on->snap, "a");
+    snprintf(idle_wait->snap, sizeof idle_wait->snap, "b");
+    CHECK(stack_next(&stack, 1, 4, 1, 0, 1, NULL) == next_film);
+    stack_free(&stack);
     // A full stack without an overflow file refuses, and says so.
     CHECK(stack_init(&stack, 2, 1, names, sibling));
     const Task item = { .kind = K_RANDOM };

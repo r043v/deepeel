@@ -180,7 +180,7 @@ est construit dès qu'il y a du code et reconstruit quand la couverture grandit 
 ### P4 — Ordonnancement et éviction
 
 - [x] Partager les restrictions de démarrage entre choix, tour d’équité et calcul de concurrence des forks. Régression reproduite au huitième lancement.
-- [ ] Terminer l’unification du prédicat d’admissibilité, notamment idle déjà actif et travail réservé. Simuler 1, 2, 8 et 32 places, tous les candidats bloqués sauf un, films longs et forte pression. Distinguer capacité demandée, effective et auxiliaires.
+- [ ] Terminer l’unification du prédicat d’admissibilité, notamment idle déjà actif et travail réservé (prédicat unique `startable` et cas idle au plafond corrigé le 2027-01-01 ; restent les simulations à 1, 2, 8 et 32 places). Simuler 1, 2, 8 et 32 places, tous les candidats bloqués sauf un, films longs et forte pression. Distinguer capacité demandée, effective et auxiliaires.
 - [ ] Comparer à la politique actuelle une estimation par variante du gain unique par seconde CPU avec coût de restauration, bonus d’incertitude et vieillissement. Maintenir une part d’exploration et la diversité régionale. Publier les facteurs du score sur la tâche sélectionnée.
 - [ ] Comparer pause, sauvegarde puis reprise et arrêt forcé selon mémoire récupérable, gain récent et coût de redémarrage. Éviter l’alternance éviction/relance. Tester pression simulée RAM, swap, E/S et disque, sans saturer la machine hôte. Sortie — aucun créneau vide pour une tâche admissible, aucune famine sur scénario borné, aucune perte de file.
 
