@@ -1540,3 +1540,19 @@ Reproduction : `python3 -B tests/pico8_emit.py --cost [noms…] [--cart fichier]
 Défaut du runtime partagé trouvé par cette suite : le C précis de `p8c` sous ramasse-miettes forcé plantait environ six fois sur quarante (scénario `seed1`). Un registre situé au-dessus de la base d'un appel gardait une référence à une chaîne ; la collecte faite pendant l'appel la libérait, puis la collecte suivante, sommet remonté, suivait la référence pendante. `p8_gc` efface désormais la pile au-dessus du sommet (`p8rt.c`), comme Lua ; soixante exécutions instrumentées n'échouent plus. Le correctif change le firmware, y compris avec l'ancienne chaîne : flash et mesure à faire avec la fin de F6.
 
 Contrôle passé : suite complète (42 cartouches, 180 comparaisons) et les deux Celeste identiques. Reste pour F6a : fusion des lectures (environ 1,5 % sur `p8c`), sites de profil `pico8_sites`, puis l'écart résiduel de 4 %. Aucun flash à cette étape.
+
+<a id="f6a2"></a>
+## 2 janvier 2027 — F6a, branches et fonctions mathématiques en ligne
+
+Comparaison par fonction (callgrind) du C de `p8c` et de `p8n` sur Celeste : tout l'écart restant est dans le code généré. Deux causes corrigées dans `p8_emit.c` :
+
+- une comparaison, un test de boucle ou un `not` lu par la seule branche suivante est écrit dans le `if`, sans valeur booléenne intermédiaire (gain faible, le compilateur C en retirait déjà l'essentiel) ;
+- les appels de `count`, `abs`, `flr`, `max` et `min`, jamais redéfinis par la cartouche, sont faits en ligne quand les arguments sont du bon type, sinon par l'appel ordinaire, comme dans `p8c`.
+
+| instructions par image | `p8c` | `p8n` | rapport |
+| --- | --- | --- | --- |
+| `celeste` | 235 716 | 239 952 | 1,018 |
+| `celeste_practice_mod` | 280 079 | 286 314 | 1,022 |
+
+(Les comptes de `p8c` montent d'environ 600 par rapport à la tranche précédente : effacement de la pile à la collecte.) Contrôle passé : 42 cartouches et 180 comparaisons identiques, les deux Celeste identiques. L'écart restant est de l'ordre du gain de la fusion des lectures. Aucun flash.
+
