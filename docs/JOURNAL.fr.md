@@ -3571,3 +3571,5 @@ Test `scout_reuse` (cartouche Game Boy synthétique) : construction, reprise san
 autre compilateur refusé.
 
 - 2027-01-01 : dans la fenêtre de campagne, les légendes des tuiles et la ligne de chiffres sous la carte ont leur propre cadence (250 ms) ; les images gardent la leur.
+
+- 2027-01-01 : Play — format d'état vérifié avant ouverture, Maj+Page précédente/suivante (ou Maj+clic) parcourent les branches d'une même trame, la navigation écarte les états d'autres périphériques et liste les instantanés `.png`.

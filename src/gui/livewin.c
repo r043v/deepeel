@@ -86,8 +86,8 @@ static int play_event(const SDL_Event *e) {
         if (e->type == SDL_KEYUP) return 1;
         switch (e->key.keysym.sym) {
         case SDLK_ESCAPE: pshown = 0; break;
-        case SDLK_PAGEUP: pclick = -1; break;
-        case SDLK_PAGEDOWN: pclick = 1; break;
+        case SDLK_PAGEUP: pclick = e->key.keysym.mod & KMOD_SHIFT ? -2 : -1; break;   // Shift: every branch of a frame
+        case SDLK_PAGEDOWN: pclick = e->key.keysym.mod & KMOD_SHIFT ? 2 : 1; break;
         case SDLK_F5: pbtn = 2; break;
         case SDLK_F9: pbtn = 1; break;
         case SDLK_m: pbtn = 3; break;
@@ -104,7 +104,7 @@ static int play_event(const SDL_Event *e) {
     if (e->button.button != SDL_BUTTON_LEFT || x < 0 || y < 0 || x >= tw || y >= th) return 1;
     if (y >= top && y < top + DP_PLAYWIN_BTN_H + 2 && x >= tw - 3 * DP_PLAYWIN_BTN_W)
         pbtn = 1 + (x - (tw - 3 * DP_PLAYWIN_BTN_W)) / DP_PLAYWIN_BTN_W;
-    else if (y < top) pclick = x < DP_PLAYWIN_ARROW_W ? -1 : x >= tw - DP_PLAYWIN_ARROW_W ? 1 : 0;
+    else if (y < top) pclick = (x < DP_PLAYWIN_ARROW_W ? -1 : x >= tw - DP_PLAYWIN_ARROW_W ? 1 : 0) * (SDL_GetModState() & KMOD_SHIFT ? 2 : 1);
     return 1;
 }
 // The log panel's keys: F8 shows or hides it; while shown, the wheel scrolls, and so do the arrows, PageUp/Down,
@@ -343,6 +343,7 @@ void dp_livewin_push_key(const char *name) {
     if (!win) return;
     SDL_Event e;
     memset(&e, 0, sizeof e);
+    if (!strncmp(name, "Shift+", 6)) { e.key.keysym.mod = KMOD_LSHIFT; name += 6; }
     e.key.keysym.sym = SDL_GetKeyFromName(name);
     if (e.key.keysym.sym == SDLK_UNKNOWN) return;
     e.key.keysym.scancode = SDL_GetScancodeFromKey(e.key.keysym.sym);

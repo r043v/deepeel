@@ -847,6 +847,9 @@ void run_path(Worker *w, Pending *p) {
                     if (!seq_init) {
                         seq_init = 1; last_seq = w3[2]; last_load = w3[3]; last_step = (w3[1] >> 8) & 0xFFFFu; last_replay = w3[1] >> 24;
                         play_record_start(&rec, m, dp_state_alloc, sh->sbytes);
+                        char pp[1400]; snprintf(pp, sizeof pp, "%s.pads", cfg->pad_file);   // the window filters its list with this
+                        FILE *pf = fopen(pp, "w");
+                        if (pf) { fprintf(pf, "%x %x %d\n", (unsigned)m->input_bits, (unsigned)m->input_bits_ext, (int)m->port2); fclose(pf); }
                         const char *again = getenv("DEEPEEL_PLAY_REPLAY"), *out = getenv("DEEPEEL_PLAY_RECORD");
                         if (again && !(loaded = play_record_load(&rec, m, again, dp_state_alloc, sh->sbytes)))
                             fprintf(stderr, "deepeel: cannot replay %s\n", again);

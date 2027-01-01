@@ -66,21 +66,33 @@ def navigation(d):
                 f.write("deepeel-state-id 1\nplatform other\n")
 
     state(f"{out}/data/x/snaps", "s5")
-    state(f"{out}/data/x/snaps", "s6", refused=False)
+    state(f"{out}/data/x/snaps", "s6-1", refused=False)
+    state(f"{out}/data/x/snaps", "s6-2", refused=False)   # another branch of the same game frame
+    # made by this machine but with other peripherals, which only the player's machine can tell; and a shot, listed too
+    with open(f"{out}/data/x/snaps/s8.png", "wb") as f:
+        f.write(b"not a shot")
+    with open(f"{out}/data/x/snaps/.id-s8.png", "w") as f:
+        f.write("deepeel-state-id 1\nplatform gb\nbios none\noptions explore \nformat 0\npads 1 0 0\n")
     for who, owner in (("mine", out), ("other", "/elsewhere"), ("unmarked", None)):
         state(f"{overflow}/{who}/snaps", "s700")
         if owner:
             with open(f"{overflow}/{who}/campaign", "w") as f:
                 f.write(owner + "\n")
     with open("script", "w") as f:
-        f.write("4 tile 0\n8 key Escape\n10 close\n")
+        f.write("4 tile 0\n8 key PageDown\n10 key Shift+PageDown\n12 key Escape\n14 close\n")
     env = dict(os.environ, DEEPEEL_NO_TAS="1", DEEPEEL_START_WAIT="0", DEEPEEL_CAMPAIGN_SCRIPT=os.path.abspath("script"),
-               SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")
+               SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy", DEEPEEL_CAMPAIGN_TRACE=os.path.abspath("trace"))
     env.pop("DISPLAY", None)
     env.pop("WAYLAND_DISPLAY", None)
     log = subprocess.run([exe, campaign_rom, overflow, "--out", out, "--no-build", "--no-dasm", "--time", "30", "--unbounded"],
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, timeout=90).stdout.decode(errors="replace")
     expect("refused snapshots not offered, own overflow included", "play: 2 states not offered (other platform profile)" in log, log)
+    expect("other peripherals leave the list once the player's machine has said its own",
+           "play: 2 states not offered" in log and "play: 3 states not offered" in log, log)
+    with open("trace") as f:
+        walked = [line for line in f if '"play_nav"' in line]
+    expect("Shift reaches the other branch of a frame", any('"state":"s6-1.state"' in l for l in walked[:1])
+           and any('"state":"s6-2.state"' in l for l in walked[1:2]), "".join(walked) or log)
     expect("unmarked overflow not offered", "play: 1 states of unmarked overflow directories not offered" in log, log)
 
 
@@ -96,7 +108,8 @@ with tempfile.TemporaryDirectory(dir=os.path.dirname(rom)) as d:   # the build d
     expect("same machine opens", shown and "not a state" not in log, log)
     for config, why in ((MACHINE.replace("bios none", "bios 0123"), "other BIOS"),
                         (MACHINE.replace("platform nes", "platform gb"), "other platform profile"),
-                        (MACHINE.replace("options ", "options  --ntsc 1"), "other machine options")):
+                        (MACHINE.replace("options ", "options  --ntsc 1"), "other machine options"),
+                        (MACHINE + "format 7\n", "other state format")):
         shown, log = run(d, config, resume)
         expect("refused: " + why, "not a state of this machine: " + why in log, log)
     with open(".id-quick.state", "w") as f:

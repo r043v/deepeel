@@ -2351,18 +2351,33 @@ static void glob_escape(const char *in, char *out, size_t cap) {   // ROM names 
     }
     out[n] = 0;
 }
+// states and shots (.png: a machine that saves portable snapshots), appended to `g`
+static void glob_snaps(const char *base, const char *middle, glob_t *g, int *found) {
+    static const char *const ext[2] = { "state", "png" };
+    for (int i = 0; i < 2; i++) {
+        char pat[2700];
+        snprintf(pat, sizeof pat, "%s%s/snaps/*.%s", base, middle, ext[i]);
+        if (!glob(pat, *found ? GLOB_APPEND : 0, NULL, g)) *found = 1;
+    }
+}
 static void play_list(const char *outdir) {
     const double span0 = dp_trace_ms();
-    char pat[2700], esc[2600];
+    char esc[2600];
     glob_t g; SnapRef *r = NULL; size_t n = 0;
+    int found = 0;
     glob_escape(outdir, esc, sizeof esc);
-    snprintf(pat, sizeof pat, "%s/data/*/snaps/*.state", esc);
-    int found = glob(pat, 0, NULL, &g) == 0;
+    glob_snaps(esc, "/data/*", &g, &found);
     const size_t local_count = found ? g.gl_pathc : 0;
     if (g_overflow[0]) {   // the heavy data that went to the overflow disk
         glob_escape(g_overflow, esc, sizeof esc);
-        snprintf(pat, sizeof pat, "%s/*/snaps/*.state", esc);
-        if (!glob(pat, found ? GLOB_APPEND : 0, NULL, &g)) found = 1;
+        glob_snaps(esc, "/*", &g, &found);
+    }
+    char pads[80] = "";   // what the player's machine has plugged, once it has said so
+    if (g_pl.padf[0]) {
+        char path[1400]; snprintf(path, sizeof path, "%s.pads", g_pl.padf);
+        FILE *f = fopen(path, "r");
+        if (f) { if (!fgets(pads, sizeof pads, f)) pads[0] = 0; fclose(f); }
+        pads[strcspn(pads, "\n")] = 0;
     }
     unsigned refused = 0, unmarked = 0; const char *why = NULL;
     if (found) {
@@ -2373,7 +2388,9 @@ static void play_list(const char *outdir) {
                 const int mine = overflow_owner(g.gl_pathv[i]);
                 if (mine <= 0) { unmarked += mine < 0; continue; }
             }
-            const char *no = state_id_refusal(g.gl_pathv[i], NULL, NULL);
+            const size_t len = strlen(g.gl_pathv[i]);
+            if (len > 8 && !strcmp(g.gl_pathv[i] + len - 8, ".tmp.png")) continue;
+            const char *no = state_id_refusal(g.gl_pathv[i], pads[0] ? pads : NULL, NULL);
             if (no) { refused++; why = no; continue; }
             r[n].path = strdup(g.gl_pathv[i]);
             const char *b = strrchr(g.gl_pathv[i], '/'); r[n].mt = b && b[1] == 's' ? (time_t)strtoll(b + 2, NULL, 10) : 0;   // the game frame
@@ -2552,13 +2569,15 @@ static void play_tick(const char *exe, const char *rom, const char *outdir, Unio
     if (arrow && g_pl.ns > 1) {
         // the next (previous) game frame: snapshots of the same frame in other lineages are skipped, they would look like no move at all
         int idx = g_pl.cur; const time_t here = g_pl.mt[g_pl.cur];
+        const int dir = arrow > 0 ? 1 : -1, every = arrow < -1 || arrow > 1;   // Shift walks the branches of a frame too
         for (size_t step = 0; step < g_pl.ns; step++) {
-            idx += arrow;
+            idx += dir;
             if (idx < 0) idx = (int)g_pl.ns - 1; else if ((size_t)idx >= g_pl.ns) idx = 0;
-            if (g_pl.mt[idx] != here) break;
+            if (every || g_pl.mt[idx] != here) break;
         }
         const char *sp = g_pl.snaps[idx], *sb = sp[0] ? strrchr(sp, '/') : NULL; char label[300];
         if (sp[0]) snprintf(label, sizeof label, "snap %d/%zu  %s", idx, g_pl.ns - 1, sb ? sb + 1 : sp); else snprintf(label, sizeof label, "power-on");
+        dp_trace("play_nav", "\"from\":%d,\"to\":%d,\"state\":\"%s\"", g_pl.cur, idx, sb ? sb + 1 : "");
         if (sp[0] && play_jump(sp, label)) g_pl.cur = idx;   // the running machine loads it: no process to stop and start
         else play_start(exe, rom, outdir, idx, un);          // power-on (a fresh machine), or no running player
         return;
@@ -2642,7 +2661,7 @@ static void set_state_config(const char *platform) {
         }
     }
     char config[2300];
-    snprintf(config, sizeof config, "platform %s\nbios %s\noptions%s \n", platform, bios, options);
+    snprintf(config, sizeof config, "platform %s\nbios %s\noptions%s \nformat %u\n", platform, bios, options, plat->state_format);
     setenv(DP_STATE_CONFIG_ENV, config, 1);
 }
 
@@ -3744,6 +3763,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
         snprintf(path, sizeof path, "%s.st", g_pl.display.lfr); unlink(path);
         snprintf(path, sizeof path, "%s.load", g_pl.padf); unlink(path);
         snprintf(path, sizeof path, "%s.ack", g_pl.padf); unlink(path);
+        snprintf(path, sizeof path, "%s.pads", g_pl.padf); unlink(path);
         snprintf(path, sizeof path, "%s.rate", g_pl.padf); unlink(path);
     }
     free(g_pl.lf.px);

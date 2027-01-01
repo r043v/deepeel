@@ -47,6 +47,8 @@ typedef struct DpPlatInfo {
     const char *map_opt, *map_ext;   // option and extension of a code map of its own the recompiler reads, written by the campaign's final pass; NULL = none
     DpExploreProfile explore;    // this console's departures from the exploration defaults
     DpExploreProfile disc;       // the same, added when the game comes from a disc
+    unsigned state_format;       // layout of the machine's saved states: raise it when a state of before would load wrong.
+                                 // Play refuses the other layouts (state_id.h); the loader still checks the size.
 } DpPlatInfo;
 
 const DpPlatInfo *dp_platform_find(const char *id);       // NULL when unknown

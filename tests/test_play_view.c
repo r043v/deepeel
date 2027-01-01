@@ -18,7 +18,7 @@ static int press(SDL_Keycode key) {
 
 static int SDLCALL observe(void *data, SDL_Event *event) {
     (void)data;
-    if (event->type == SDL_WINDOWEVENT && event->window.event == SDL_WINDOWEVENT_SHOWN)
+    if (!window_id && event->type == SDL_WINDOWEVENT && event->window.event == SDL_WINDOWEVENT_SHOWN)   // the first one: ours
         window_id = event->window.windowID;
     return 1;
 }
@@ -52,6 +52,8 @@ int main(void) {
     CHECK(dp_playwin_show(play, "play"));
     CHECK(dp_playwin_button() == 2 && dp_playwin_button() == 0);
     CHECK(dp_playwin_arrow() == 1 && dp_playwin_arrow() == 0);
+    dp_livewin_push_key("Shift+PageUp");   // every branch of a frame, not only the next frame
+    CHECK(dp_playwin_show(play, "play") && dp_playwin_arrow() == -2);
     CHECK(press(SDLK_F9) && dp_playwin_show(play, "play") && dp_playwin_button() == 1);
     CHECK(press(SDLK_m) && dp_playwin_show(play, "play") && dp_playwin_button() == 3);
     // A pad plugged, unplugged and plugged again during play: it is picked up each time, and holds nothing once gone.
@@ -74,6 +76,18 @@ int main(void) {
         const uint32_t held = dp_playwin_pad();
         if (SDL_GetKeyboardFocus() == window) CHECK((held & 16u) != 0);
         else { CHECK(held == 0u); fprintf(stderr, "no keyboard focus: pad bits not checked\n"); }
+        if (round) {   // once, on the last round: the dummy driver does not give the focus back
+            // The keyboard goes to another window with the button still down: the game gets nothing until it comes back.
+            SDL_Window *other = SDL_CreateWindow("other", 0, 0, 64, 64, SDL_WINDOW_SHOWN);
+            CHECK(other);
+            SDL_RaiseWindow(other);
+            SDL_PumpEvents();
+            if (SDL_GetKeyboardFocus() != window) { CHECK(dp_playwin_pad() == 0u); fprintf(stderr, "focus lost: pad released\n"); }
+            else fprintf(stderr, "focus could not be taken away: not checked\n");
+            SDL_DestroyWindow(other);
+            SDL_RaiseWindow(window);
+            SDL_PumpEvents();
+        }
         SDL_JoystickClose(virtual_pad);
         CHECK(SDL_JoystickDetachVirtual(index) == 0);
         SDL_GameControllerUpdate();

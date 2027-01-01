@@ -1,5 +1,5 @@
 // What a saved state was made with, kept beside it so the campaign's Play can tell before it opens it.
-// The campaign sets DEEPEEL_STATE_CONFIG ("platform ..\nbios ..\noptions ..\n"); its children write, for each state,
+// The campaign sets DEEPEEL_STATE_CONFIG ("platform ..\nbios ..\noptions ..\nformat ..\n"); its children write, for each state,
 // <dir>/.id-<name>: hidden, so that no listing of the states ever takes it for one.  A state without it (older
 // campaigns, native scouts) stays usable and is reported as unverified.
 #pragma once
@@ -76,7 +76,12 @@ static inline const char *state_id_refusal(const char *state, const char *pads, 
         char had[64];
         if (!state_id_field(text, "pads", had, sizeof had) || strcmp(had, pads)) return "other peripherals";
     }
-    // no machine declares a state layout version: another deepeel is announced, the loader still checks the size
+    // the layout of the states (DpPlatInfo.state_format), 0 when either side does not say
+    char had_format[16] = "0", has_format[16] = "0";
+    state_id_field(text, "format", had_format, sizeof had_format);
+    state_id_field(config, "format", has_format, sizeof has_format);
+    if (strcmp(had_format, has_format)) return "other state format";
+    // another deepeel of the same layout is only announced
     state_id_field(text, "version", id->version, sizeof id->version);
     state_id_field(text, "emu", id->emu, sizeof id->emu);
     id->verified = 1;
