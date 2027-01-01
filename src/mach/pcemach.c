@@ -49,23 +49,11 @@ static void emit_row(unsigned line) {
     p->row(p->host, line, p->rowbuf, width);
 }
 #include <stdlib.h>
+#include "pce_bridge_state.h"
 
 uint8_t pce_bus_read(uint16_t at);
 void pce_bus_write(uint16_t at, uint8_t v);
 
-typedef struct {
-    pce_t m;
-    unsigned carry;     // master clocks carried between lines
-    unsigned line;      // 0..261
-    int line_left;      // CPU cycles left in this line
-    unsigned line_budget;
-    int vb;             // the VCE vblank flag and the master clocks to its edge (the TurboNyma model)
-    int vb_left;
-    unsigned vft;       // the frame's line count (sampled at the last vblank end)
-    unsigned vft2;      // and the staged one (applied at the next frame boundary)
-    int first_frame;    // the VCE model's boot frame is still running
-    int irq_defer;      // CPU cycles IRQ1 is still held back
-} PceBridgeState;
 
 enum { CD_SECTOR = 2048, CD_FIRST_RAM = 0x68, CD_RAM_SIZE = 0x40000 };
 typedef struct {

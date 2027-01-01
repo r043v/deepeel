@@ -9,7 +9,7 @@ const DpPlatInfo dp_info_pce = {
     .systems = "PCE,SGX",
     .exts = " .pce .pcecd ",
     .infer_exts = " .pce ",
-    .native_system = "pce",
+    .native_system = "pce", .scout = DP_SCOUT_EARLY,
     .bh_core = "pce",
     .bh_wbx = "turbo",
     .bh_extra = "",

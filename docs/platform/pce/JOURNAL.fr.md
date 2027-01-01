@@ -613,3 +613,8 @@ du fond, lecture de `$1402` et du VCE, bruit PSG) : voir [la contre-vérificatio
 L'hôte PCE généré accepte désormais `--sync-log` : un point par instruction interprétée et par entrée native, suivi des registres ; `desync syncpoints` désigne le premier point dont le chemin ou l'état diffère.
 
 Huit graines identiques, `pce_fidelity`, bout en bout et portage PCE verts. La suite complète reste à lancer.
+
+## 0.630.0 : natif temporaire PC Engine
+
+Les instantanés de l'exploration sont relus par l'hôte généré (`pce_bridge_state_io`), cartes HuCard seulement. La
+campagne construit un scout natif dès la première couverture utile. Essai : `tests/pce_scout.py` (carte synthétique).

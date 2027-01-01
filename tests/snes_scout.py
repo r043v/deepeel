@@ -85,6 +85,7 @@ def main():
         missed = {o for o in offsets(report) if o in removed}
         assert missed, f"the scout reported none of the removed code:\n{report.read_text()[:600]}"
         assert saved, "no state came back with the new code"
+        assert (root / "first.screen").stat().st_size > 256 * 200 * 4, "no picture for the live tile"
         size = states[0].stat().st_size
         assert all(s.stat().st_size == size for s in saved), \
             f"a scout state is not the size of a deepeel snapshot: {[s.stat().st_size for s in saved]} != {size}"

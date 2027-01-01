@@ -403,6 +403,17 @@ deepeel, empreintes d'image et de course natif = interpréteur sur 30 trames dep
 d'essai sur cartouche réelle ni avec coprocesseur ; gain sur une campagne non mesuré. Restent sans natif temporaire :
 PC Engine, DOS, GP32.
 
+### 2027-01-01 — P6bis : PC Engine (0.630.0)
+
+Le préalable est levé par conversion dans le runtime : `PceBridgeState` est déplacé dans
+`m0boy/targets/pce/runtime/pce_bridge_state.h`, partagé avec `pcemach.c`, et `pce_bridge_state_io` le lit et l’écrit
+depuis la boucle de trame de `pce.c`. La reprise se fait à la frontière de ligne ; le compteur de vblank du VCE, absent
+du natif, est rendu tel quel : un état rendu par le scout n’est donc pas un chemin exact, seulement un point de départ.
+`.scout = DP_SCOUT_EARLY`, HuCard seulement (rien pour le CD). L’image du scout est envoyée à la campagne (SNES aussi).
+Test `tests/pce_scout.py` (ctest `pce_scout`) : gestionnaire d’interruption retiré de la couverture, 6 instructions
+rapportées, plus aucune après reconstruction, état relu par deepeel, empreinte natif = `--interp` sur 30 trames.
+Écarts : pas d’essai sur HuCard réelle ; gain en campagne non mesuré. Restent sans natif temporaire : DOS, GP32.
+
 ### 2027-01-01 — CPU du superviseur avec la fenêtre (pilote vidéo factice)
 
 Environ 12 % d’un cœur sur une campagne NES. Au profil, l’essentiel est dans SDL (envoi de la texture et mise à
