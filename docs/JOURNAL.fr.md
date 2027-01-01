@@ -3,6 +3,12 @@
 Notes communes à plusieurs plateformes, de la plus ancienne à la plus récente. Les notes propres à une plateforme vont dans
 `platform/<plateforme>/JOURNAL.fr.md`. Les chiffres sont des observations de l'outil, pas des mesures de matériel.
 
+## 2027-01-01 — Play part de l’état présent du worker
+
+Un clic sur une tuile dont la session publie ses images demande l’état au worker, qui l’écrit à son image suivante
+(`<image>.state` en mémoire partagée). Sans réponse en 2 s, ou pour une fourche, Play part du dernier instantané,
+comme avant. Les entrées humaines ne touchent pas au rejeu du worker.
+
 ## 2027-01-01 — la clé de cellule se calcule hors du verrou
 
 À chaque fourche, `cell_key` (balayage de la RAM lue, ~8 % du profil Game Boy à un fil) tournait sous le verrou

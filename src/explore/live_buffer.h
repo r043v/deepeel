@@ -18,7 +18,7 @@
 
 // The block's format: a child started from a binary rebuilt during a campaign must not write another layout.
 // Change it with the struct.
-#define DP_LIVE_VERSION UINT32_C(0x4C560002)
+#define DP_LIVE_VERSION UINT32_C(0x4C560003)
 
 typedef struct DpLiveBuffer {
     uint32_t version;    // set by the reader that creates the block
@@ -27,6 +27,8 @@ typedef struct DpLiveBuffer {
     uint32_t w, h, total;
     uint64_t frame;
     uint64_t progress;   // what the attract stall watches: new code and data, and streams being read
+    unsigned want, got;  // a state asked by the reader; the writer answers with <live-frame>.state at its next frame
+    uint64_t state_frame;
     uint32_t pixels[DP_PICTURE_MAX];   // any picture a machine renders (Saturn: 704 wide)
 } DpLiveBuffer;
 

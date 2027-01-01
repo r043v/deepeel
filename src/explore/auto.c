@@ -2051,6 +2051,35 @@ static void map_page(int step) {
     g_mapv.lo = at * size; g_mapv.hi = g_mapv.lo + size < n ? g_mapv.lo + size : n;
 }
 
+// A click on a running session asks its worker for the state of now; the latest snapshot serves when none comes.
+static struct { char dir[1100]; unsigned want; double until; } g_ask;
+static int play_fallback(const Task *t) {
+    if (task_state(t, g_pl.origin, sizeof g_pl.origin, &g_pl.origin_frame, NULL)) return 1;
+    note("play: no snapshot yet for this worker\n");
+    return 0;
+}
+static int play_asked(void) {   // 1: g_pl.origin is ready
+    if (!g_ask.until) return 0;
+    for (size_t i = 0; i < play_count; i++) {
+        const Task *t = play_hits[i].task;
+        if (strcmp(t->dir, g_ask.dir)) continue;
+        DpLiveBuffer *b = t->screen;
+        if (b && __atomic_load_n(&b->got, __ATOMIC_ACQUIRE) == g_ask.want) {
+            g_ask.until = 0;
+            if (snprintf(g_pl.origin, sizeof g_pl.origin, "%s.state", t->lfr) >= (int)sizeof g_pl.origin) return play_fallback(t);
+            g_pl.origin_frame = b->state_frame;
+            return 1;
+        }
+        if (b && !t->done && dp_trace_ms() < g_ask.until) return 0;
+        g_ask.until = 0;
+        note("play: the worker gave no state of now, using its latest snapshot\n");
+        return play_fallback(t);
+    }
+    g_ask.until = 0;
+    note("play: the worker left the window\n");
+    return 0;
+}
+
 // Only use states belonging to the selected task. The worker keeps running.
 static int play_select(int x, int y, const Movie *mv, size_t nm) {
     g_pl.origin[0] = 0;
@@ -2069,9 +2098,14 @@ static int play_select(int x, int y, const Movie *mv, size_t nm) {
             note("play: this worker uses another ROM version\n");
             return 0;
         }
-        if (task_state(t, g_pl.origin, sizeof g_pl.origin, &g_pl.origin_frame, NULL)) return 1;
-        note("play: no snapshot yet for this worker\n");
-        break;
+        g_ask.until = 0;   // a new click cancels the previous request
+        if (t->screen && !t->done && strcmp(t->ph, "fork")) {   // a session publishes frames: ask for its state of now
+            snprintf(g_ask.dir, sizeof g_ask.dir, "%s", t->dir);
+            g_ask.want = __atomic_add_fetch(&t->screen->want, 1, __ATOMIC_ACQ_REL);
+            g_ask.until = dp_trace_ms() + 2000;
+            return 0;
+        }
+        return play_fallback(t);
     }
     return 0;
 }
@@ -2732,7 +2766,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                 if (!films_only && !t->cut && (ok || t->kind == K_FORK)) stack_result(&stk, t, cpu, CAMP_BOOT_RANDOM_TASKS);
                 if (is_pads(t)) collect_deep(&stk, t, SPLICES((size_t)t->movie), !SIBLING(t), &deep);   // also of a run cut short: its bytes are known now
             }
-            char st_[1160]; snprintf(st_, sizeof st_, "%s.st", t->lfr); unlink(st_); unlink(t->lfr);
+            char st_[1160]; snprintf(st_, sizeof st_, "%s.st", t->lfr); unlink(st_); unlink(t->lfr); snprintf(st_, sizeof st_, "%s.state", t->lfr); unlink(st_);
             if (ok && !is_film(t) && !(t->kind == K_FORK && getenv("DEEPEEL_AUTO_KEEP"))) gone[ngone++] = t;   // test control: the forks keep their coverage files
         }
         if (ngone) {   // the merged coverage is on disk before a child's copy of it goes
@@ -3317,6 +3351,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                     dp_livewin_point(play_hits[sel].x + play_hits[sel].w / 2, play_hits[sel].y + play_hits[sel].h / 2);
                 }
                 if (!films_only && dp_livewin_click(&x, &y) && play_select(x, y, mv, nm)) g_pl.on = 1;
+                if (!films_only && play_asked()) g_pl.on = 1;
             }
             if (win_on) {
                 const double now_ms = dp_trace_ms();
@@ -3411,7 +3446,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     save_union(&un, cb);
     if (repf) fclose(repf);
     if (snapf) fclose(snapf);
-    for (size_t i = 0; i < stk.nt; i++) if (tk[i].lfr[0]) { char st[1160]; snprintf(st, sizeof st, "%s.st", tk[i].lfr); unlink(st); unlink(tk[i].lfr); unlink(tk[i].live); }   // screens published in /dev/shm
+    for (size_t i = 0; i < stk.nt; i++) if (tk[i].lfr[0]) { char st[1160]; snprintf(st, sizeof st, "%s.st", tk[i].lfr); unlink(st); snprintf(st, sizeof st, "%s.state", tk[i].lfr); unlink(st); unlink(tk[i].lfr); unlink(tk[i].live); }   // screens published in /dev/shm
     // Keep counting human discoveries until the player returns to the completed campaign.
     if (win_on && g_pl.on && !g_stop) {
         snprintf(campaign_phase, sizeof campaign_phase, "Campaign finished");

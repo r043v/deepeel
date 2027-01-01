@@ -70,6 +70,14 @@ void core_live_frame(const DpCoreConfig *cfg, DpMachine *m, uint64_t f) {
             screen->ready = 1;
             screen->seq++;
             live_release(screen);
+            const unsigned want = __atomic_load_n(&screen->want, __ATOMIC_ACQUIRE);
+            if (want != screen->got && cfg->live_frame) {   // on a natural session path, at a frame boundary
+                char state[1120], part[1130];
+                snprintf(state, sizeof state, "%s.state", cfg->live_frame); snprintf(part, sizeof part, "%s.part", state);
+                unlink(state);
+                core_snapshot(m, part);
+                if (!rename(part, state)) { screen->state_frame = f; __atomic_store_n(&screen->got, want, __ATOMIC_RELEASE); }
+            }
             return;
         }
     }
