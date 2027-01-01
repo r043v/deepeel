@@ -1363,3 +1363,21 @@ done
 - Retours de alloc_imm et alloc_buf repérés par LR, volumes cumulés par catégorie en octets de blocs réellement réservés, en-têtes et bourrage compris. Parcours des deux régions avant et après chaque p8_gc et en fin de test, trous exclus. Contrôle du cumul avant collecte et en fin de test et du nombre de retours contre p8_gc_count. post_gc_peak est le maximum occupé en sortie de collecte, y compris les collectes de compactage. Le pic avant récupération des blocs morts ne donne pas la taille minimale du tas.
 - Celeste (0), 984 octets de pile C, marge 1 368, 27 Val sur 72 et 17 collectes dans les deux modes. Practice Mod (1), 54 Val, marge 808 en fast et 760 en precise. Fast réduit le pic après collecte de 8 576 à 6 444 octets et les collectes de 48 à 41. Le tas atteint 17 404 sur 17 408 octets sauf Practice precise qui le remplit.
 - Priorité de spécialisation à tester après analyse d’échappement, les variables capturées (UpV) représentent à elles seules 49 824 et 75 048 octets cumulés en fast. Préserver le partage des captures modifiables et la fermeture des cases. La seconde recherche dans p8_upval_find reste nécessaire si une collecte a pu modifier la liste. Aucun changement de production. Mesures émulées sans entrée, sans garantie sur les autres parcours ni sur console physique.
+
+<a id="f1a"></a>
+## 1er janvier 2027 — F1a, lecture autonome des cartouches texte
+
+Depuis deepeel 20986e1d, m0boy a483806c → 1ee2b529, femto8 f9e5097 utilisé comme témoin exécutable. Références publiques [format texte](https://pico8wiki.com/index.php?title=P8FileFormat) et [P8SCII](https://pico8wiki.com/index.php?title=P8SCII).
+
+```bash
+cmake --build output/pico8/build --target p8c m0recomp -j4
+python3 -B tests/pico8_reader.py
+python3 -B tests/pico8_text.py --p8c output/pico8/build/bin/p8c
+python3 -Bu tests/pico8_desync.py --contract-only
+ctest --test-dir output/pico8/build -R '^pico8_native_end_to_end$' --no-tests=error --output-on-failure
+```
+
+- p8c et m0recomp utilisent p8_text.c pour .p8 et .P8. Aucun repli sur erreur. Comparaison explicite via p8c --legacy-reader. Le nouveau lecteur C11 se compile seul. Le PNG et la compilation Lua utilisent encore femto8. Le lecteur ne fait partie d’aucun firmware. Réserver séparément le volume du préambule dans le tampon hôte évite de couper les sources longues.
+- reader.71be2y16 a reproduit les 48 empreintes historiques, avec les deux PNG locaux acceptés en plus. text.zkznm1ys a contrôlé les 46 cas texte, 42 images de 0x4300 octets et sources identiques aux empreintes F0c.3, trois refus reproduits et rejet volontaire du fragment truncated.p8. Sur les 41 sources compilables, les trois fichiers p8_gen.c, p8_cart.c et p8_gen_config.h sont identiques octet pour octet en fast et precise entre lecteurs, soit 246 comparaisons. Aucun changement de coût du C émis sur ces cas.
+- Test complémentaire des sections, graphismes, drapeaux, carte, effets et musique, inclusions imbriquées, glyphes, CRLF, neuf entrées invalides, absence de repli et source de 131 071 octets avec préambule. Premier essai text.7t7at7g6 interrompu par LeakSanitizer sans ptrace. Contrôles ASan et UBSan actifs avec codes de sortie distincts des refus, détection des fuites désactivée. DSY4 retrouve les fautes à la trame 302. Premier ctest bloqué par le cache PlatformIO en lecture seule, relance hors bac à sable réussie en 14,52 s.
+- Limites du périmètre validé. Corpus texte synthétique, lignes de données de largeur complète, section Lua requise, inclusions locales de confiance de fichiers Lua et cartouches texte entières, sans sélection d’onglet. Profondeur 16, lecture cumulée 1 Mio, sortie strictement inférieure à 128 Kio. Couverture des glyphes non exhaustive. Aucun flash. Suite F1b, extraire les octets des PNG indépendamment et vérifier image mémoire et flux compressé avant les deux décompresseurs.
