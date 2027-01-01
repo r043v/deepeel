@@ -63,6 +63,7 @@
 #include "../report/report.h"
 #include "../gui/livewin.h"
 #include "../gui/logpanel.h"
+#include "static_walk.h"
 #define CHILD_RSS_CAP g_child_rss_cap
 static uint64_t g_child_rss_cap = CAMP_CHILD_RSS_CAP;   // per platform: a big machine starts near the small ones' cap
 #define HUGE_STEPS "4611686018427387904"
@@ -745,6 +746,7 @@ static size_t eat_partial_file(Union *un, const char *path) {
     while (fgets(line, sizeof line, f)) {
         size_t i, n; char set[8];
         if (line[0] != '#') {
+            if (dp_cov_line_is_ram(line)) continue;
             size = 1; mode = 0;
             // Coverage v1 uses bit 5 for instruction starts. The address
             // can be a CPU address or the offset within the 16 KiB bank.
