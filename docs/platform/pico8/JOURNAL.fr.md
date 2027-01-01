@@ -1556,3 +1556,20 @@ Comparaison par fonction (callgrind) du C de `p8c` et de `p8n` sur Celeste : tou
 
 (Les comptes de `p8c` montent d'environ 600 par rapport à la tranche précédente : effacement de la pile à la collecte.) Contrôle passé : 42 cartouches et 180 comparaisons identiques, les deux Celeste identiques. L'écart restant est de l'ordre du gain de la fusion des lectures. Aucun flash.
 
+<a id="f6a3"></a>
+## 2 janvier 2027 — F6a, lectures sur place, arguments et constantes
+
+Trois causes d'écart corrigées dans `p8_emit.c` (m0boy `4b4d785c`) :
+
+- une variable capturée lue une seule fois, sans écriture ni appel entre la lecture et son usage, est nommée directement au lieu d'être copiée dans un emplacement ;
+- une valeur lue par le seul appel suivant est calculée dans la zone d'appel, sans copie intermédiaire ;
+- l'addition, la soustraction, la multiplication et l'opposé de littéraux sont calculés à la compilation, en virgule fixe.
+
+| instructions par image | `p8c` | `p8n` | rapport |
+| --- | --- | --- | --- |
+| `celeste` | 235 716 | 236 772 | 1,004 |
+| `celeste_practice_mod` | 280 079 | 283 135 | 1,011 |
+
+Contrôle passé : suite complète, 42 cartouches, 0 différence. La première version du repliement laissait un emplacement jamais écrit à une valeur repliée (une copie de phi sautée) ; les deux Celeste l'ont détectée à l'image 301 avant tout commit, et les valeurs repliées n'ont plus d'emplacement. Aucun flash.
+
+F6 exige au plus 1,0 : reste la fusion des lectures de champs, que `p8c` applique et pas encore `p8n`.
