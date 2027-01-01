@@ -717,3 +717,8 @@ masquées sur 24 bits, miroirs `$43xx`, rechargement OAM à la levée du blanc f
 (comme bsnes), fenêtre DSP-1 HiROM alignée, ExHiROM signalé par `inspect`, minuteur H/V du SA-1. Tests ciblés :
 `snes_runtime*`, `snes_fidelity`, `snes_native_end_to_end` (avant le minuteur). Restent : DSP-1B LoROM `$20-$2F`
 (à confirmer), RAM GSU de 64 Kio, TEST `$F0` du SPC700. Aucune vraie cartouche SA-1 essayée.
+
+## 0.629.0 : natif temporaire SNES
+
+La campagne construit un scout natif dès la première couverture utile et lui fait rejouer les instantanés.
+Essai : `tests/snes_scout.py` (cartouche synthétique) ; aucune cartouche réelle essayée.

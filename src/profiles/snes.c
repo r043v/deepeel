@@ -9,7 +9,7 @@ const DpPlatInfo dp_info_snes = {
     .systems = "SNES",
     .exts = " .sfc .smc .swc ",
     .infer_exts = " .sfc .smc .swc ",
-    .native_system = "snes",
+    .native_system = "snes", .scout = DP_SCOUT_EARLY,
     .bundled_reference = 1,
     .timing = 1,
     .batch = 1,

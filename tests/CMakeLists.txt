@@ -1193,6 +1193,10 @@ if(TARGET deepeel AND TARGET m0recomp)
     add_test(NAME ws_scout COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/ws_scout.py $<TARGET_FILE:deepeel>)
     set_tests_properties(ws_scout PROPERTIES TIMEOUT 900
       ENVIRONMENT "M0BOY_DIR=${M0BOY_DIR};SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
+    # SNES native scout: same loop, and native = --interp from a deepeel snapshot
+    add_test(NAME snes_scout COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/snes_scout.py $<TARGET_FILE:deepeel>)
+    set_tests_properties(snes_scout PROPERTIES TIMEOUT 900
+      ENVIRONMENT "M0BOY_DIR=${M0BOY_DIR};SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
     # a movie played by the recompiled game reports the code behind its presses
     add_test(NAME native_film COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/native_film.py $<TARGET_FILE:deepeel>)
     set_tests_properties(native_film PROPERTIES TIMEOUT 900

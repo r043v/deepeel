@@ -393,6 +393,16 @@ Les instantanés de deepeel sont ceux du pont `pcemach.c` (`PceBridgeState`, bou
 `pce_state_io` que l’hôte généré charge. Préalable au natif temporaire : faire tourner le pont sur la boucle de trame de
 `pce.c`, ou écrire la conversion dans l’hôte. Sans instantanés, un scout parti de l’allumage n’apporte presque rien.
 
+### 2027-01-01 — P6bis : SNES (0.629.0)
+
+Natif temporaire activé (`.scout = DP_SCOUT_EARLY`). `snes_pc.c` suit `m0_train.h` ; les instantanés de deepeel sont
+l'état machine de `snes_state_io` suivi de la manette du film, que le protocole conserve en queue. L'hôte reçoit aussi
+`--load-state` et `--interp`. Test `tests/snes_scout.py` (ctest `snes_scout`) sur cartouche synthétique : gestionnaire NMI
+retiré de la couverture, 7 instructions rapportées par le scout, plus aucune après reconstruction, état rendu relu par
+deepeel, empreintes d'image et de course natif = interpréteur sur 30 trames depuis un instantané. Écarts : pas
+d'essai sur cartouche réelle ni avec coprocesseur ; gain sur une campagne non mesuré. Restent sans natif temporaire :
+PC Engine, DOS, GP32.
+
 ### 2027-01-01 — CPU du superviseur avec la fenêtre (pilote vidéo factice)
 
 Environ 12 % d’un cœur sur une campagne NES. Au profil, l’essentiel est dans SDL (envoi de la texture et mise à
