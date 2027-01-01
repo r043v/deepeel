@@ -2187,6 +2187,8 @@ static int play_fallback(const Task *t) {
     else note("play: no snapshot yet for this worker\n");
     return 0;
 }
+// test control: "refused" or "fork" force the two cases a campaign cannot provoke at will
+static int play_test(const char *what) { const char *v = getenv("DEEPEEL_TEST_ASK"); return v && !strcmp(v, what); }
 static int play_asked(void) {   // 1: g_pl.origin is ready
     if (!g_ask.until) return 0;
     for (size_t i = 0; i < play_count; i++) {
@@ -2196,7 +2198,7 @@ static int play_asked(void) {   // 1: g_pl.origin is ready
         if (b && __atomic_load_n(&b->got, __ATOMIC_ACQUIRE) == g_ask.want) {
             g_ask.until = 0;
             if (snprintf(g_pl.origin, sizeof g_pl.origin, "%s.state", t->lfr) >= (int)sizeof g_pl.origin) return play_fallback(t);
-            const char *why = state_id_refusal(g_pl.origin, NULL, NULL);
+            const char *why = play_test("refused") ? "test" : state_id_refusal(g_pl.origin, NULL, NULL);
             if (why) { note("play: the worker's state of now is refused: %s\n", why); return play_fallback(t); }
             g_pl.origin_frame = b->state_frame;
             return 1;
@@ -2231,7 +2233,9 @@ static int play_select(int x, int y, const Movie *mv, size_t nm) {
         }
         g_ask.until = 0;   // a new click cancels the previous request
         g_ask.frame = 0;
-        if (t->screen && !t->done && strcmp(t->ph, "fork")) {   // a session publishes frames: ask for its state of now
+        const int forking = !t->done && (play_test("fork") || !strcmp(t->ph, "fork"));
+        if (forking) note("play: this worker follows forks, which show no image; using its latest snapshot\n");
+        if (t->screen && !t->done && !forking) {   // a session publishes frames: ask for its state of now
             snprintf(g_ask.dir, sizeof g_ask.dir, "%s", t->dir);
             g_ask.want = __atomic_add_fetch(&t->screen->want, 1, __ATOMIC_ACQ_REL);
             g_ask.until = dp_trace_ms() + 2000;

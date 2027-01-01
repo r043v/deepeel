@@ -96,6 +96,22 @@ def navigation(d):
     expect("unmarked overflow not offered", "play: 1 states of unmarked overflow directories not offered" in log, log)
 
 
+def asked(d):
+    """A click on a running session asks for its state of now: what is said when there can be none, or it is refused."""
+    for hook, said in (("refused", "play: the worker's state of now is refused: test"),
+                       ("fork", "play: this worker follows forks, which show no image; using its latest snapshot")):
+        out = os.path.join(d, "ask-" + hook)
+        with open("script", "w") as f:
+            f.write("2 tile 0\n8 key Escape\n10 close\n")
+        env = dict(os.environ, DEEPEEL_NO_TAS="1", DEEPEEL_START_WAIT="0", DEEPEEL_CAMPAIGN_SCRIPT=os.path.abspath("script"),
+                   DEEPEEL_TEST_ASK=hook, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")
+        env.pop("DISPLAY", None)
+        env.pop("WAYLAND_DISPLAY", None)
+        log = subprocess.run([exe, campaign_rom, "--out", out, "--no-build", "--no-dasm", "--time", "30", "--unbounded"],
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, timeout=90).stdout.decode(errors="replace")
+        expect("said on " + hook, said in log, log)
+
+
 with tempfile.TemporaryDirectory(dir=os.path.dirname(rom)) as d:   # the build disk: a campaign needs free space
     os.chdir(d)
     shown, log = run(d, MACHINE, [], save=True)
@@ -130,3 +146,4 @@ with tempfile.TemporaryDirectory(dir=os.path.dirname(rom)) as d:   # the build d
     expect("old state without description stays usable", shown and "not a state" not in log, log)
     if campaign_rom:
         navigation(d)
+        asked(d)
