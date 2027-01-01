@@ -9,7 +9,8 @@ import tempfile
 import wave
 
 ROOT = Path(__file__).resolve().parents[1]
-WORK = ROOT / "output/pico8"
+# Builds and captures may live on another disk.
+WORK = Path(os.environ.get("PICO8_WORK") or ROOT / "output/pico8")
 M0 = ROOT.parent / "m0boy"
 GEN = WORK / "build/bin/m0recomp"
 INPUT = "30:16:10,90:2:180,120:16:8,170:32:5,300:1:100,350:17:12,460:2:130,510:32:6"

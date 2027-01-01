@@ -1390,3 +1390,24 @@ Depuis deepeel eedc27a0, m0boy 1ee2b529 → 69a573dc. [Disposition publique des 
 - Premier passage png.znukcrwt réussi avec avertissement Pillow. Second passage png.pen5q92l sans avertissement après passage à tobytes et ajout du cas sans compression. Les 32 800 octets extraits concordent avec Pillow pour deux jeux locaux, une cartouche construite avec tous les octets et cinq rotations des filtres PNG avec IDAT fractionné. Les 17 152 octets mémoire concordent avec le témoin sur les deux jeux et la cartouche construite, dont la source brute est aussi vérifiée. Celeste version 21, préfixe 00707861727a1f54. Practice Mod version 29, préfixe 0070786186ac2635.
 - 28 refus contrôlés dont troncatures, CRC, dimensions, format, filtre, ordre des blocs, flux zlib trop court, trop long ou suivi de données. Profil accepté limité à RGBA8 non entrelacé 160 × 205, entrée au plus 1 Mio, métadonnées auxiliaires ignorées après contrôle structurel et CRC. Décompression bornée, reconstruction en place, zlib avec uncompress2 requis.
 - Module hôte compilé isolément par le test. Aucun changement de firmware ni du convertisseur livré. F1c doit décompresser les sources, intégrer le module à p8c et m0recomp et comparer au témoin. Les deux jeux utilisent pxa, prévoir un cas synthétique pour l’ancien format.
+
+<a id="f1c"></a>
+## 1er janvier 2027 — F1c, lecteur PNG par défaut
+
+Depuis deepeel 6cff075b, m0boy 69a573dc → 1a5725b2. Implémentation d’après le [format PNG public](https://pico8wiki.com/index.php?title=P8PNGFileFormat). Commandes à la racine de deepeel.
+
+```bash
+cmake --build output/pico8/build --target p8c m0recomp -j4
+python3 -B tests/pico8_code.py
+python3 -B tests/pico8_text.py --p8c output/pico8/build/bin/p8c
+python3 -B tests/pico8_png.py
+python3 -B tests/pico8_reader.py
+python3 -B tests/pico8_desync.py --contract-only
+ctest --test-dir output/pico8/build -R '^pico8_native_end_to_end$' --no-tests=error --output-on-failure
+```
+
+- p8c et m0recomp passent par les lecteurs autonomes par défaut. L’ancien lecteur reste accessible par --legacy-reader, sans repli automatique. La dépendance à femto8 demeure pour compiler le Lua et lier le témoin. Code hôte uniquement, aucun flash.
+- code.irevc_bn sous ASan et UBSan sans détection de fuites. Deux jeux locaux pxa (29 306 et 34 476 octets de source) et trois PNG synthétiques (brut, :c: avec copie, pxa avec bloc littéral et copie chevauchante). Sources et mémoire identiques au témoin. En fast et precise, 30 fichiers identiques sur 30, aucun gain ni surcoût dans le C généré. 14 flux invalides refusés par le module isolé et p8c. Premiers essais corrigés dans le banc de test, inclusion de stdint.h et indice du signe égal dans la fixture classique (51, les indices 50 et 49 produisaient respectivement + et > chez les deux lecteurs).
+- Régressions texte et PNG F1a/b vertes, 48 cas historiques reproduits, fautes DSY4 localisées à la trame 302, test de bout en bout avec cache PlatformIO accessible réussi en 13,90 s. Avertissements historiques k_inc et k_dec sur Practice Mod.
+- Validation limitée au corpus disponible, sans jeu réel au format classique. Les sources compressées contenant un NUL sont refusées pour éviter une troncature par la chaîne C. Les données brutes s’arrêtent au premier NUL. Pas de garantie de détection des modifications qui restent syntaxiquement valides. Suite F2, isoler le lexer et tester d’abord les littéraux 16.16 sur leurs frontières.
+- Reprise et revalidation le même jour par un second agent, depuis deepeel 6cff075b et m0boy 1a5725b2. Build neuf clang sans LTO (`-DM0BOY_LTO=OFF`, `-j2`) dans un dossier désigné par la nouvelle variable `PICO8_WORK` (défaut inchangé, `output/pico8`). Les six commandes ci-dessus réussissent : 30 fichiers identiques, 14 refus, 28 refus PNG, 48 cas historiques, fautes à la trame 302, bout en bout 13,88 s avec les firmwares META et Pokitto. Aucun écart avec les résultats annoncés.
