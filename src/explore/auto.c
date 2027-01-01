@@ -1484,6 +1484,23 @@ static void scout_build(Scout *sc, const char *exe, const char *rom, const char 
     if (sc->state == 1) note("%s: building a native scout (%s)\n", why, log);
 }
 
+// The scouts run a copy of the last good build, outside the build tree a rebuild empties: one that fails or is
+// stopped leaves it whole.  The copy is published by rename.
+static int scout_keep(const char *bin, const char *outdir, char *good, size_t cap) {
+    char part[1600];
+    if (snprintf(good, cap, "%s/scout.good", outdir) >= (int)cap) return 0;
+    snprintf(part, sizeof part, "%s.part", good);
+    FILE *in = fopen(bin, "rb"), *out = in ? fopen(part, "wb") : NULL;
+    int ok = out != NULL;
+    char buf[65536];
+    for (size_t n; ok && (n = fread(buf, 1, sizeof buf, in)); ) ok = fwrite(buf, 1, n, out) == n;
+    if (in) { ok = ok && !ferror(in); fclose(in); }
+    if (out) ok = !fclose(out) && ok;
+    if (ok) ok = !chmod(part, 0755) && !rename(part, good);
+    if (!ok) unlink(part);
+    return ok;
+}
+
 static void scout_poll(Scout *sc, const char *outdir) {
     int st;
     if (sc->state != 1 || waitpid(sc->build, &st, WNOHANG) != sc->build) return;
@@ -1491,7 +1508,11 @@ static void scout_poll(Scout *sc, const char *outdir) {
     char path[1200]; snprintf(path, sizeof path, "%s/scout/program", outdir);
     FILE *f = WIFEXITED(st) && !WEXITSTATUS(st) ? fopen(path, "r") : NULL;
     if (f) {
-        if (fgets(sc->bin, sizeof sc->bin, f) && !access(sc->bin, X_OK)) sc->state = 2;
+        char built[sizeof sc->bin], good[sizeof sc->bin];
+        if (fgets(built, sizeof built, f) && !access(built, X_OK)) {
+            snprintf(sc->bin, sizeof sc->bin, "%s", scout_keep(built, outdir, good, sizeof good) ? good : built);
+            sc->state = 2;
+        }
         fclose(f);
     } else if (sc->bin[0] && !access(sc->bin, X_OK)) sc->state = 2;   // a rebuild that failed: the previous one plays on
     sc->failed = sc->state < 0;

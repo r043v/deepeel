@@ -3,6 +3,12 @@
 Notes communes à plusieurs plateformes, de la plus ancienne à la plus récente. Les notes propres à une plateforme vont dans
 `platform/<plateforme>/JOURNAL.fr.md`. Les chiffres sont des observations de l'outil, pas des mesures de matériel.
 
+## 2027-01-01 — le dernier natif valide survit à une reconstruction
+
+Chaque reconstruction du scout vide `scout/project/build` : le repli « le binaire précédent continue » n’avait donc
+plus de binaire. Après chaque construction réussie, le superviseur en garde une copie (`scout.good`) dans le dossier
+de sortie et lance les scouts depuis elle.
+
 ## 2027-01-01 — Play part de l’état présent du worker
 
 Un clic sur une tuile dont la session publie ses images demande l’état au worker, qui l’écrit à son image suivante
