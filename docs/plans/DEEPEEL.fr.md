@@ -393,6 +393,12 @@ Les instantanés de deepeel sont ceux du pont `pcemach.c` (`PceBridgeState`, bou
 `pce_state_io` que l’hôte généré charge. Préalable au natif temporaire : faire tourner le pont sur la boucle de trame de
 `pce.c`, ou écrire la conversion dans l’hôte. Sans instantanés, un scout parti de l’allumage n’apporte presque rien.
 
+### 2027-01-01 — CPU du superviseur avec la fenêtre (pilote vidéo factice)
+
+Environ 12 % d’un cœur sur une campagne NES. Au profil, l’essentiel est dans SDL (envoi de la texture et mise à
+l’échelle en logiciel) et `memcpy`. Deux essais sans effet mesurable, annulés : dessin plafonné à 30 Hz ; image
+identique non représentée (la toile change à chaque pas). À remesurer sur un pilote GPU avant tout travail Vulkan.
+
 ### 2026-12-31 — Audit des performances de l'exploration
 
 Profil par plateforme (`--jobs 1`). Faits : NES, PCE, Mega Drive, NGP, GBA, Neo Geo (mesures dans
