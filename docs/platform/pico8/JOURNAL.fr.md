@@ -1289,3 +1289,23 @@ cmp "$(head -1 output/pico8/meta-run1.log)/sizes.csv" "$(head -1 output/pico8/me
 - Celeste fast 212 224 contre 168 840 octets en précis (+43 384), RAM 30 416 dans les deux cas. Practice Mod 229 432 contre 186 388 (+43 044), RAM 30 608. Marge statique minimale sur ces deux jeux de 16 328 en flash et 2 160 en RAM. Deux sites d’appel à p8_gen_callbacks dans le désassemblage de Celeste fast malgré la définition vide.
 - Les deux modes dépassent la RAM de 14 144 octets pour spr, sspr et writes, de 21 568 pour mem. Les cartes montrent 17 152 octets de p8_cart mutable, plus 7 424 de mem_ram pour mem. Piste de spécialisation, borner les écritures prouvées et conserver en flash les zones immuables, en respectant les alias entre carte, sprites et accès mémoire. Ne pas diminuer le tas pour masquer les dépassements.
 - meta.oybmigtl et meta.ra790zav, deux CSV identiques sur 82 lignes de données, 74 binaires identiques octet par octet. Aucun symbole des compteurs ou des identités de capture détecté par arm-none-eabi-nm. F0c.4b validée pour la mesure de liaison, aucun flash ni essai matériel. Suite F0c.4c, séparer logique et rendu sur hôte.
+
+<a id="f0c4c"></a>
+## 1er janvier 2027 — F0c.4c, coût des rappels sur hôte
+
+Deepeel bf35c7cc avec sondes locales, m0boy 73f17d82, femto8 f9e5097. Depuis deepeel, mêmes projets et compteur Linux qu’en F0c.4a.
+
+```bash
+python3 -Bu tools/pico8_cost.py --phases output/pico8/f0c.0dn_qv09 output/pico8/synthetic.c6vwrtok >output/pico8/phases.log 2>&1
+d=$(head -1 output/pico8/phases.log)
+python3 -B tests/pico8_phases.py "$d"
+python3 -B tools/pico8_cost_csv.py "$d/results.json" >docs/platform/pico8/F0-phases.csv
+python3 -B tools/pico8_cost_csv.py output/pico8/cost.llc0_bdz/results.json | cmp - docs/platform/pico8/F0-instructions.csv
+python3 -Bu tests/pico8_desync.py --contract-only
+```
+
+- [Table des instructions par image](F0-phases.csv), mêmes statistiques que F0c.4a. Copie instrumentée de p8main.c dans le seul banc. update et draw incluent la sélection du rappel, le test nil, les reprises et tout le travail effectué dans ce rappel, y compris le dessin dans update. other est le reste de p8_frame calculé avant agrégation, dont entrées, GC intertrame, reprise du programme principal, initialisation en cours de jeu et frais de mesure. Le démarrage avant la première trame reste exclu. Une sortie par run() ferme la mesure avant boot(), chemin non couvert par les trois tests ciblés.
+- Contrôle phases réussi sur les trois répétitions des deux modes. Première image déjà présentée, puis cycle update seul, les deux rappels, draw seul. explicit reste entièrement dans other et callbacks paie la sélection même sans fonction de mise à jour. Contrat sans sondes réussi avec fautes à 302. CSV F0c.4a reproduit à l’identique depuis son JSON.
+- cost.6ltzz8gu, 270 captures, 321 300 trames, 45 scénarios, dix domaines identiques aux références de chaque mode via deepeel desync. Sur les trois scénarios réels, la ventilation ajoute environ 214 instructions par image à game. Conserver F0c.4a pour les totaux, surtout pour les rappels courts.
+- En fast, draw représente 78 % de game sur Celeste varied, 72 % sur held et 81 % sur Practice Mod. Sur held, 208 488 instructions de dessin contre 264 342 en précis. À l’inverse, sur la trame 28 350, pic de game fast, update consomme environ 1,80 million sur 2,11 millions. Cibler les sites de draw pour le débit moyen et les appels et allocations de update pour les pointes. Étudier la suppression de la sélection update60 et des appels vides quand leur absence est prouvée, en préservant les suspensions et les changements dynamiques de rappel.
+- Aucun changement au binaire livré, aucun flash. Suite F0c.4d, isoler conversion et transfert sur META, puis pics mémoire avant F1.

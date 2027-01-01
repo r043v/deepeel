@@ -25,4 +25,24 @@ static void start_counter(void) {
 }
 
 #define MEASURE(name, call) do { uint64_t begin = ticks(); call; name = ticks() - begin; } while (0)
+#ifdef P8_COUNT_PHASES
+static int active;
+static uint64_t since;
+static unsigned long long costs[3];
+void phase_begin(int id) {
+    if (active) fail("nested callback");
+    active = id;
+    since = ticks();
+}
+void phase_end(void) {
+    if (active) costs[active] += ticks() - since;
+    active = 0;
+}
+#define REPORT() do { \
+    if (active) fail("unfinished callback"); \
+    printf("%u %llu %llu %llu %llu %llu\n", frame, game_cost, audio_cost, gc_cost, costs[1], costs[2]); \
+    costs[1] = costs[2] = 0; \
+} while (0)
+#else
 #define REPORT() printf("%u %llu %llu %llu\n", frame, game_cost, audio_cost, gc_cost)
+#endif

@@ -8,7 +8,8 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 TOOLS = ROOT / "tools/pico8"
 
-def build(folder, project, femto, lib, *, profile=False, gc_stress=False, frame_wrapper=None, instructions=False):
+def build(folder, project, femto, lib, *, profile=False, gc_stress=False,
+          frame_wrapper=None, instructions=False, phases=False):
     exe = folder / "capture"
     cmd = ["cc", "-O0" if femto else "-O2", "-std=gnu11", "-I", ROOT / "desync/include",
            "-I", project / "host", TOOLS / "capture.c"]
@@ -29,6 +30,23 @@ def build(folder, project, femto, lib, *, profile=False, gc_stress=False, frame_
             raise ValueError("regenerate this project with a p8c that emits capture identities")
         cmd.extend(["-I", TOOLS])
         unit = folder / "functions.c"
+        main = src / "p8main.c"
+        if phases:
+            cmd.append("-DP8_COUNT_PHASES")
+            instructions = True
+            code = main.read_text()
+            # Close interrupted callbacks before boot() on a run() longjmp.
+            for anchor, replacement in (
+                ("call_cb(p8_fps == 60 ? p8_cb_update60 : p8_cb_update);",
+                 "phase_begin(1); {} phase_end();"),
+                ("call_cb(p8_cb_draw);", "phase_begin(2); {} phase_end();"),
+                ("if (setjmp(restart_point)) {", "{} phase_end();"),
+            ):
+                if code.count(anchor) != 1:
+                    raise ValueError(f"unexpected p8main.c at {anchor}")
+                code = code.replace(anchor, replacement.format(anchor))
+            main = folder / "phases.c"
+            main.write_text("void phase_begin(int); void phase_end(void);\n" + code)
         if instructions:
             cmd.append("-DP8_COUNT_INSTRUCTIONS")
         if gc_stress:
@@ -92,7 +110,7 @@ __attribute__((destructor)) static void report_sites(void) {
 }
 ''')
         cmd.extend(["-DP8_HEAP_BYTES=65536", "-DP8_STACK_VALS=4096", "-I", src, unit])
-        cmd.extend(src / f"{stem}.c" for stem in ("p8gfx", "p8lib", "p8main", "p8_audio", "p8_cart"))
+        cmd.extend([src / "p8gfx.c", src / "p8lib.c", main, src / "p8_audio.c", src / "p8_cart.c"])
     subprocess.run([*cmd, lib, "-lzstd", "-pthread", "-lm", "-o", exe], check=True)
     return exe
 

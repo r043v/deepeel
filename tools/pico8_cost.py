@@ -13,13 +13,13 @@ from pico8_capture import build
 from pico8_compare import verify
 
 
-def measure(out, folder, cases):
+def measure(out, folder, cases, phases):
     binaries = {}
     for mode in ("fast", "precise"):
         dest = out / folder.name / mode
         dest.mkdir(parents=True)
         binaries[mode] = build(dest, folder / mode / "game", None,
-                               ROOT / "build/desync/libdsy4.a", instructions=True)
+                               ROOT / "build/desync/libdsy4.a", instructions=True, phases=phases)
     results = []
     for case, frames, inputs, hashes in cases:
         runs = {mode: [] for mode in binaries}
@@ -37,16 +37,24 @@ def measure(out, folder, cases):
                 verify(ROOT / "build/deepeel", ref, trace, frames)
                 trace.unlink()
                 rows = [list(map(int, line.split())) for line in counts.read_text().splitlines()]
-                if len(rows) != frames or any(len(r) != 4 or r[0] != i or min(r[1:3]) <= 0
+                if len(rows) != frames or any(len(r) != (6 if phases else 4) or r[0] != i
+                                               or sum(r[4:]) > r[1] or min(r) < 0
+                                               or min(r[1:3]) <= 0
                                                or bool(r[3]) != (i % 10 == 0)
                                                for i, r in enumerate(rows, 1)):
                     raise ValueError(f"bad counters {counts}")
+                if phases:
+                    for r in rows:
+                        r.append(r[1] - sum(r[4:]))
                 runs[mode].append(rows)
         for mode, samples in runs.items():
             row = dict(cart=folder.name, case=case, mode=mode, frames=frames, inputs=inputs,
                        binary=digest(binaries[mode]), trace=hashes[mode])
-            for i, key in enumerate(("total", "game", "audio", "gc")):
-                values = [[r[i] if i else sum(r[1:]) for r in run] for run in samples]
+            keys = ["total", "game", "audio", "gc"]
+            if phases:
+                keys.extend(["update", "draw", "other"])
+            for i, key in enumerate(keys):
+                values = [[r[i] if i else sum(r[1:4]) for r in run] for run in samples]
                 averages = [mean(run) for run in values]
                 typical = list(map(median, zip(*values)))
                 row[key] = dict(mean=median(averages), spread=max(averages)-min(averages),
@@ -60,6 +68,7 @@ def measure(out, folder, cases):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("corpus", nargs="+", type=Path)
+    parser.add_argument("--phases", action="store_true", help="split game into update, draw and remainder")
     args = parser.parse_args()
     for key in list(os.environ):
         if key.startswith(("P8_", "DEEPEEL_DSY_")):
@@ -81,7 +90,7 @@ def main():
     out = Path(tempfile.mkdtemp(prefix="cost.", dir=WORK))
     print(out, flush=True)
     with ThreadPoolExecutor(max_workers=8) as pool:
-        tasks = [pool.submit(measure, out, p, [(*k, v) for k, v in cases.items()])
+        tasks = [pool.submit(measure, out, p, [(*k, v) for k, v in cases.items()], args.phases)
                  for p, cases in jobs.items()]
         results = [r for t in tasks for r in t.result()]
     (out / "results.json").write_text(json.dumps(results, indent=2) + "\n")

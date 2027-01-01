@@ -7,10 +7,12 @@ import sys
 
 def export(path, stream):
     writer = csv.writer(stream, lineterminator="\n")
-    columns = [(key, stat) for key in ("game", "audio", "gc", "total")
+    rows = json.loads(path.read_text())
+    keys = ("update", "draw", "other", "game") if "update" in rows[0] else ("game", "audio", "gc", "total")
+    columns = [(key, stat) for key in keys
                for stat in ("mean", "spread", "median", "peak", "frame", "worst")]
     writer.writerow(["cart", "case", "mode", "frames", *(f"{k}_{s}" for k, s in columns)])
-    for row in json.loads(path.read_text()):
+    for row in rows:
         writer.writerow([row["cart"], row["case"], row["mode"], row["frames"],
                          *(round(row[k][s], 2) for k, s in columns)])
 
