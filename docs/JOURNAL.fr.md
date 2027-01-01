@@ -3,6 +3,11 @@
 Notes communes à plusieurs plateformes, de la plus ancienne à la plus récente. Les notes propres à une plateforme vont dans
 `platform/<plateforme>/JOURNAL.fr.md`. Les chiffres sont des observations de l'outil, pas des mesures de matériel.
 
+## 2027-01-01 — Carte de couverture : grandes ROM dans une petite case
+
+Avec une ROM de 4 Mio ou plus et une case d'environ 100 pixels, les carrés de la carte débordaient sur les voisins.
+Un carré regroupe maintenant davantage d'octets tant que la banque ne tient pas. Test : `covmap_rects`.
+
 ## 2027-01-01 — Campagne sous ThreadSanitizer
 
 Une campagne Mega Drive de 40 s sous TSan signale trois courses entre le fil qui dessine la carte et la fusion (octets de

@@ -155,7 +155,7 @@ est construit dès qu'il y a du code et reconstruit quand la couverture grandit 
 
 - [ ] Extraire modèle de vue, calcul de rectangles, textes et commandes de dessin de auto.c. Garder un seul propriétaire SDL pour événements, clavier, manettes, plein écran, filtres, instantané et rejeu. Garder la sortie sans interface.
 - [ ] Calculer la grille à partir de la surface physique et du contenu visible, stabiliser les emplacements par identité et réduire après temporisation. Séparer cadence du texte, de la carte et des images. Ajouter navigation au clavier, survol, détail épinglé, légende accessible sans dépendre de la couleur. (2027-01-01 : navigation au clavier faite — flèches ou Tab choisissent une tuile, la ligne de survol suit, Entrée ouvre Play. Restent grille, cadences, détail épinglé, légende.)
-- [ ] Sortie — tests de rectangles et de coordonnées inverses sur toute la matrice, lecture de la dernière banque partielle, statistiques de carte et rapport accordées sur la même révision.
+- [ ] Sortie — tests de rectangles et de coordonnées inverses sur toute la matrice, lecture de la dernière banque partielle, statistiques de carte et rapport accordées sur la même révision. (2027-01-01 : `covmap_rects` couvre la carte — 10 tailles de ROM dont banque partielle × 7 cases, rectangles dans la case, largeur annoncée, dernier octet dessiné — et a trouvé le débordement des grandes ROM dans les petites cases, corrigé. Restent les coordonnées inverses et l’accord de révision avec le rapport.)
 
 #### P2c et P2d — Play et prise en main
 
