@@ -223,11 +223,43 @@ def check(folder, name, source, cases, stress):
     return failures
 
 
+def cost(folder, name, source, cases):
+    """Mean game instructions per frame of precise p8c, specialized p8c and p8n."""
+    folder.mkdir()
+    png = not isinstance(source, str) and source.name.endswith(".png")
+    cart = folder / (name + (".p8.png" if png else ".p8"))
+    cart.write_text(source) if isinstance(source, str) else shutil.copy(source, cart)
+    precise, new = projects(folder, cart)
+    fast = folder / "fast/game"
+    fast.parent.mkdir()
+    quiet([GEN, cart, "--target", "desktop", "-o", fast], cwd=fast.parent)
+    lib, deepeel = ROOT / "build/desync/libdsy4.a", ROOT / "build/deepeel"
+    exes = {}
+    for side, project in (("precise", precise), ("fast", fast), ("new", new)):
+        work = project.parent / "count"
+        work.mkdir()
+        exes[side] = build(work, project, None, lib, instructions=True, opaque_frames=True)
+    for case, frames, inputs in cases:
+        means = {}
+        for side, exe in exes.items():
+            trace = folder / f"{side}.dsy"
+            out = quiet([exe, cart, trace, str(frames), inputs, "0"], cwd=folder)
+            rows = [line.split() for line in out.splitlines()]
+            rows = [r for r in rows if len(r) == 4 and all(w.isdigit() for w in r)]
+            if len(rows) != frames:
+                raise ValueError(f"{side}: {len(rows)} counter rows for {frames} frames")
+            means[side] = sum(int(r[1]) for r in rows) / frames
+        verify(deepeel, folder / "precise.dsy", folder / "new.dsy", frames)
+        print(f"cost {name}/{case} precise {means['precise']:.0f} fast {means['fast']:.0f} "
+              f"new {means['new']:.0f} new/fast {means['new'] / means['fast']:.3f}", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("names", nargs="*", help="F0 scenarios to run (default: all)")
     parser.add_argument("--cart", type=Path, action="append", default=[], help="a local cartridge")
     parser.add_argument("--no-stress", action="store_true")
+    parser.add_argument("--cost", action="store_true", help="count instructions instead")
     args = parser.parse_args()
     for key in list(os.environ):
         if key.startswith(("P8_", "DEEPEEL_DSY_")):
@@ -241,7 +273,10 @@ def main():
     failures = []
     for name, source, cases in todo:
         try:
-            failures += check(out / name, name, source, cases, not args.no_stress)
+            if args.cost:
+                cost(out / name, name, source, cases)
+            else:
+                failures += check(out / name, name, source, cases, not args.no_stress)
         except (ValueError, subprocess.SubprocessError) as exc:
             failures.append(name)
             print("FAIL", name, exc, flush=True)

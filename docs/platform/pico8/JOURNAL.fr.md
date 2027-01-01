@@ -1511,3 +1511,32 @@ Enrichissement de l'outil : `tools/pico8_compare.py` décode le bloc `logic` d'u
 Scénarios ajoutés pour les limites de F4b : métaméthodes qui modifient les variables de l'appelant, retours et arguments multiples, cellules neuves en boucle ; coroutines suspendues dans des boucles, des appels et des métaméthodes ; `_ENV` manipulé.
 
 Limites : les appels terminaux sont un appel suivi d'un retour, comme dans `p8c` (la récursion terminale profonde déborde, ce que le vrai PICO-8 ne fait pas) ; la taille des cadres diffère de Lua, donc la profondeur au débordement de pile ; les concaténations en chaîne sont binaires ; `~` unaire, refusé par `p8c`, est accepté et n'est donc pas comparé. Pendant la recherche du nom des opérations binaires, quelques lignes de `lparser.c`/`lcode.c` de femto8 ont été affichées par une recherche textuelle, contre la règle d'écriture ; aucun code n'en a été repris et ces sources n'ont pas été rouvertes. Aucun changement de firmware, aucun flash.
+
+<a id="f6a1"></a>
+## 1er janvier 2027 — F6a, première tranche : champs à emplacement
+
+Mesure préalable (instructions de jeu par image, Linux, Celeste, scénario `varied`, 600 images). Chaque spécialisation de `p8c` désactivée à son tour, par une modification temporaire non commitée :
+
+| `p8c` | instructions par image |
+| --- | --- |
+| complet | 235 108 |
+| sans fusion des lectures | 238 767 |
+| sans enregistrements (et donc sans méthodes) | 307 066 |
+| sans méthodes | 234 262 |
+| sans filtres de boucle | 235 108 |
+| tout désactivé (`--precise`) | 311 079 |
+
+Les enregistrements à emplacements fixes portent donc presque tout l'écart ; la désactivation des seuls registres numériques ne change pas ce compte de façon sensible, et les méthodes précompilées coûtent ici plus qu'elles ne rapportent.
+
+`p8_emit.c` crée maintenant un enregistrement pour toute table à laquelle sa fonction affecte au moins deux clés constantes, avec un emplacement par nom commun à toutes les formes, et lit et écrit ces champs en indiquant leur emplacement (aucune forme quand la cartouche manipule `_ENV`, comme `p8c`). La représentation SSA suit la table directement ou par sa cellule capturée.
+
+| instructions par image | `p8c --precise` | `p8c` | `p8n` avant | `p8n` après |
+| --- | --- | --- | --- | --- |
+| `celeste` | 311 079 | 235 108 | 318 624 | 245 519 (1,044 × `p8c`) |
+| `celeste_practice_mod` | 359 850 | 279 333 | 368 751 | 291 453 (1,043 × `p8c`) |
+
+Reproduction : `python3 -B tests/pico8_emit.py --cost [noms…] [--cart fichier]`, qui compte les instructions des trois variantes et vérifie que `p8n` garde les traces du C précis.
+
+Défaut du runtime partagé trouvé par cette suite : le C précis de `p8c` sous ramasse-miettes forcé plantait environ six fois sur quarante (scénario `seed1`). Un registre situé au-dessus de la base d'un appel gardait une référence à une chaîne ; la collecte faite pendant l'appel la libérait, puis la collecte suivante, sommet remonté, suivait la référence pendante. `p8_gc` efface désormais la pile au-dessus du sommet (`p8rt.c`), comme Lua ; soixante exécutions instrumentées n'échouent plus. Le correctif change le firmware, y compris avec l'ancienne chaîne : flash et mesure à faire avec la fin de F6.
+
+Contrôle passé : suite complète (42 cartouches, 180 comparaisons) et les deux Celeste identiques. Reste pour F6a : fusion des lectures (environ 1,5 % sur `p8c`), sites de profil `pico8_sites`, puis l'écart résiduel de 4 %. Aucun flash à cette étape.
