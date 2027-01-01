@@ -3420,3 +3420,5 @@ chargement F9, le changement d'état et l'arrêt restent servis en pause. La tou
 son fichier de manette, sans fenêtre).
 
 2027-01-01 : pendant une campagne, la sauvegarde rapide du joueur (F5) est copiée dans `play/seed-*.state` et ajoutée à la pile (tirages et fourches). Compilé, tests `stack_targets`, `campaign_accounting`, `play_record` et `play_pause` passés ; le chemin avec un joueur n’a pas été essayé.
+
+2027-01-01 : fusions de couverture du superviseur vectorisées (blocs de 64 octets, replis sans écriture conditionnelle, `HIT1` lu par blocs sans allocation). Campagne Mega Drive de 90 s sous `perf` : temps propre de `merge_flags_unlocked` de 26 % à 7 % des échantillons du superviseur, total de 39 % à 21 % (observations de l'outil).

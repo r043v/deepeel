@@ -540,7 +540,7 @@ static void prof_save(const char *outdir) {
     if (plat->profile_opt && snprintf(p, sizeof p, "%s/coverage.%s", outdir, plat->profile_ext) < (int)sizeof p) dp_profile_save(g_prof, p, plat->id, plat->profile_ext);
 }
 // Folds `l` flag bytes `src` into the union at offset `o`; returns the bytes that get their first evidence other than forced execution.
-// Eight bytes at a time: a word with nothing new is skipped.
+// Sixty-four bytes at a time: a block with nothing new is skipped.
 static inline int or_flag(Union *un, uint8_t *u, uint8_t src) {
     const int fresh = (src & ~DP_CORE_FORCED) && !(*u & ~DP_CORE_FORCED);
     if (fresh) { if (src & DP_CORE_NATURAL) un->code_new++; else un->data_new++; }
@@ -549,15 +549,21 @@ static inline int or_flag(Union *un, uint8_t *u, uint8_t src) {
 }
 static size_t or_flags(Union *un, size_t o, const uint8_t *src, size_t l) {
     size_t added = 0, i = 0; uint8_t *u = un->u + o;
-    for (; i + 8 <= l; i += 8) {
-        uint64_t bw, uw; memcpy(&bw, src + i, 8); memcpy(&uw, u + i, 8);
-        if (!(bw & ~uw)) continue;
-        for (size_t k = i; k < i + 8; k++) added += or_flag(un, u + k, src[k]);
+    for (; i + 64 <= l; i += 64) {   // most blocks bring nothing: one vector test for each
+        uint64_t bw[8], uw[8], any = 0; memcpy(bw, src + i, 64); memcpy(uw, u + i, 64);
+        for (int k = 0; k < 8; k++) any |= bw[k] & ~uw[k];
+        if (!any) continue;
+        for (size_t k = i; k < i + 64; k++) added += or_flag(un, u + k, src[k]);
     }
     for (; i < l; i++) added += or_flag(un, u + i, src[i]);
     return added;
 }
 static unsigned g_merge_rejected;   // coverage files present but refused or cut short (under g_merge_mu)
+// The section folds, written without conditional stores so that they vectorise: a finished child's file is the size of
+// the ROM several times over, and this is the supervisor's hottest loop.
+static void fold_first(uint8_t *restrict d, const uint8_t *restrict s, size_t n) { for (size_t i = 0; i < n; i++) d[i] |= (uint8_t)(s[i] & -(d[i] == 0)); }
+static void fold_or(uint8_t *restrict d, const uint8_t *restrict s, size_t n) { for (size_t i = 0; i < n; i++) d[i] |= s[i]; }
+static void fold_max(uint32_t *restrict d, const uint32_t *restrict s, size_t n) { for (size_t i = 0; i < n; i++) d[i] = s[i] > d[i] ? s[i] : d[i]; }
 static size_t merge_flags_unlocked(Union *un, const char *path) {   // header "COV1" + size, one flag byte per ROM index, then optional sections
     FILE *f = dp_zopen(path, "rb"); uint32_t hd[2];
     if (!f) return 0;
@@ -600,18 +606,22 @@ static size_t merge_flags_unlocked(Union *un, const char *path) {   // header "C
             if (sh[0] == 0x314E4957u) {   // "WIN1": CPU windows, a union
                 if (!un->win) un->win = calloc(un->n, 1);
                 if (fread(b, 1, un->n, f) != un->n) break;
-                if (un->win) for (size_t i = 0; i < un->n; i++) un->win[i] |= b[i];
+                if (un->win) fold_or(un->win, b, un->n);
                 continue;
             }
-            if (dst) { if (fread(b, 1, un->n, f) != un->n) break; for (size_t i = 0; i < un->n; i++) if (!dst[i]) dst[i] = b[i]; continue; }
+            if (dst) { if (fread(b, 1, un->n, f) != un->n) break; fold_first(dst, b, un->n); continue; }
             if (sh[0] == 0x31544948u || sh[0] == 0x31544448u) {   // "HIT1" / "HDT1": execution hits per ROM index, the heat of the map; the maximum of the children wins
-                uint32_t *hb = malloc(un->n * sizeof *hb);
-                if (!hb) break;
-                if (fread(hb, sizeof *hb, un->n, f) != un->n) { free(hb); break; }
                 uint32_t **heat = sh[0] == 0x31544948u ? &un->hit : &un->dhit;
                 if (!*heat) *heat = calloc(un->n, sizeof **heat);
-                if (*heat) for (size_t i = 0; i < un->n; i++) if (hb[i] > (*heat)[i]) (*heat)[i] = hb[i];
-                free(hb); continue;
+                if (!*heat) break;
+                size_t at = 0;
+                for (uint32_t hb[4096]; at < un->n; ) {
+                    const size_t part = un->n - at < 4096 ? un->n - at : 4096;
+                    if (fread(hb, sizeof *hb, part, f) != part) break;
+                    fold_max(*heat + at, hb, part); at += part;
+                }
+                if (at < un->n) break;
+                continue;
             }
             long skip = sh[0] == 0x31524353u ? 4l * (long)un->n : (long)un->n;   // SCR1, HIT1 are words
             if (fseek(f, skip, SEEK_CUR)) break;
