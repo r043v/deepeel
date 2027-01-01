@@ -25,7 +25,7 @@ typedef struct {
     uint8_t *cart;
     size_t cart_size;
     uint8_t bios[8192];
-    int has_bios;
+    int has_bios, index_bios;
     const DpObservers *obs;
     void *user;
     uint8_t *image;
@@ -83,7 +83,7 @@ static int64_t vx_rom_index(DpMachine *m, uint32_t a) {
     const VxWrap *w = m->impl;
     a &= 0xffffu;
     if (a < w->cart_size) return (int64_t)a;
-    if (w->has_bios && a >= 0xe000u) return (int64_t)a;
+    if (w->index_bios && a >= 0xe000u) return (int64_t)a;
     return -1;
 }
 
@@ -322,12 +322,15 @@ DpMachine *dp_machine_vectrex(const uint8_t *cart, size_t size, const uint8_t *b
     w->v.fast_boot = 0;
     vx_rebind(w);
 
-    /* Indexed image: the cartridge at 0, the system ROM at E000. */
-    size_t img_size = w->has_bios ? 0x10000u : (size > 0x8000u ? 0x8000u : size);
+    /* Indexed image: the cartridge at 0, the system ROM at E000.  A campaign counts the cartridge alone
+     * (DEEPEEL_CART_INDEX): its union, seeds and reports are all the size of the file. */
+    if (getenv("DEEPEEL_CART_INDEX")) w->index_bios = 0;
+    else w->index_bios = w->has_bios;
+    size_t img_size = w->index_bios ? 0x10000u : (size > 0x8000u ? 0x8000u : size);
     w->image = calloc(img_size, 1);
     if (w->image) {
         memcpy(w->image, w->cart, size);
-        if (w->has_bios) memcpy(w->image + 0xe000u, w->bios, 8192);
+        if (w->index_bios) memcpy(w->image + 0xe000u, w->bios, 8192);
         w->image_size = img_size;
     }
 

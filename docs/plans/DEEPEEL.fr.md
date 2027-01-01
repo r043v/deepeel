@@ -381,6 +381,12 @@ par ligne (`line`, `line_left`, `line_budget`, horloges VCE) ; `pce_state_io` du
 mi-trame : non fait, et ce n'est pas une impossibilité. Reste possible sans conversion : le natif qui rejoue un
 film depuis le début (apport de couverture seul).
 
+### 2027-01-01 — P6bis : Vectrex
+
+Natif temporaire activé (`vectrex_host.c` suit `m0_train.h`, instantanés = état machine seul). Justesse : empreintes
+natif = interpréteur sur 3 000 trames. En route : la campagne avec BIOS comptait 0 % (tailles d'index différentes),
+corrigé. Restent sans natif temporaire : PC Engine, SNES, DOS, GP32.
+
 ### 2026-12-31 — Audit des performances de l'exploration
 
 Profil par plateforme (`--jobs 1`). Faits : NES, PCE, Mega Drive, NGP, GBA, Neo Geo (mesures dans

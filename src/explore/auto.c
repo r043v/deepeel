@@ -2475,6 +2475,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
         struct stat sb;
         if (!stat(rom, &sb) && S_ISREG(sb.st_mode) && sb.st_size > 0) rom_size = (size_t)sb.st_size;
     }
+    if (!strcmp(platform, "vectrex")) setenv("DEEPEEL_CART_INDEX", "1", 1);
     signal(SIGINT, on_int); signal(SIGTERM, on_int);
     long ncpu = sysconf(_SC_NPROCESSORS_ONLN); if (ncpu < 1) ncpu = 1;
     long cap = ncpu > CAMP_SPARE_CPUS ? ncpu - CAMP_SPARE_CPUS : 1;   // one worker per core, all at the lowest priority

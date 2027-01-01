@@ -8,6 +8,7 @@ const DpPlatInfo dp_info_vectrex = {
     .exts = " .vec ",
     .infer_exts = " .vec ",
     .native_system = "vectrex",
+    .scout = DP_SCOUT_EARLY,
     .explore = { .visits = 200000, .path_steps = 200000, .total = 40000000ull },
 };
 

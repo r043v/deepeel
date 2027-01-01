@@ -3,6 +3,17 @@
 Notes communes à plusieurs plateformes, de la plus ancienne à la plus récente. Les notes propres à une plateforme vont dans
 `platform/<plateforme>/JOURNAL.fr.md`. Les chiffres sont des observations de l'outil, pas des mesures de matériel.
 
+## 2027-01-01 — campagne Vectrex : plus à 0 % avec un BIOS, et natif temporaire
+
+Avec `--bios`, le noyau indexait 64 Kio (cartouche puis BIOS à `E000`) alors que la campagne compte la taille du
+fichier : la couverture de chaque worker et de chaque inférence était refusée en entier (Berzerk : 0 % pendant toute
+la campagne). Une campagne n'indexe plus que la cartouche ; l'exploration seule est inchangée. Conséquence : la
+couverture du BIOS n'est pas comptée par la campagne.
+
+Le Vectrex reçoit le natif temporaire (profil `.scout`, protocole `m0_train.h` dans son hôte PC de m0boy).
+Observations sur Berzerk, 90 s : 75 % du code et 20 % de données, natif construit, +3 octets. Justesse : natif contre
+`--interp`, 3 000 trames avec entrées, empreintes des traits, de la RAM et des registres identiques.
+
 ## 2027-01-01 — carte et rapport finaux sur la même révision
 
 Quand le joueur ajoutait des octets après le rapport, celui-ci était refait mais pas la carte PNG. Les deux sont

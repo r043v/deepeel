@@ -2969,12 +2969,13 @@ static int cmd_vectrex(int argc, char **argv) {
     uint32_t epc = 0;
     if (entry_arg) epc = (uint32_t)strtoul(entry_arg, NULL, 0);
     if (epc) m->set_pc(m, epc);
-    size_t img_size = bios ? 0x10000u : size;
+    const int index_bios = bios && !getenv("DEEPEEL_CART_INDEX");   // a campaign counts the cartridge alone
+    size_t img_size = index_bios ? 0x10000u : size;
     uint8_t *image = calloc(1, img_size);
     if (!image) { m->close(m); free(cart); free(bios); return 1; }
     size_t copy = size < 0x8000u ? size : 0x8000u;
-    memcpy(image, cart, copy);
-    if (bios) memcpy(image + 0x10000u - bsize, bios, bsize);
+    memcpy(image, cart, copy < img_size ? copy : img_size);
+    if (index_bios) memcpy(image + 0x10000u - bsize, bios, bsize);
     cfg.rom_image = image; cfg.rom_image_size = img_size;
     DpCoreResult kr;
     int ok = dp_cli_run(&cli, "vectrex", m, img_size, &cfg, &kr);
