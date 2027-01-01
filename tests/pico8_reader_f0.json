@@ -1,0 +1,376 @@
+{
+  "active_resume.p8": {
+    "cart.bin": "6753e954c001580fef2ec4a6b7b06485ce34747e3ed3aaeaf79cfb572b9f3add",
+    "input": "61c37a59264e41f1995bf98882e5a7e7c8f7d669d572393b14994eaba20d4d12",
+    "source.lua": "0beec3f20ff8afba324ae3a1c19b17272982527ae1d5a30f874668cdec419969",
+    "status": 0,
+    "stderr": "parse_cart_file=0\n",
+    "stdout": ""
+  },
+  "audiostat.p8": {
+    "cart.bin": "ac3976a8ff905956c96fad441efe6fdb2c5a0b2c8c3e47ab9a07c6cd77294aea",
+    "input": "7a8b74111e7ea74d7b2bf442080766d2a50bcffc63015b550ffb8547a238662b",
+    "source.lua": "37a122e2ae1787b856b2ca0cdae947304281f418cbd8cd3dc9afc6efec6e80b7",
+    "status": 0,
+    "stderr": "parse_cart_file=0\n",
+    "stdout": ""
+  },
+  "bad-header.p8": {
+    "input": "28fca28ef02d08bd61931c03999b7a5b822392132867682e88b2db492ee9f087",
+    "status": 1,
+    "stderr": "Error: <root>/bad-header.p8: missing pico-8 cartridge header\nparse_cart_file=-1\n",
+    "stdout": ""
+  },
+  "bad.p8.png": {
+    "input": "a6cb81210f60abee98aaf016e8bc5e8e2a04daad0a19abb8b73131f0c258e246",
+    "status": 1,
+    "stderr": "Error: <root>/bad.p8.png: missing pico-8 cartridge header\nparse_cart_file=-1\n",
+    "stdout": ""
+  },
+  "callbacks.p8": {
+    "cart.bin": "6753e954c001580fef2ec4a6b7b06485ce34747e3ed3aaeaf79cfb572b9f3add",
+    "input": "a7d208a4bb5250dbc1ac5c3a998548cadcc5ee4ff2889fbae42b8cc78ba098b2",
+    "source.lua": "beef86eb848b1178f9e6c4908e5da49555335fe8ac9e865ced52ce35b8b7716b",
+    "status": 0,
+    "stderr": "parse_cart_file=0\n",
+    "stdout": ""
+  },
+  "cartdata.p8": {
+    "cart.bin": "6753e954c001580fef2ec4a6b7b06485ce34747e3ed3aaeaf79cfb572b9f3add",
+    "input": "60ff3db01fbd6a07424ceb96b59ec6066f69b309fd88b382f53b97fb409fc00c",
+    "source.lua": "2954e5400ff1aa6eed4ba1218c4d8aa9157728b0e82fa3dd759ecbfec7255a13",
+    "status": 0,
+    "stderr": "parse_cart_file=0\n",
+    "stdout": ""
+  },
+  "coroutine_cycle.p8": {
+    "cart.bin": "6753e954c001580fef2ec4a6b7b06485ce34747e3ed3aaeaf79cfb572b9f3add",
+    "input": "0a63b9cc5849375a5ac2c522b9b3899c737f1fbd59b81dda09b8a8ecc1ea379b",
+    "source.lua": "ab05baf6c36647e97e948f8bf7a2cefd97f98520b959cd926c1a6daa1c4cb53f",
+    "status": 0,
+    "stderr": "parse_cart_file=0\n",
+    "stdout": ""
+  },
+  "dead_resume.p8": {
+    "cart.bin": "6753e954c001580fef2ec4a6b7b06485ce34747e3ed3aaeaf79cfb572b9f3add",
+    "input": "27146c56fde293e87807bd88365f8239afcadce822fb030dfb2718cc0c5b30a0",
+    "source.lua": "9e6652d5dbe138da9a17ceb1de8bf973bdc07772bae8bc3a0538874e7b8aeb30",
+    "status": 0,
+    "stderr": "parse_cart_file=0\n",
+    "stdout": ""
+  },
+  "empty.p8": {
+    "input": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "status": 1,
+    "stderr": "Error: <root>/empty.p8: missing pico-8 cartridge header\nparse_cart_file=-1\n",
+    "stdout": ""
+  },
+  "env.p8": {
+    "cart.bin": "6753e954c001580fef2ec4a6b7b06485ce34747e3ed3aaeaf79cfb572b9f3add",
+    "input": "09e62fbb66a4db2f4779bb7a419733f9fca2b68d89c9f81f4aca105e61554abd",
+    "source.lua": "5bedae2eb0cf812ac847a3925ee6ecc380ffa177b80d1da7304ff42a070d7e7b",
+    "status": 0,
+    "stderr": "parse_cart_file=0\n",
+    "stdout": ""
+  },
+  "error_resume.p8": {
+    "cart.bin": "6753e954c001580fef2ec4a6b7b06485ce34747e3ed3aaeaf79cfb572b9f3add",
+    "input": "c00d8c9c7ed28e82c1d2ef1d9590485695abc8e783eb5e716c4863fe701c9827",
+    "source.lua": "c2c2186775c5fb6d88e7c33bcc7eb31d17c8eed5b882b9d78c2eaf54405b0257",
+    "status": 0,
+    "stderr": "parse_cart_file=0\n",
+    "stdout": ""
+  },
+  "expected_cycle.p8": {
+    "cart.bin": "6753e954c001580fef2ec4a6b7b06485ce34747e3ed3aaeaf79cfb572b9f3add",
+    "input": "14a07a9b0130c7a0014ef07c3e1309b51d2491fd5ff70606fe996befc4035dbf",
+    "source.lua": "bc6fcecbb795288b3a3b8cbf7f6e5099e5e9a266f8740270c3366b311c803703",
+    "status": 0,
+    "stderr": "parse_cart_file=0\n",
+    "stdout": ""
+  },
+  "explicit.p8": {
+    "cart.bin": "6753e954c001580fef2ec4a6b7b06485ce34747e3ed3aaeaf79cfb572b9f3add",
+    "input": "dea1fa29309af3ae922ab17be43ee76dd92a98e3c8305426ca4e32e5d8d9606c",
+    "source.lua": "1a718395036ba83a10cf6b456b23afbaa98e69ec0fec0467d739d17031a766b4",
+    "status": 0,
+    "stderr": "parse_cart_file=0\n",
+    "stdout": ""
+  },
+  "fill.p8": {
+    "cart.bin": "6753e954c001580fef2ec4a6b7b06485ce34747e3ed3aaeaf79cfb572b9f3add",
+    "input": "8f472a22cc3004db65cd51a7144fb14c0e4a5dec219f8f0adc55b149c0b3eeda",
+    "source.lua": "0a8fdbe75dd9e4e401f73c5692b8eec671d20658b87492eed84bee379c129933",
+    "status": 0,
+    "stderr": "parse_cart_file=0\n",
+    "stdout": ""
+  },
+  "flip_resume.p8": {
+    "cart.bin": "6753e954c001580fef2ec4a6b7b06485ce34747e3ed3aaeaf79cfb572b9f3add",
+    "input": "2291b614e77197bf45939f4a1e90fa00c06c40618c1f297c59f57989f8042a4d",
+    "source.lua": "c670c7cc3318c8bcbb28b069bc6762044f0f6e7ebc37dd9ce48caee0db679e99",
+    "status": 0,
+    "stderr": "parse_cart_file=0\n",
+    "stdout": ""
+  },
+  "function_index.p8": {
+    "cart.bin": "6753e954c001580fef2ec4a6b7b06485ce34747e3ed3aaeaf79cfb572b9f3add",
+    "input": "6e64d6b4d816b4cf9c9404914dddaacad51ef23ff075a817970935fb6c490301",
+    "source.lua": "572efbf4fd93643a777a6d1c2a6b2fa6ea3523794ec6131644d35e3b13813cd8",
+    "status": 0,
+    "stderr": "parse_cart_file=0\n",
+    "stdout": ""
+  },
+  "include.p8": {
+    "cart.bin": "6753e954c001580fef2ec4a6b7b06485ce34747e3ed3aaeaf79cfb572b9f3add",
+    "input": "d33e1c244ec78029b5e16645d79a06d4b180fac8fd42d0e70675a3bd19f67fc9",
+    "source.lua": "19c7e5222339afe7cac71e3d211db0864b9b659420164e17e070c01f9aaadf3a",
+    "status": 0,
+    "stderr": "parse_cart_file=0\n",
+    "stdout": ""
+  },
+  "index_chain.p8": {
+    "cart.bin": "6753e954c001580fef2ec4a6b7b06485ce34747e3ed3aaeaf79cfb572b9f3add",
+    "input": "db4c0c45156a5ebe93ff79c410f8e8e523f3a4d3cab8f745a88c6b68472d1a1c",
+    "source.lua": "3758a8bbf438c6b05b1861d27d9921e81f93d1d5579d2f45f0da1a2af26f6f9f",
+    "status": 0,
+    "stderr": "parse_cart_file=0\n",
+    "stdout": ""
+  },
+  "loop.p8": {
+    "cart.bin": "6753e954c001580fef2ec4a6b7b06485ce34747e3ed3aaeaf79cfb572b9f3add",
+    "input": "a276cb125bcbc496b0c85ead03ebf5b85eaa48f97012836794b50ddac688aa7a",
+    "source.lua": "a0b1a3e2f273a9173e7b4f4c3b2e593d8ccd52e38cf2273120edc4c9241b8daf",
+    "status": 0,
+    "stderr": "parse_cart_file=0\n",
+    "stdout": ""
+  },
+  "mem.p8": {
+    "cart.bin": "6753e954c001580fef2ec4a6b7b06485ce34747e3ed3aaeaf79cfb572b9f3add",
+    "input": "9f5e0bbc5f8d3dcafd2a510502da23329e22b7075f9e7d9e342bf18bc9c2236d",
+    "source.lua": "e061dc584894456bd09911ca5af8123ad5f6e72f9fcb86953c4634331a9a3b3c",
+    "status": 0,
+    "stderr": "parse_cart_file=0\n",
+    "stdout": ""
+  },
+  "meta_error.p8": {
+    "cart.bin": "6753e954c001580fef2ec4a6b7b06485ce34747e3ed3aaeaf79cfb572b9f3add",
+    "input": "59ba399043d64c1fc99481b08e3e8e4fd8f64183cfda4c7d318479ba4d0a5920",
+    "source.lua": "e09dc265f466cafa0223e24071d583bf55a6a12e8af4cbc9238e767946e95b3b",
+    "status": 0,
+    "stderr": "parse_cart_file=0\n",
+    "stdout": ""
+  },
+  "meta_flip.p8": {
+    "cart.bin": "6753e954c001580fef2ec4a6b7b06485ce34747e3ed3aaeaf79cfb572b9f3add",
+    "input": "809250c966c7b77f8d6ccf1ca189c6a3a430d47712391be881bb163d5408ed57",
+    "source.lua": "db0b6ab5fa1d0d34181de308893f2b8583019e6bede75127f3aeb0528254fe4e",
+    "status": 0,
+    "stderr": "parse_cart_file=0\n",
+    "stdout": ""
+  },
+  "meta_yield.p8": {
+    "cart.bin": "6753e954c001580fef2ec4a6b7b06485ce34747e3ed3aaeaf79cfb572b9f3add",
+    "input": "fcebb7cc5bdc5fd28882abe35f56d96fe91f903ea27df028c1f3e7cd5353f058",
+    "source.lua": "28dcd6bb3f960624c8fe00742cb7b402ea1aabe83f4f0a688ae5663821f6a9a2",
+    "status": 0,
+    "stderr": "parse_cart_file=0\n",
+    "stdout": ""
+  },
+  "metatable.p8": {
+    "cart.bin": "6753e954c001580fef2ec4a6b7b06485ce34747e3ed3aaeaf79cfb572b9f3add",
+    "input": "c2a22aee8cc56cfb953c79f58aed0e13bb7ac68e66e29296eeb464b591d70dc7",
+    "source.lua": "d729966be98bfebbb6f3f948b50ae127c16a9de3817425ed6883134bd5fdd128",
+    "status": 0,
+    "stderr": "parse_cart_file=0\n",
+    "stdout": ""
+  },
+  "missing-include.p8": {
+    "input": "c238cba7f9f20a0874e53d1c8a7e26c7e0cb5327095eedaa786fb81be15153ad",
+    "status": 1,
+    "stderr": "Warning: #include file not found: <root>/absent.lua\nparse_cart_file=-1\n",
+    "stdout": ""
+  },
+  "mixed.p8": {
+    "cart.bin": "c84c808b6f6bd35ba5442ccc6d643afe628f1db811b67553e3971545862705fd",
+    "input": "853468f4d064df0d5c39ac35a2afba6021577d0eee98c7361aeed7fdc33bbca1",
+    "source.lua": "d4c83efb3880b201ffd071004cac4e58720438cdd4255e8fed8db0ca7b41449f",
+    "status": 0,
+    "stderr": "parse_cart_file=0\n",
+    "stdout": ""
+  },
+  "nested_resume.p8": {
+    "cart.bin": "6753e954c001580fef2ec4a6b7b06485ce34747e3ed3aaeaf79cfb572b9f3add",
+    "input": "1ac6d0fc871de84c2619e923b92a8aad0ed6c45fdf0903bfe5d844a3b60ae76c",
+    "source.lua": "f6997b11b47e222330d776fb274cc0e471f97ec6909df6c4d97a357f6e737c27",
+    "status": 0,
+    "stderr": "parse_cart_file=0\n",
+    "stdout": ""
+  },
+  "newindex.p8": {
+    "cart.bin": "6753e954c001580fef2ec4a6b7b06485ce34747e3ed3aaeaf79cfb572b9f3add",
+    "input": "c40a75f6789bcb577b243a7c3674a8d72f2ed931ae62bf5f8cc92f5fa3532d70",
+    "source.lua": "e27f0196597298e5dc9d0fa639593e36fc53e3e9e8ed4181abe422aa277ae86b",
+    "status": 0,
+    "stderr": "parse_cart_file=0\n",
+    "stdout": ""
+  },
+  "newindex_chain.p8": {
+    "cart.bin": "6753e954c001580fef2ec4a6b7b06485ce34747e3ed3aaeaf79cfb572b9f3add",
+    "input": "a266f13536ce3dd0b37d608812b9c8248afad99db64c30da94de2ae02b760dc0",
+    "source.lua": "bbb4ea5cd21a9c53a7a849a01df1590a3055148342c314b1a8cb822ee67dc21d",
+    "status": 0,
+    "stderr": "parse_cart_file=0\n",
+    "stdout": ""
+  },
+  "nul.p8": {
+    "cart.bin": "6753e954c001580fef2ec4a6b7b06485ce34747e3ed3aaeaf79cfb572b9f3add",
+    "input": "584628eb8a92a065aab1b4d36ac313267e0fb7eb46b8be0edf8f8451d8375035",
+    "source.lua": "0c6405d9e935a30fa025c3051bbea231ec86538a2d08c2e40a7b75fcaf9f85e8",
+    "status": 0,
+    "stderr": "parse_cart_file=0\n",
+    "stdout": ""
+  },
+  "open_upvalue.p8": {
+    "cart.bin": "6753e954c001580fef2ec4a6b7b06485ce34747e3ed3aaeaf79cfb572b9f3add",
+    "input": "427b270de8d03819af9be57a8f02ad66214d22d9f9de1510ea8b4cff85e2af10",
+    "source.lua": "3ca304d93240fea7ef2273d6445a8502c47314cb9e855a39d1d6928205605f7d",
+    "status": 0,
+    "stderr": "parse_cart_file=0\n",
+    "stdout": ""
+  },
+  "operators.p8": {
+    "cart.bin": "6753e954c001580fef2ec4a6b7b06485ce34747e3ed3aaeaf79cfb572b9f3add",
+    "input": "885350e9a765fd6458046908792d4948b095819d8a89e9531287948edf1db91b",
+    "source.lua": "9cfcf44b17742d8c8f663d4a829f3dbfed125a15739aa3e1bb2ac33acc273cd6",
+    "status": 0,
+    "stderr": "parse_cart_file=0\n",
+    "stdout": ""
+  },
+  "phases.p8": {
+    "cart.bin": "6753e954c001580fef2ec4a6b7b06485ce34747e3ed3aaeaf79cfb572b9f3add",
+    "input": "06c8be2008c08ee61a1d3e37f01f193e90cc57c63c4c2f650795494adf0f2542",
+    "source.lua": "15b1fee683917cd3f3b0757a9762cc83c666712a6ec78eda41a8a653817ada72",
+    "status": 0,
+    "stderr": "parse_cart_file=0\n",
+    "stdout": ""
+  },
+  "seed1.p8": {
+    "cart.bin": "6753e954c001580fef2ec4a6b7b06485ce34747e3ed3aaeaf79cfb572b9f3add",
+    "input": "60c4a45d8f063798895887beae542b9dc254cb58bbc610f0c3dd764a3af95d1b",
+    "source.lua": "f3422a7ca59ccca857f23b12667beee42fc58aa69b4e815dc51310bd5f1d06a2",
+    "status": 0,
+    "stderr": "parse_cart_file=0\n",
+    "stdout": ""
+  },
+  "seed2.p8": {
+    "cart.bin": "6753e954c001580fef2ec4a6b7b06485ce34747e3ed3aaeaf79cfb572b9f3add",
+    "input": "296af331607ee22068c04c6634297a3cfd90c2fcf9a4cd41682f553c6d4e7f44",
+    "source.lua": "3aeb8f2dda973953b3801933fcd25c609c8bc440c0fe2b35d712ffa90088695e",
+    "status": 0,
+    "stderr": "parse_cart_file=0\n",
+    "stdout": ""
+  },
+  "seed3.p8": {
+    "cart.bin": "6753e954c001580fef2ec4a6b7b06485ce34747e3ed3aaeaf79cfb572b9f3add",
+    "input": "43db28a553a84102e2785f8a2e885171e564044b0277db103bce3c2dbcd1d1ed",
+    "source.lua": "172ccb7beb2b98201487e5f7910202cdd042c3b205561a70597299b1405d30a2",
+    "status": 0,
+    "stderr": "parse_cart_file=0\n",
+    "stdout": ""
+  },
+  "seed4.p8": {
+    "cart.bin": "6753e954c001580fef2ec4a6b7b06485ce34747e3ed3aaeaf79cfb572b9f3add",
+    "input": "435c90d49dbb53b2d28a1896f9fe9cb747fff720ed7ad9534600bfa32e7edbfe",
+    "source.lua": "4edb373fb37957bf5638c8ff9967aba94b58901e9033e71e5c0d4190ee47f151",
+    "status": 0,
+    "stderr": "parse_cart_file=0\n",
+    "stdout": ""
+  },
+  "seed5.p8": {
+    "cart.bin": "6753e954c001580fef2ec4a6b7b06485ce34747e3ed3aaeaf79cfb572b9f3add",
+    "input": "96f9351ee1f757abe39175569492e017548fd47f19613d08b632bf7c2190b609",
+    "source.lua": "e45ac926fec9dc83757f193c9f6394cd690b249b9042eba790a3d9bea3ef84fb",
+    "status": 0,
+    "stderr": "parse_cart_file=0\n",
+    "stdout": ""
+  },
+  "spans.p8": {
+    "cart.bin": "6753e954c001580fef2ec4a6b7b06485ce34747e3ed3aaeaf79cfb572b9f3add",
+    "input": "6331666bd463284c836a1cfa6a35817a3f987b09faf414a7e36c60a52bcbcf97",
+    "source.lua": "da924604ba2def213dd2c1537ef0b41c866bf46214b9698b2b9227304126dea7",
+    "status": 0,
+    "stderr": "parse_cart_file=0\n",
+    "stdout": ""
+  },
+  "split.p8": {
+    "cart.bin": "6753e954c001580fef2ec4a6b7b06485ce34747e3ed3aaeaf79cfb572b9f3add",
+    "input": "72a7a9658d5ed52b90592c71156f8c604adafdf61c661aeb26eea0b2235dfff3",
+    "source.lua": "9c74c9e5aa0d687982a60f985e0f080b9598b8c50643b2a8bbfc45881d7130d4",
+    "status": 0,
+    "stderr": "parse_cart_file=0\n",
+    "stdout": ""
+  },
+  "spr.p8": {
+    "cart.bin": "6753e954c001580fef2ec4a6b7b06485ce34747e3ed3aaeaf79cfb572b9f3add",
+    "input": "e663729b2029912f879979c9fb9a1669ac6d792926d137ca70e4922518cede95",
+    "source.lua": "55ee67bc3dd5ed70feef6a0ea8050e2ccc018277164a04e80dca4262067a8e1a",
+    "status": 0,
+    "stderr": "parse_cart_file=0\n",
+    "stdout": ""
+  },
+  "sspr.p8": {
+    "cart.bin": "6753e954c001580fef2ec4a6b7b06485ce34747e3ed3aaeaf79cfb572b9f3add",
+    "input": "8cb5ca8e4098554af4add1ec0fb6516569a1a0c887fa215b44dfe34afc50c488",
+    "source.lua": "2a4c2ebbe855fc8b4e09b295de0d37b248200ffeacbf3f24fc880c583ee7429f",
+    "status": 0,
+    "stderr": "parse_cart_file=0\n",
+    "stdout": ""
+  },
+  "stat.p8": {
+    "cart.bin": "6753e954c001580fef2ec4a6b7b06485ce34747e3ed3aaeaf79cfb572b9f3add",
+    "input": "045618eac4b2ef74f20875527ffff99483f83a823a2efe4305e5401975941e61",
+    "source.lua": "07112b6cb28cfd78de43697ab3bd662d11506dcb849d836c49f96ee9eb030770",
+    "status": 0,
+    "stderr": "parse_cart_file=0\n",
+    "stdout": ""
+  },
+  "syntax.p8": {
+    "cart.bin": "6753e954c001580fef2ec4a6b7b06485ce34747e3ed3aaeaf79cfb572b9f3add",
+    "input": "b77de8ad498591529104cca29a133c5c529f9ecd8e6a7503be9cd88e6725d475",
+    "source.lua": "b9ef0f79b7d0a7f693e6177a6702a8ba67b3eba2b7af221e83fe3a333bda0586",
+    "status": 0,
+    "stderr": "parse_cart_file=0\n",
+    "stdout": ""
+  },
+  "table_index.p8": {
+    "cart.bin": "6753e954c001580fef2ec4a6b7b06485ce34747e3ed3aaeaf79cfb572b9f3add",
+    "input": "e96cec34df4e02e39aed425fb0f92b1d24a52840180e872a230f5ea0f1e20e83",
+    "source.lua": "381ec3a38fd29095c46f9c253f22988e5fccda54d56b196debc6d65b8aa90346",
+    "status": 0,
+    "stderr": "parse_cart_file=0\n",
+    "stdout": ""
+  },
+  "truncated.p8": {
+    "cart.bin": "6753e954c001580fef2ec4a6b7b06485ce34747e3ed3aaeaf79cfb572b9f3add",
+    "input": "f31f4430ca7feaaf98f748ffd4aab76f52deba697e6eeff423a5af90e1883a16",
+    "source.lua": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "status": 0,
+    "stderr": "parse_cart_file=0\n",
+    "stdout": ""
+  },
+  "truncated.p8.png": {
+    "input": "4c4b6a3be1314ab86138bef4314dde022e600960d8689a2c8f8631802d20dab6",
+    "status": 1,
+    "stderr": "PNG file is smaller than a PNG header\nparse_cart_file=-1\n",
+    "stdout": ""
+  },
+  "writes.p8": {
+    "cart.bin": "6753e954c001580fef2ec4a6b7b06485ce34747e3ed3aaeaf79cfb572b9f3add",
+    "input": "4c27220dcee63465b8377c4b23709df0175a2c3a9afa8401171d18395b73a6da",
+    "source.lua": "e0659b104aaa59ccc31650f2cf3780dc765325ac96c7ab5ea6bf730cc111619b",
+    "status": 0,
+    "stderr": "parse_cart_file=0\n",
+    "stdout": ""
+  }
+}

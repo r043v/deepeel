@@ -160,7 +160,68 @@ def check_cart(extra, interval=10, gc_stress=False):
         print(len(rows), "sites,", sum(int(r[5]) for r in rows), "hits")
 
 
+def check_routes():
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        cart = folder / "routes.p8"
+        header = "pico-8 cartridge // http://www.pico-8.com\nversion 41\n__lua__\n"
+        cart.write_text(header + "function _update() local x=1 x=x+2 result=x end\n")
+        probe_dir = folder / "probe"
+        probe_dir.mkdir()
+        probe = subprocess.run([GEN.parent / "p8c", cart, "-o", probe_dir], check=True,
+                               text=True, stderr=subprocess.PIPE)
+        assert ", 1 operations on known numbers" in probe.stderr
+        assert (probe_dir / "p8_gen.c").read_text().count("fix32_add(") == 1
+
+        # A shared receiver, a fusion failing after two reads, an inline
+        # native taking both branches and three rejected elements per frame.
+        cart.write_text(header + """
+function make()
+ local obj={x=1,y=2}
+ obj.first=function() return obj.x end
+ obj.second=function() return obj.y end
+ return obj
+end
+o=make()
+list={{x=1,y=1},{x=2,y=1},{x=3,y=1},{x=4,y=1}}
+function _update()
+ if o.x+o.y<5 then result=1 end
+ a=abs(o.x)
+ for i=1,4 do
+  local t=list[i]
+  if t.x>3 and t.x<9 then result=t.x end
+ end
+ o.x="1"
+end
+""")
+        for mode in ("fast", "precise"):
+            project = folder / mode
+            opts = ["--meta-precise"] if mode == "precise" else []
+            subprocess.run([GEN, cart, "--target", "desktop", "-o", project, *opts], check=True)
+            gen = (project / "src/p8_gen.c").read_text()
+            assert ("p8_tab_methods(" in gen) == (mode == "fast")
+            exe = build(folder, project, None, ROOT / "build/desync/libdsy4.a", profile=True)
+            run = subprocess.run([exe, cart, folder / (mode + ".dsy"), "2", "", "0"],
+                                 check=True, text=True, stderr=subprocess.PIPE)
+            rows = [line.split() for line in run.stderr.splitlines()]
+            routes = {int(r[1]): tuple(map(int, r[2:])) for r in rows if r[0] == "ROUTE"}
+            paths = {int(r[1]): int(r[3]) for r in rows if r[0] == "PATH"}
+            hits = [int(r[6]) for r in rows if r[0] == "SITE"]
+            for i, count in paths.items():
+                fused, _, _, native, _, _ = routes.get(i, (0,) * 6)
+                assert count + fused + native == hits[i]
+            if mode == "fast":
+                assert any(f == t == 1 for f, _, t, *_ in routes.values()), routes
+                assert any(r[3:5] == (1, 1) for r in routes.values())
+                assert sum(r[5] for r in routes.values()) == 6, routes
+            else:
+                assert not routes
+        subprocess.run([ROOT / "build/deepeel", "desync", folder / "fast.dsy",
+                        folder / "precise.dsy"], check=True)
+
+
 if __name__ == "__main__":
+    check_routes()
     check_cart(False)
     check_cart(True)
     check_cart(False, interval=0)

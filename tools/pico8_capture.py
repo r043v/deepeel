@@ -8,34 +8,12 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 TOOLS = ROOT / "tools/pico8"
 
-# Count instruction visits, not helper invocations inside a SETLIST loop.
-PATHS = {
-    "read": "get_p", "read_string": "gets_p gets_i",
-    "write": "set_p tryset_p setf_p trysetf_p", "write_list": "tab_seti",
-    "call": "call",
-    "numeric": "add_p sub_p mul_p div_p mod_p arith_p unm_p forprep",
-    "compare": "eqi_p lti_p lei_p", "length": "len_p", "concat": "concat_p",
-}
-
-
-def generic_paths(gen):
-    helpers = {"p8_" + fn: path for path, names in PATHS.items() for fn in names.split()}
-    sites = list(re.finditer(r"P8_HIT\((\d+)\);", gen))
-    for i, site in enumerate(sites):
-        if int(site[1]) != i:
-            raise ValueError("non-contiguous generated site IDs")
-        end = sites[i+1].start() if i+1 < len(sites) else len(gen)
-        calls = [helpers[fn] for fn in re.findall(r"\b(p8_\w+)\(", gen[site.end():end])
-                 if fn in helpers]
-        if len(calls) > 1:
-            raise ValueError(f"multiple dispatch helpers at site {i}")
-        yield calls[0] if calls else None
-
-
-def build(folder, project, femto, lib, *, profile=False, gc_stress=False):
+def build(folder, project, femto, lib, *, profile=False, gc_stress=False, frame_wrapper=None, instructions=False):
     exe = folder / "capture"
     cmd = ["cc", "-O0" if femto else "-O2", "-std=gnu11", "-I", ROOT / "desync/include",
            "-I", project / "host", TOOLS / "capture.c"]
+    if frame_wrapper:
+        cmd.extend(["-Wl,--wrap=dp_dsy_frame", frame_wrapper])
     if femto:
         src = femto / "src"
         cmd.extend(["-DFEMTO_REFERENCE", "-DLUA_USE_POSIX", "-Wl,--wrap=p8_flip"])
@@ -46,24 +24,27 @@ def build(folder, project, femto, lib, *, profile=False, gc_stress=False):
                                            text=True).split())
     else:
         src = project / "src"
-        # Expose stable prototype indices in the generated translation unit only.
         gen = (src / "p8_gen.c").read_text()
-        count = int(re.search(r"^#define P8_GEN_FUNCTIONS (\d+)$", gen, re.M)[1])
-        functions = ",".join(f"f{i}" for i in range(count))
+        if "P8_CAPTURE_IDENTITIES" not in gen:
+            raise ValueError("regenerate this project with a p8c that emits capture identities")
+        cmd.extend(["-I", TOOLS])
         unit = folder / "functions.c"
+        if instructions:
+            cmd.append("-DP8_COUNT_INSTRUCTIONS")
         if gc_stress:
             cmd.append("-DP8_GC_STRESS")
+        if profile and "p8_paths[]" not in gen:
+            raise ValueError("regenerate this project with a p8c that emits p8_paths")
         if profile:
             cmd.append("-DP8_PROFILE_SITES")
-        unit.write_text('#include "p8_gen.c"\nP8Fn const prototypes[] = {'
-                        + functions + ', 0};\n')
+        unit.write_text('#include "p8rt.h"\n#include "identities.h"\n'
+                        '#define P8_CAPTURE_IDENTITIES\n#include "p8_gen.c"\n')
         if profile:
             with unit.open("a") as out:
-                paths = ", ".join(f'"{path}"' if path else "0" for path in generic_paths(gen))
-                out.write('static const char *const paths[] = {' + paths + '};\n')
                 out.write(r'''
 #include <stdio.h>
-_Static_assert(sizeof paths / sizeof *paths == sizeof p8_sites / sizeof *p8_sites, "site count");
+#include <stdlib.h>
+_Static_assert(sizeof p8_paths / sizeof *p8_paths == sizeof p8_sites / sizeof *p8_sites, "site count");
 static void print_calls(const P8SiteStats *stats) {
     fprintf(stderr, " %llu %llu %llu %llu", stats->direct_lua, stats->indirect_lua,
             stats->direct_native, stats->indirect_native);
@@ -91,8 +72,16 @@ __attribute__((destructor)) static void report_sites(void) {
     fputc('\n', stderr);
     for (size_t i = 0; i < sizeof p8_sites / sizeof *p8_sites; i++) {
         print_memory("site", i, &p8_site_stats[i]);
-        if (paths[i])
-            fprintf(stderr, "PATH %zu %s %llu\n", i, paths[i], p8_hits[i]);
+        // Fused sites commit visits only after every guard succeeds.
+        const unsigned long long fast = p8_routes[i].fused + p8_routes[i].native;
+        if (fast > p8_hits[i] || p8_routes[i].native_fail > p8_hits[i] - fast) abort();
+        if (p8_paths[i])
+            fprintf(stderr, "PATH %zu %s %llu\n", i, p8_paths[i], p8_hits[i] - fast);
+        if (fast || p8_routes[i].field_fail || p8_routes[i].type_fail ||
+            p8_routes[i].native_fail || p8_routes[i].skipped)
+            fprintf(stderr, "ROUTE %zu %llu %llu %llu %llu %llu %llu\n", i,
+                    p8_routes[i].fused, p8_routes[i].field_fail, p8_routes[i].type_fail,
+                    p8_routes[i].native, p8_routes[i].native_fail, p8_routes[i].skipped);
         const struct P8Site *s = p8_sites + i;
         fprintf(stderr, "SITE %s %d %d %s %d %llu %llu %llu", s->function, s->proto,
                 s->pc, s->opcode, s->line, p8_hits[i],

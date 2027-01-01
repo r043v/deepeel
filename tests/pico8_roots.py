@@ -24,6 +24,22 @@ def main():
             cart.write_text(text)
             project = folder / name
             subprocess.run([GEN, cart, "--target", "desktop", "-o", project], check=True)
+            # The control deliberately renames t. Declare the equivalence only
+            # in this fixture so the two logical graphs remain comparable.
+            gen = project / "src/p8_gen.c"
+            unit = gen.read_text()
+            if name == "control":
+                assert unit.count('{ "obj", &G') == 1
+                unit = unit.replace('{ "obj", &G', '{ "t", &G')
+            elif args.expect_missing:
+                # Replay the historical omission with the current generator.
+                slot = re.search(r'\{ "t", &(G\d+) \}', unit)[1]
+                mark = f"    mark(&{slot});"
+                assert unit.count(mark) == 1
+                unit = unit.replace(mark, "")
+                keys = sorted(re.findall(r'\{ "(\w+)", &G\d+ \}', unit))
+                offset = keys.index("t")
+            gen.write_text(unit)
             exe = build(folder, project, None, ROOT / "build/desync/libdsy4.a")
             path = folder / (name + ".dsy")
             subprocess.run([exe, cart, path, "10" if args.expect_missing else "600", "", "0"],
@@ -42,7 +58,7 @@ def main():
         print(result.stdout)
         if args.expect_missing:
             assert result.returncode == 1 and "A frame 1, B frame 1" in result.stdout
-            assert re.search(r"block gc_roots\s+1 byte.*first at \+0005", result.stdout)
+            assert re.search(rf"block gc_roots\s+1 byte.*first at \+{offset:04x}", result.stdout)
         else:
             result.check_returncode()
 

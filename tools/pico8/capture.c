@@ -8,11 +8,25 @@ static void fail(const char *msg) {
     exit(2);
 }
 
+#ifdef P8_COUNT_INSTRUCTIONS
+#include "instructions.h"
+#else
+#define MEASURE(name, call) call
+#define REPORT() ((void)0)
+#endif
+
 static void le32(uint8_t *p, uint32_t v) {
     for (unsigned i = 0; i < 4; ++i) p[i] = v >> (8 * i);
 }
 
 static DpDsyWriter writer;
+
+/* One revision per domain in the order below. Keep the shared prefix identical. */
+#define SHARED_NAMES "input", "screen", "palette", "rng", "fps"
+static const uint8_t shared_schema[] = {1, 1, 1, 1, 1};
+#ifndef FEMTO_REFERENCE
+static const uint8_t native_schema[] = {1, 2, 2}; /* audio, logic, gc_roots */
+#endif
 
 #ifdef FEMTO_REFERENCE
 #include "p8_emu.h"
@@ -32,7 +46,7 @@ static void reference_frame(void) {
     unsigned i = m_frames;
     uint16_t buttons = m0_scripted(script, i);
     uint8_t input[] = {buttons, buttons >> 8};
-    const char *names[] = {"input", "screen", "palette", "rng", "fps"};
+    const char *names[] = {SHARED_NAMES, "p8_schema"};
     m_buttons[0] = buttons;
     p8_update_input();
     unsigned frame = ++m_frames;
@@ -41,8 +55,8 @@ static void reference_frame(void) {
     int16_t samples[SAMPLE_RATE / 30];
     render_sounds(samples, SAMPLE_RATE / fps);
     const uint8_t *data[] = {input, m_memory + MEMORY_SCREEN, m_memory + MEMORY_PALETTES,
-                             m_memory + MEMORY_RNG_STATE, &fps};
-    uint32_t sizes[] = {2, 8192, 32, 8, 1};
+                             m_memory + MEMORY_RNG_STATE, &fps, shared_schema};
+    uint32_t sizes[] = {2, 8192, 32, 8, 1, sizeof shared_schema};
     if (frame != i + 1) fail("frame counter mismatch");
     if (!dp_dsy_frame(&writer, frame, sizeof sizes / sizeof *sizes, names, data, sizes))
         fail("DSY4 write");
@@ -131,13 +145,18 @@ int main(int argc, char **argv) {
     }
 #else
     unsigned gc_interval = argc == 7 ? strtoul(argv[6], NULL, 10) : 10;
+    prepare_bindings();
     p8_start();
+#ifdef P8_COUNT_INSTRUCTIONS
+    start_counter();
+    unsigned long long game_cost, audio_cost, gc_cost;
+#endif
     for (unsigned i = 0; i < count; ++i) {
         uint16_t buttons = m0_scripted(argv[4], i);
         uint8_t input[] = {buttons, buttons >> 8};
-        const char *names[] = {"input", "screen", "palette", "rng", "fps", "audio", "logic", "gc_roots"};
+        const char *names[] = {SHARED_NAMES, "p8_schema", "audio", "logic", "gc_roots", "p8_native"};
         if (at && i == at) restore();
-        p8_frame(buttons);
+        MEASURE(game_cost, p8_frame(buttons));
         unsigned frame = p8_frames;
         if (p8_fps != 30 && p8_fps != 60) fail("unsupported frame rate");
         uint8_t fps = p8_fps, rng[8], *cursor = rng, palette[32], pcm[735];
@@ -146,15 +165,20 @@ int main(int argc, char **argv) {
         p8_lib_state_io(rng_word, &cursor);
         /* Absolute boundaries also preserve the fractional sample on odd restores. */
         unsigned samples = (uint64_t)frame * 22050 / fps - (uint64_t)i * 22050 / fps;
-        p8_audio_render(pcm, samples);
+        MEASURE(audio_cost, p8_audio_render(pcm, samples));
         if (dp_dsy_domain_wanted("gc_roots", frame)) capture_roots();
+#ifdef P8_COUNT_INSTRUCTIONS
+        gc_cost = 0;
+#endif
         if (gc_interval && frame % gc_interval == 0) {
             P8_COUNT_SITE(gc_periodic);
-            p8_gc();
+            MEASURE(gc_cost, p8_gc());
         }
+        REPORT();
         if (dp_dsy_domain_wanted("logic", frame)) capture_logic();
-        const uint8_t *data[] = {input, p8_screen, palette, rng, &fps, pcm, logic, missing_roots};
-        uint32_t sizes[] = {2, 8192, 32, 8, 1, samples, used, global_count ? global_count : 1};
+        const uint8_t *data[] = {input, p8_screen, palette, rng, &fps, shared_schema, pcm, logic, missing_roots, native_schema};
+        uint32_t sizes[] = {2, 8192, 32, 8, 1, sizeof shared_schema, samples, used,
+                            global_count ? global_count : 1, sizeof native_schema};
         if (frame != i + 1) fail("frame counter mismatch");
         if (!dp_dsy_frame(&writer, frame, sizeof sizes / sizeof *sizes, names, data, sizes))
             fail("DSY4 write");

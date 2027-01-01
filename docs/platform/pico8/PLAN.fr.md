@@ -2,6 +2,10 @@
 
 ## Reprise immédiate
 
+- **1er janvier 2027 — [F0a](JOURNAL.fr.md#f0a), [F0b.1](JOURNAL.fr.md#f0b1) et [F0b.2](JOURNAL.fr.md#f0b2) validées sur hôte. [F0c.1 validée sur hôte](JOURNAL.fr.md#f0c1).** Deux cartouches réelles, trois scénarios, dix-huit captures reproductibles. [F0c.2 validée sur hôte](JOURNAL.fr.md#f0c2), 165 empreintes reproduites. [F0c.3 validée sur hôte](JOURNAL.fr.md#f0c3), 48 cas synthétiques et deux PNG. [F0c.4a validée sur hôte](JOURNAL.fr.md#f0c4a), [instructions des 45 scénarios](F0-instructions.csv) dans les deux modes. [F0c.4b mesurée sur META à la liaison](JOURNAL.fr.md#f0c4b), [74 firmwares liés et huit dépassements RAM](F0-meta.csv). Suite F0c.4c, séparer logique et rendu sur hôte, puis mesurer le transfert et les pics mémoire avant F1. Garder les quatre cartouches refusées comme tests de la spécialisation des écritures. Examiner systématiquement les optimisations du code livré et mesurer chaque variante contre la référence conservée. Les décisions P01–P15 sont historiques et remplacées par F0–F10.
+
+### Clôture historique du plan P01–P15
+
 - **État au 31 décembre 2026** — plan terminé. Le film entier de Celeste se rejoue sur la META à 30 images par seconde dans toutes les salles ; les modes précis (`--meta-precise`) et spécialisé passent les mêmes contrôles ([clôture](JOURNAL.fr.md#2026-12-31--pico-8--clôture-du-plan)).
 - **Prochaine action** — aucune dans ce plan. Limites connues, à reprendre sur demande : `load` et `cstore` non écrits ; `cartdata` non persisté sur les consoles ; `all` et `foreach` restent en Lua ; pas de représentation intermédiaire séparée ni d'analyse d'échappement ; options de compilation mesurées sur META seulement (ESPboy, Pokitto, AKA non vérifiées).
 - **Ordre révisé** — traiter les suspensions, métatables et données persistantes avant de figer P05. Reprendre ensuite le budget ARM de P03 sur META et Pokitto.

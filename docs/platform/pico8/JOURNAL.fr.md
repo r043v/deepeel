@@ -1074,3 +1074,218 @@ Contrôles (hôte Linux) : `pico8_lib`, `pico8_api`, `pico8_desync`, `pico8_rand
 3010 images, 100,2 s, 30 images par seconde dans toutes les salles (un premier passage avait donné 28 à 29 dans trois
 salles, non reproduit). La fenêtre PC garde désormais `cartdata` dans `NOM.p8d` (essai : la valeur survit à trois
 exécutions).
+
+## 2027-01-01 — Plan de remplacement total de femto8
+
+Décision du propriétaire : remplacer femto8 entièrement, du source Lua au C sans bytecode. Plan écrit dans
+[PLAN-REMPLACEMENT-FEMTO8.fr.md](PLAN-REMPLACEMENT-FEMTO8.fr.md), aucune étape commencée. Relevé fait pour ce plan : la
+table `font_map` de `p8_font.h` (8 192 octets) est identique à celle de `data/pico_font.h` de femto8, et `fix32.h` se
+déclare porté de femto8, alors que l'avis `LICENSE-femto8.txt` ne mentionne que les fonctions Lua.
+
+<a id="audit-f0"></a>
+## 2027-01-01 — Audit avant F0, typage et coût du C
+
+Depuis deepeel 0ffbf444, m0boy b2fb1cfe, femto8 f9e5097. Arbres deepeel et m0boy déjà modifiés, conflit préexistant dans src/explore/auto.c, plan de remplacement initial non suivi. Aucun changement de compilateur. [Audit](AUDIT-FEMTO8.fr.md) et [plan révisé](PLAN-REMPLACEMENT-FEMTO8.fr.md).
+
+```bash
+cmake --build output/pico8/build --target p8c -j4
+d=$(mktemp -d output/audit8.XXXX)
+cart=../m0boy/roms/pico8/Celeste/celeste.p8.png
+sha256sum "$cart"
+for m in fast precise; do
+  mkdir "$d/$m"
+  output/pico8/build/bin/p8c "$cart" -o "$d/$m" $(test "$m" = precise && echo --precise)
+  cc -O2 -I../m0boy/targets/pico8/runtime -c "$d/$m/p8_gen.c" -o "$d/$m.o"
+  grep -oE 'p8_(call|add_p|sub_p|mul_p|div_p)\(' "$d/$m/p8_gen.c" | sort | uniq -c
+done
+size "$d"/*.o
+python3 -B - "$d" <<'PY'
+from pathlib import Path
+from tools.pico8_capture import generic_paths
+import sys
+for p in Path(sys.argv[1]).glob("*/p8_gen.c"):
+    try: print(p, len(list(generic_paths(p.read_text()))))
+    except ValueError as e: print(p, e)
+PY
+printf '%s\n' 'pico-8 cartridge // http://www.pico-8.com' 'version 41' '__lua__' 'function _update()' ' local x=1' ' x=x+2' ' result=x' 'end' > "$d/probe.p8"
+output/pico8/build/bin/p8c "$d/probe.p8" -o "$d"
+grep -nE 'fix32_add|p8_add_p' "$d/p8_gen.c"
+```
+
+Entrée SHA-256 de917d69c611a9895223fb5d7e52d7ae062d376f1da67ef877b8dfe31fcfa5d8. GCC 16.2.1, text/data/bss spécialisé 189212/4784/1376, précis 127281/2576/1376. generic_paths spécialisé échoue avec « non-contiguous generated site IDs », précis 3877. Sonde 2 opérations annoncées, une seule addition émise (site 4). Audit statique et compilation hôte uniquement. Aucune comparaison de trames, mesure dynamique ni validation ARM nouvelle. F0a à faire avant gel.
+
+<a id="f0a"></a>
+## 2027-01-01 — F0a, profil spécialisé validé sur hôte
+
+deepeel 0ffbf444, m0boy b2fb1cfe, femto8 f9e5097. Modifications locales m0boy dans p8c.c, p8rt.c, p8rt.h et docs/PICO8.fr.md. Conflit préexistant de deepeel dans src/explore/auto.c laissé intact. Avant modification, copie locale de p8c.c et des exécutables disponibles dans output/pico8/f0a (SHA-256 de p8c 0434b87feaa7f89c76ff3c179cabb8d65e052504ec5804e56b09b73dbee2cd9a, m0recomp 9f9fe512e5908e05844d23bc1a634fe2c20c96d67a13dddea0373ce8068d294c). Référence source reproductible à partir de la révision m0boy indiquée.
+
+Depuis deepeel, avec le build P01 et la bibliothèque DSY4 construits, reproduction des contrôles finaux :
+
+```bash
+cmake --build output/pico8/build --target p8c m0recomp -j6
+python3 -B tests/pico8_sites.py
+python3 -B tests/pico8_roots.py
+ctest --test-dir output/pico8/build -R '^pico8_native_end_to_end$' --no-tests=error --output-on-failure
+d=output/pico8/f0a
+mkdir -p "$d"
+for m in fast precise; do
+  opts=()
+  if test "$m" = precise; then opts=(--meta-precise); fi
+  output/pico8/build/bin/m0recomp ../m0boy/roms/pico8/Celeste/celeste.p8.png --target desktop -o "$d/$m" "${opts[@]}"
+  for v in plain profile; do
+    opts=()
+    if test "$v" = profile; then opts=(--profile); fi
+    python3 -B tools/pico8_capture.py "$d/$m" "$d/$m.$v.dsy" --frames 600 --input 30:16:10,90:2:180,120:16:8,170:32:5,300:1:100,350:17:12,460:2:130,510:32:6 "${opts[@]}" 2>"$d/$m.$v.log"
+  done
+  build/deepeel desync "$d/$m.plain.dsy" "$d/$m.profile.dsy"
+  cc -O2 -I"$d/$m/src" -c "$d/$m/src/p8_gen.c" -o "$d/$m.o"
+done
+build/deepeel desync "$d/precise.plain.dsy" "$d/fast.plain.dsy"
+size "$d"/*.o
+nm "$d"/*.o | grep -E 'p8_(routes|paths|hits|site_stats)'
+awk '/^ROUTE/{for(i=3;i<=8;i++)s[i]+=$i} END{for(i=3;i<=8;i++)print s[i]}' "$d/fast.profile.log"
+```
+
+- Le générateur compte la passe finale seulement (sonde 1, Celeste 30, précis 0). Le manifeste p8_paths remplace la recherche de helpers dans le texte C. Régénérer les anciens projets pour --profile. PATH dénombre les visites du chemin ordinaire après retrait des fusions réussies et primitives intégrées. Un helper peut lui-même comporter un accès rapide.
+- ROUTE indique après l’index les visites de sites fusionnés validées (21 721), les échecs de champ (448) et de type (7 720) au début du groupe, les primitives intégrées réussies (37 294) et refusées (0), puis les éléments sautés (13 820). Un groupe comporte plusieurs sites. Les éléments sautés sont séparés des visites. Les 3 036 326 visites spécialisées et 3 163 584 précises ne mesurent pas le temps CPU. PATH call passe de 275 256 à 237 962. Les tests synthétiques forcent les deux issues de la primitive, une fusion interrompue, six éléments sautés et deux méthodes du même objet.
+- Les trois desync Celeste sont identiques sur 600 images, tous domaines produits. Tests sites (2 images puis quatre fois 600, dont GC forcé), roots (600) et CTest 1/1 réussis, avec compilation PlatformIO META. Aucun flash ni chronométrage matériel. Hors profil aucun symbole de compteur recherché, tailles text/data/bss identiques à l’audit dans les deux modes.
+- Échecs initiaux corrigés. Un argument superflu empêchait la compilation du générateur. Le profil forçait des accès lents dans p8_fld, p8_gets_p et set_field. La capture spécialisée plantait avec et sans profil sur les méthodes en ROM. Le domaine logic de desync représente désormais leur récepteur partagé comme une capture logique, sans déréférencer la poignée encodée. La sonde de test masquait le C du projet dans le dossier de compilation, désormais isolée. CTest a nécessité une relance avec accès au verrou ~/.platformio/platforms.lock.
+- Prochaine étape F0b. Les identifiants de prototypes et l’ordre des globales dépendent encore du générateur. Les mesures de ce jour ne figent pas tout le corpus.
+
+<a id="f0b1"></a>
+## 1er janvier 2027 — F0b.1, versions et témoins négatifs DSY4 validés sur hôte
+
+Deepeel f4ae542c, m0boy 1c6dc685, femto8 f9e5097, modifications F0a locales conservées. Changements de cette étape dans deepeel uniquement. Depuis la racine, avec les exécutables existants de F0a et les bibliothèques de capture locales, lancer les commandes suivantes.
+
+```bash
+python3 -Bu tests/pico8_desync.py
+python3 -Bu tests/pico8_desync.py --contract-only
+sha256sum build/deepeel output/pico8/build/bin/{m0recomp,p8c} build/desync/libdsy4.a
+```
+
+- Suite complète réussie, 31 projets générés, 600 trames par capture, reprises après 301 et 302 dont flip dans coresume avec et sans GC forcé. Après séparation du scénario mixte en contrôle rapide et ajout de la sélection stricte, ce scénario a été relancé seul avec succès. Journaux locaux dans output/pico8/f0b.
+- Scénario mixte à 60 Hz, entrée 30:16:10, graine native 0, tas 65 536 octets, pile de 4 096 Val, GC toutes les 10 trames. GCC hôte -O2 natif et -O0 oracle. SHA-256 du DSY4 natif identique en passage initial, répétition et reprise à 301, e4c35e0852df81b4b448be34b7fd0106cefe610dade3254d98cb8f8a0f192664. Oracle 436fb00e2f1e14e06514454bb8cc2b654abb2ec4ae9a1d77b30027c86c8ebe7b. Ces empreintes de fichiers dépendent aussi de l’encodage DSY4.
+- SHA-256 des outils dans l’ordre de la commande, bb771504b9c805f114db601f36d8c5f9b015c130db9e938184b2d48a83f6f2df, 8e48110a42923e4d05990da5c4c2e1fe26e57df0a84d6fb21f081a66a1ec0e28, 7b1aac1e8877c670d5d32f630bd7795dcd8bb64be843f8f706457a8faceea4a8, 4ab3094cc1094855d2ad12b1b7cb58fe35519e6486f99791b672389b761ac8e0.
+- tests/pico8_fault.c lié uniquement au test mixte inverse un bit dans une copie à l’écriture. Les huit domaines et les deux blocs de versions donnent dix premières différences à la trame 302, +0000. Vérification supplémentaire avec la commande stricte de tools/pico8_compare.py sur les dix paires, code 1 pour chaque faute. Les perturbations par boutons et alias restent testées séparément.
+- Sans filtre, desync annonce une égalité sur les blocs communs malgré quatre blocs absents chez femto8. Avec la liste native explicite, rejet attendu de cette paire (code 2, p8_native absent). Avec --femto, égalité sur 600 trames. Audio, graphe et racines restent réservés aux comparaisons natives. Aucun flash META ni mesure de vitesse dans cette étape.
+- Suite F0b.2 dans le plan de remplacement. Ne pas geler les traces v1 avant stabilisation des identités.
+
+<a id="f0b2"></a>
+## 1er janvier 2027 — F0b.2, identités logiques v2 validées sur hôte
+
+Deepeel f4ae542c, m0boy 1c6dc685, femto8 f9e5097. Modifications locales F0a et F0b.1 conservées. Dans m0boy, p8c.c émet les tables de liaisons et d’identités sous condition de compilation, docs/PICO8.fr.md documente la régénération. Dans deepeel, la capture native utilise ces tables et abandonne la construction des identités à partir des symboles f0…fN. Reproduction depuis deepeel avec les outils DSY4 de F0b.1.
+
+```bash
+cmake --build output/pico8/build --target p8c m0recomp -j6
+python3 -B tests/pico8_identities.py
+python3 -B tests/pico8_roots.py
+python3 -B tests/pico8_roots.py --expect-missing
+python3 -B tests/pico8_sites.py
+python3 -Bu tests/pico8_desync.py
+d=output/pico8/f0b2
+mkdir -p "$d"
+for m in fast precise; do
+  opts=()
+  if test "$m" = precise; then opts=(--meta-precise); fi
+  output/pico8/build/bin/m0recomp ../m0boy/roms/pico8/Celeste/celeste.p8.png --target desktop -o "$d/$m" "${opts[@]}"
+  cc -O2 -I"$d/$m/src" -c "$d/$m/src/p8_gen.c" -o "$d/$m.o"
+  cmp "output/pico8/f0a/$m.o" "$d/$m.o"
+  python3 -B tools/pico8_capture.py "$d/$m" "$d/$m.dsy" --frames 600 --input 30:16:10,90:2:180,120:16:8,170:32:5,300:1:100,350:17:12,460:2:130,510:32:6
+done
+python3 -B tools/pico8_compare.py "$d/fast.dsy" "$d/precise.dsy"
+sha256sum output/pico8/build/bin/{m0recomp,p8c} "$d"/*.dsy
+```
+
+- SHA-256 m0recomp fc4b4e7ab63d66e150ae45b5a036041c66ffcd307eaffe28c308df6d402dfbae, p8c 4517152e0c86df1b57b25048765e12b91a287db4eddfffedd5980d20962eff6c. Celeste 30 Hz, graine native 0, tas 65 536 octets, pile de 4 096 Val, GC toutes les dix trames. Les deux traces ont le même SHA-256 be5df5d86bec6a43c67c52486ea27be89462e8e46b7b85a30b65089c9248157c. Desync identique sur les dix blocs. Objets hôte hors capture identiques octet par octet à F0a dans chaque mode, sans les symboles p8_bindings et p8_identities. Pas de mesure META.
+- Fixture de 12 trames identique après permutation des symboles de fonctions, des tables, des indices de capture, des primitives et de la visite des globales. Trois erreurs séparées (échange des écritures x/y, inversion des rangs lexicaux, nom de capture altéré) donnent chacune une divergence logic à la trame 1 avec égalité des blocs communs.
+- Roots sur 600 trames identique après déclaration explicite de l’équivalence obj/t dans la sonde témoin. Le mode --expect-missing réinjecte désormais l’omission dans le C temporaire. Desync indique gc_roots à la trame 1, +0005, 00 contre 04. Les tests sites et la suite desync complète passent (31 projets, dix fautes à la trame 302, reprises et GC forcé compris).
+- Premier patch rejeté pour contexte documentaire incomplet, corrigé. Premier build échoué sur un accès direct à la longueur de TString, remplacé par strlen sur le nom d’identifiant. Les projets antérieurs sans tables doivent être régénérés. Limites de comparaison décrites dans le plan de remplacement, en particulier les piles suspendues et le maintien du rang lexical par le futur frontal.
+- Suite F0c, inventorier le corpus local et obtenir deux captures reproductibles par scénario et mode, conserver les échecs. Les mesures de coût et le gel du lecteur restent à faire.
+
+<a id="f0c1"></a>
+## 1er janvier 2027 — F0c.1, répétabilité des cartouches réelles sur hôte
+
+Deepeel 35756269, m0boy e03f6c3d, femto8 f9e5097. Modifications locales F0a–F0b.2 conservées, mêmes exécutables p8c et m0recomp que F0b.2. Les révisions intermédiaires de m0boy ne changent ni targets/pico8, ni le générateur PICO-8, ni targets/common/host. Ajouts deepeel dans tools/pico8_corpus.py, tools/pico8_compare.py et tests/pico8_desync.py. Depuis deepeel, avec les prérequis F0b.2 déjà construits et les cartouches hors dépôt dans ../m0boy/roms/pico8.
+
+```bash
+python3 -Bu tools/pico8_corpus.py > output/pico8/f0c-real2.log 2>&1
+d=$(head -1 output/pico8/f0c-real2.log)
+python3 -B tools/pico8_compare.py "$d/0/fast/held-0.dsy" "$d/0/precise/held-0.dsy" --frames 30000
+python3 -B tools/pico8_compare.py "$d/0/fast/held-0.dsy" "$d/0/femto/held-0.dsy" --frames 30000 --femto
+python3 -Bu tests/pico8_desync.py --contract-only
+```
+
+- Inventaire récursif des .p8 et .p8.png dans ce répertoire, deux PNG, aucune exclusion. Chaque lancement crée un répertoire local distinct. results.jsonl conserve les chemins, SHA-256 des outils, cartouches et captures répétées, entrées, durées, comparaisons et erreurs. Projets desktop standard et --meta-precise, capture native -O2 sans profil, ancien oracle -O0. Graine 0, 30 Hz, budgets natifs de F0b.2, sans reprise. Les 600 trames utilisent INPUT de P01. Le scénario long de Celeste maintient le masque 18 dès la trame 0.
+- Premier essai f0c.h4mp1d_c, natifs reproductibles, compilation de l’oracle en échec faute de m0_host_util.h. Utilisation du répertoire commun de m0boy après vérification par cmp de l’identité de l’en-tête avec celui du projet. Avertissements de Practice Mod sur k_inc et k_dec lus sans définition. La couverture de ces appels reste inconnue.
+- Une trace de 599 trames contre 600 donne un succès desync sur le préfixe de 599. L’option --frames 600 refuse ce résultat (code 1). Le contrôle porte sur la durée comparée. Pour chaque répétition, le corpus vérifie également le SHA-256 de la totalité des deux fichiers.
+- Second essai f0c.0dn_qv09 réussi. 18 captures, 9 paires identiques octet par octet, 6 comparaisons entre modes réussies sur la durée prévue. Les deux natifs s’accordent sur dix blocs et l’oracle sur les six communs. Après mutualisation du contrôle de durée dans verify, les deux commandes longues ci-dessus et la comparaison fast/femto de Practice Mod sur 600 trames passent. Le test --contract-only passe, durée et dix fautes à la trame 302 comprises.
+- F0c.1 validée sur hôte. Aucun changement de code livré ni mesure de gain, aucune META flashée. Suite F0c.2, figer les empreintes des scénarios synthétiques et des graines fixes. Les sorties du lecteur et les coûts restent à relever avant F1.
+
+<a id="f0c2"></a>
+## 1er janvier 2027 — F0c.2, empreintes synthétiques sur hôte
+
+Deepeel 256e663e, m0boy e74d58ac, femto8 f9e5097, modifications locales F0 conservées. Aucun changement de targets/pico8, recompiler/src/system/pico8 ou targets/common/host entre les révisions m0boy de F0c.1 et F0c.2. Mêmes exécutables de conversion que F0b.2. Depuis deepeel, avec les prérequis F0c.1.
+
+```bash
+python3 -Bu tests/pico8_synthetic.py >output/pico8/synth2.log 2>&1
+python3 -Bu tests/pico8_desync.py >output/pico8/synth-desync.log 2>&1
+sha256sum tests/pico8_f0.json
+```
+
+- Les 34 sources extraites de tests/pico8_desync.py sont identiques aux 34 sources de HEAD, ordre compris. Premier contrôle de l’extraction interrompu sur la réécriture de la source initiale (original), puis réussi en excluant cette réécriture. La suite et le banc partagent cartridges(). Le pilote de tools/pico8_corpus.py est commun aux deux corpus. Son entrée --roms sur un répertoire temporaire contenant uniquement mixed.p8 passe aussi avec les entrées variées P01 (synth-helper.log).
+- 600 trames par source avec 30:16:10, plus trois variantes de mixed ajoutant un appui à 100 pendant une trame (16, 32 ou 7). Cinq programmes de tests/pico8_random.py, graines 1 à 5, 18 fonctions, 30 trames sans entrée. Même configuration hôte que F0c.1, cadence selon cartouche inscrite dans fps. Deux captures par scénario et par mode, GC normal sans restauration. Les fautes artificielles, reprises et collectes forcées restent des contrôles séparés de pico8_desync.
+- Premier passage (synth.log, synthetic.apa40i33), 252 captures, 126 paires identiques en DSY4 et 84 comparaisons desync réussies, dix blocs entre natifs et six avec femto8. Le vérificateur a quitté avec le code 1 en l’absence des 165 empreintes initiales. Après contrôle des résultats, copie du manifeste produit dans tests/pico8_f0.json, SHA-256 bff3dd185d33fd70fb9c6289bedb0bbd4e34e0b96218ddde8b09517042375c93. Les clés simples désignent les 39 sources, les autres la trace entière par source/scénario/mode. Une différence de sérialisation peut modifier une empreinte même à contenu logique égal. Comparer les traces locales avec desync avant toute révision du manifeste.
+- Second passage indépendant (synthetic.c6vwrtok), 165 empreintes vérifiées, sortie 0. Suite desync complète réussie, dix fautes localisées à la trame 302, reprises et GC forcé compris. Aucun code livré modifié, aucun gain de performance revendiqué, aucune META flashée. F0c.2 validée sur hôte.
+- Suite F0c.3, figer les sorties et les erreurs de l’ancien lecteur avant F1, puis mesurer les coûts.
+
+<a id="f0c3"></a>
+## 1er janvier 2027 — F0c.3, sorties brutes du lecteur historique sur hôte
+
+Deepeel a52125f4, m0boy 9f4fbd8a, femto8 f9e5097, modifications locales F0 conservées. Aucun changement de recompiler/src/system/pico8 entre e74d58ac et 9f4fbd8a. Depuis deepeel, avec la construction Ninja P01, clang x86-64-v3 et les deux PNG locaux.
+
+```bash
+python3 -Bu tests/pico8_reader.py >output/pico8/reader3.log 2>&1
+d=$(head -1 output/pico8/reader3.log)
+cat "$d/tools.json"
+sha256sum tests/pico8_reader_f0.json
+```
+
+- Sonde hôte tests/pico8_reader.c liée à libm0boy_p8_femto8.a (SHA-256 f329d56e253c21733076d4d999cdcb034237933b0b28d2174e44a42cad8a5853), même préparation des NUL et mêmes tailles de tampons que p8c. Capture de la chaîne C avant build_source, sans le zéro terminal, et des 0x4300 octets utiles. L’option --lua injecte déjà le prélude. Aucun changement au générateur ou au jeu.
+- Deux processus indépendants par entrée, comparaison octet par octet du statut, des sorties et des diagnostics. Les fichiers bruts restent dans output. Premier essai reader1.log sans manifeste, chemins absolus variables dans quatre diagnostics. Second essai reader2.log après normalisation de la racine dans le manifeste, code 1 attendu pour les références absentes. Après vérification, copie de synthetic.json dans tests/pico8_reader_f0.json (SHA-256 8e25fc25d1e776e4b63d56274062c9141938827bf069e22b63801968b015b38b). Troisième essai reader.4q83x01l, code 0, 48 cas synthétiques vérifiés. cmp des deux derniers local.json réussi. Sources des deux PNG de 29 306 et 34 476 octets. Vérification complémentaire par extraction des entiers du premier tableau de src/p8_cart.c des projets fast F0c.1 et F0c.2, 41 images sur 41 identiques à cart.bin.
+- Sur les 39 programmes et neuf cas supplémentaires, cinq refus (fichier vide, mauvais en-tête texte, faux PNG, PNG tronqué, inclusion absente). Inclusion valide et NUL échappé vérifiés. La syntaxe Lua invalide passe le lecteur, son rejet appartient au frontal. L’en-tête texte tronqué à 24 octets passe aussi avec source vide. F1 devra le refuser explicitement. Les deux PNG réels ne démontrent pas la couverture des deux formats de compression. Prévoir des témoins dédiés en F1.
+- F0c.3 validée sur hôte. Aucun firmware modifié ou flashé. Suite F0c.4, établir les coûts par cartouche avant F1.
+
+<a id="f0c4a"></a>
+## 1er janvier 2027 — F0c.4a, instructions par trame sur hôte
+
+Deepeel aa7ccaeb, m0boy 0db5129c, femto8 f9e5097, modifications locales F0 conservées. Projets desktop produits en F0c.1 et F0c.2, aucun changement de targets/pico8 ou recompiler/src/system/pico8 entre 9f4fbd8a et 0db5129c. Depuis deepeel, Linux 7.2.9-arch1-1, Ryzen 7 PRO 6850H, GCC 16.2.1 -O2, tas 65 536 octets, pile de 4 096 Val.
+
+```bash
+python3 -Bu tools/pico8_cost.py output/pico8/f0c.0dn_qv09 output/pico8/synthetic.c6vwrtok >output/pico8/cost.log 2>&1
+d=$(head -1 output/pico8/cost.log)
+python3 -B tools/pico8_cost_csv.py "$d/results.json" >docs/platform/pico8/F0-instructions.csv
+```
+
+- Pour recréer les répertoires locaux, reprendre F0c.1 et F0c.2. Chaque processus mesure les instructions utilisateur du thread appelant via perf_event_open, compteur épinglé, rejet du multiplexage. Trois paires par scénario, ordre inversé à la deuxième. Huit tâches concurrentes. Sonde dans le pilote de capture seulement, surcoût des bornes de lecture inclus. Prudence sur les appels très courts. Aucun temps mural ou cycle ARM déduit.
+- [Table complète](F0-instructions.csv) en instructions par image. Cartouches 0 et 1 pour Celeste et Practice Mod, autres identifiants selon F0c.2. game inclut p8_frame avec rendu et GC interne, audio mesure p8_audio_render, gc la collecte supplémentaire du banc toutes les dix images, total leur somme par image. Hors démarrage, préparation des entrées, sérialisation et transfert écran. mean désigne la médiane des trois moyennes, spread leur étendue. Après médiane des trois passages à chaque trame, median donne la médiane temporelle, peak le maximum et frame sa première position à partir de 1. worst conserve le pire relevé brut.
+- Essai initial mixed sur dix trames puis cost.llc0_bdz, 41 cartouches, 45 scénarios, 90 lignes, 270 captures et 321 300 trames. Chaque passage vérifié par deepeel desync sur les dix domaines contre la première trace de son mode après contrôle SHA-256 de la référence. Aucun écart. Contrôle sans sonde `python3 -Bu tests/pico8_desync.py --contract-only` réussi, fautes à 302.
+- Total fast contre precise, Celeste varied 258 993 contre 335 909 (−22,90 %), held 314 834 contre 400 720 (−21,43 %), Practice Mod varied 290 413 contre 371 926 (−21,92 %). Pic médian held à la trame 12 440, 2 185 770 contre 2 478 369. Sur game seul, meta_flip coûte 11,6 instructions supplémentaires (+0,52 %) en spécialisé, à examiner avec les suspensions. L’audio varie par paliers de 42 instructions par image entre processus, garder les petits écarts totaux en observation.
+- Piste à mesurer après F0, éliminer l’appel externe à p8_gen_callbacks quand sa définition est vide (40 cartouches sur 41 en fast). Conserver le rafraîchissement dynamique pour env et les chemins de reprise. Aucun changement livré ni flash. Suite F0c.4b, tailles liées sur META, puis compléter la ventilation logique/rendu, transfert et mémoire avant de fixer les budgets.
+
+<a id="f0c4b"></a>
+## 1er janvier 2027 — F0c.4b, tailles des firmwares META
+
+Deepeel aa7ccaeb avec travaux F0 locaux, m0boy 0db5129c avec instrumentation F0 désormais commitée dans 73f17d82, femto8 f9e5097. Depuis deepeel, mêmes entrées qu’en F0c.4a. PlatformIO Atmel SAM 9.0.0, GNU Arm 7.2.1, -O2, application à 0x4000.
+
+```bash
+for i in 1 2; do
+  python3 -Bu tools/pico8_meta.py output/pico8/f0c.0dn_qv09 output/pico8/synthetic.c6vwrtok >"output/pico8/meta-run$i.log" 2>&1 || break
+done
+cmp "$(head -1 output/pico8/meta-run1.log)/sizes.csv" "$(head -1 output/pico8/meta-run2.log)/sizes.csv"
+```
+
+- Premier essai mixed bloqué par le cache PlatformIO en lecture seule, réussi hors bac à sable. Le .bin mixed fast sans carte de liaison est identique à celui avec -Wl,-Map,firmware.map. Les deux premiers lots ont interrompu la file sur le refus de mem. Reprise des projets sans carte de liaison dans les mêmes répertoires avec le traitement des dépassements RAM de tools/pico8_meta.py. La commande ci-dessus reproduit désormais les lots complets. Avertissements de strict aliasing dans pin_keys et forward_block à examiner avant de modifier les accès du GC.
+- [Mesures en octets](F0-meta.csv), identifiants de F0c.4a. Flash du .bin vérifiée contre les sections ELF, rodata additionne les entrées .rodata* de la carte après élimination, text_other inclut le reste de .text, vecteurs et alignements compris. RAM statique égale à data + bss + noinit. free_ram ne garantit pas la place de la pile C. Les refus gardent les tailles RAM de la carte et laissent les champs flash vides.
+- Celeste fast 212 224 contre 168 840 octets en précis (+43 384), RAM 30 416 dans les deux cas. Practice Mod 229 432 contre 186 388 (+43 044), RAM 30 608. Marge statique minimale sur ces deux jeux de 16 328 en flash et 2 160 en RAM. Deux sites d’appel à p8_gen_callbacks dans le désassemblage de Celeste fast malgré la définition vide.
+- Les deux modes dépassent la RAM de 14 144 octets pour spr, sspr et writes, de 21 568 pour mem. Les cartes montrent 17 152 octets de p8_cart mutable, plus 7 424 de mem_ram pour mem. Piste de spécialisation, borner les écritures prouvées et conserver en flash les zones immuables, en respectant les alias entre carte, sprites et accès mémoire. Ne pas diminuer le tas pour masquer les dépassements.
+- meta.oybmigtl et meta.ra790zav, deux CSV identiques sur 82 lignes de données, 74 binaires identiques octet par octet. Aucun symbole des compteurs ou des identités de capture détecté par arm-none-eabi-nm. F0c.4b validée pour la mesure de liaison, aucun flash ni essai matériel. Suite F0c.4c, séparer logique et rendu sur hôte.

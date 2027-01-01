@@ -10,47 +10,27 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 from pico8_baseline import CART, GEN
 from pico8_capture import build
+from pico8_compare import command, verify, SHARED, NATIVE
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--generator", type=Path, default=GEN)
-    parser.add_argument("--deepeel", type=Path, default=ROOT / "build/deepeel")
-    parser.add_argument("--lib", type=Path, default=ROOT / "build/desync/libdsy4.a")
-    parser.add_argument("--femto", type=Path, default=ROOT.parent / "femto8")
-    args = parser.parse_args()
-    env = {k: v for k, v in os.environ.items() if not k.startswith("DEEPEEL_DSY_")}
-    with tempfile.TemporaryDirectory() as tmp:
-        folder = Path(tmp)
-        cart = folder / "mixed.p8"
-        # Cyclic references, a shared object and an equal but distinct table.
-        cart.write_text(CART.replace(" step=counter(0)", """ step=counter(0)
+SCRIPT = "30:16:10"
+
+
+def cartridges():
+    # Cyclic references, a shared object and an equal but distinct table.
+    yield "mixed", CART.replace(" step=counter(0)", """ step=counter(0)
  root={a={},b={}}
  root.self=root
  root.alias=root.a""").replace(" t.x=step", """ if btn(5) then root.alias=root.b end
  if btn(0) then pal(1,2,1) end
  if btn(1) then rnd(1) end
  if btn(2) then sfx(0) end
- t.x=step""") + "__sfx__\n00080000" + "18070" * 32 + "\n")
-        project = folder / "game"
-        subprocess.run([args.generator, cart, "--target", "desktop", "-o", project], check=True)
-        reference = build(folder, project, args.femto, args.lib)
-        script = "30:16:10"
-
-        def capture(exe, name, inputs=script, restore=0):
-            path = folder / (name + ".dsy")
-            subprocess.run([exe, cart, path, "600", inputs, str(restore)], check=True, env=env, timeout=30, cwd=folder)
-            return path
-
-        oracle = capture(reference, "femto")
-        original = cart.read_text()
-        header = CART.split("function counter")[0]
-        draw = " cls(btn(4) and 8 or 1)\n pset(n%128,0,7)\n n+=1\n"
-        cart.write_text(header + "n=0\nfunction _draw()\n" + draw + "end\n__gfx__\n")
-        callbacks = capture(reference, "callbacks")
-        cart.write_text(header + "n=0\nwhile true do\n" + draw + " flip()\nend\n__gfx__\n")
-        explicit = capture(reference, "explicit")
-        callback_cart = header + """function _init()
+ t.x=step""") + "__sfx__\n00080000" + "18070" * 32 + "\n"
+    header = CART.split("function counter")[0]
+    draw = " cls(btn(4) and 8 or 1)\n pset(n%128,0,7)\n n+=1\n"
+    yield "callbacks", header + "n=0\nfunction _draw()\n" + draw + "end\n__gfx__\n"
+    yield "explicit", header + "n=0\nwhile true do\n" + draw + " flip()\nend\n__gfx__\n"
+    callback_cart = header + """function _init()
  cls(3)
  flip()
  n=0
@@ -68,18 +48,16 @@ function _draw()
 end
 __gfx__
 """
-        cart.write_text(callback_cart)
-        phases = capture(reference, "phases")
-        # Each cycle shows creation, suspension and completion on separate frames.
-        cart.write_text(header + """n=0
+    yield "phases", callback_cart
+    # Each cycle shows creation, suspension and completion on separate frames.
+    yield "expected_cycle", header + """n=0
 function _draw()
  cls(2+n%3)
  n+=1
 end
 __gfx__
-""")
-        expected_cycle = capture(reference, "expected_cycle")
-        cart.write_text(header + """n=0
+"""
+    yield "coroutine_cycle", header + """n=0
 function worker(x)
  local saved=x+1
  local v=yield(9)
@@ -102,11 +80,9 @@ function _draw()
  n+=1
 end
 __gfx__
-""")
-        coroutine_cart = cart.read_text()
-        coroutine_cycle = capture(reference, "coroutine_cycle")
-        # Reuse the three-color witness for creation, completion and failed resume.
-        cart.write_text(header + """n=0
+"""
+    # Reuse the three-color witness for creation, completion and failed resume.
+    yield "dead_resume", header + """n=0
 function worker()
  return 7
 end
@@ -127,10 +103,8 @@ function _draw()
  n+=1
 end
 __gfx__
-""")
-        dead_cart = cart.read_text()
-        dead_resume = capture(reference, "dead_resume")
-        cart.write_text(header + """n=0
+"""
+    yield "nested_resume", header + """n=0
 function child(x)
  if costatus(inner)~="running" or costatus(outer)~="normal" then return -1 end
  yield()
@@ -163,10 +137,8 @@ function _draw()
  n+=1
 end
 __gfx__
-""")
-        nested_cart = cart.read_text()
-        nested_resume = capture(reference, "nested_resume")
-        cart.write_text(header + """n=0
+"""
+    yield "active_resume", header + """n=0
 function child()
  if costatus(inner)~="running" or costatus(outer)~="normal" then return false end
  local ok,msg=coresume(outer)
@@ -200,11 +172,9 @@ function _draw()
  n+=1
 end
 __gfx__
-""")
-        active_cart = cart.read_text()
-        active_resume = capture(reference, "active_resume")
-        # Level zero keeps the error message independent of the source location.
-        cart.write_text(header + """n=0
+"""
+    # Level zero keeps the error message independent of the source location.
+    yield "error_resume", header + """n=0
 function worker()
  yield()
  error("after yield",0)
@@ -228,11 +198,9 @@ function _draw()
  n+=1
 end
 __gfx__
-""")
-        error_cart = cart.read_text()
-        error_resume = capture(reference, "error_resume")
-        # flip presents the middle frame while the caller is still in coresume.
-        cart.write_text(header + """n=0
+"""
+    # flip presents the middle frame while the caller is still in coresume.
+    yield "flip_resume", header + """n=0
 function worker(x)
  cls(3)
  flip()
@@ -251,11 +219,9 @@ function _draw()
  n+=1
 end
 __gfx__
-""")
-        flip_cart = cart.read_text()
-        flip_resume = capture(reference, "flip_resume")
-        # The caller and suspended worker must share the same captured local.
-        cart.write_text(header + """n=0
+"""
+    # The caller and suspended worker must share the same captured local.
+    yield "open_upvalue", header + """n=0
 function worker(seed)
  local x=seed
  bump=function()
@@ -283,11 +249,9 @@ function _draw()
  n+=1
 end
 __gfx__
-""")
-        upvalue_cart = cart.read_text()
-        open_upvalue = capture(reference, "open_upvalue")
-        # Check identity across frames, including the table returned by setmetatable.
-        cart.write_text(header + """n=0
+"""
+    # Check identity across frames, including the table returned by setmetatable.
+    yield "metatable", header + """n=0
 function _draw()
  local phase=n%3
  local color=0
@@ -308,11 +272,9 @@ function _draw()
  n+=1
 end
 __gfx__
-""")
-        metatable_cart = cart.read_text()
-        metatable = capture(reference, "metatable")
-        # A local false still shadows the fallback. Removing it exposes a live lookup.
-        cart.write_text(header + """n=0
+"""
+    # A local false still shadows the fallback. Removing it exposes a live lookup.
+    yield "table_index", header + """n=0
 function _draw()
  local phase=n%3
  local color=0
@@ -331,11 +293,9 @@ function _draw()
  n+=1
 end
 __gfx__
-""")
-        table_index_cart = cart.read_text()
-        table_index = capture(reference, "table_index")
-        # Close the chain only after both successful lookups in the same coroutine.
-        cart.write_text(header + """n=0
+"""
+    # Close the chain only after both successful lookups in the same coroutine.
+    yield "index_chain", header + """n=0
 function worker()
  local last={x=n}
  local middle=setmetatable({x=false},{__index=last})
@@ -364,11 +324,9 @@ function _draw()
  n+=1
 end
 __gfx__
-""")
-        index_chain_cart = cart.read_text()
-        index_chain = capture(reference, "index_chain")
-        # A lookup returns one value even when the fallback returns two.
-        cart.write_text(header + """n=0
+"""
+    # A lookup returns one value even when the fallback returns two.
+    yield "function_index", header + """n=0
 function lookup(receiver,key)
  calls+=1
  if receiver==t and key=="x" then return n,99 end
@@ -393,11 +351,9 @@ function _draw()
  n+=1
 end
 __gfx__
-""")
-        function_index_cart = cart.read_text()
-        function_index = capture(reference, "function_index")
-        # __newindex only sees absent keys: existing keys, table and function fallbacks.
-        cart.write_text(header + """n=0
+"""
+    # __newindex only sees absent keys: existing keys, table and function fallbacks.
+    yield "newindex", header + """n=0
 calls=0
 function store(receiver,key,value)
  calls+=1
@@ -444,11 +400,9 @@ function _draw()
  n+=1
 end
 __gfx__
-""")
-        newindex_cart = cart.read_text()
-        newindex = capture(reference, "newindex")
-        # An existing key stops the chain; closing it fails only for absent keys.
-        cart.write_text(header + """n=0
+"""
+    # An existing key stops the chain; closing it fails only for absent keys.
+    yield "newindex_chain", header + """n=0
 function worker()
  local last={}
  local middle=setmetatable({b=false},{__newindex=last})
@@ -480,12 +434,10 @@ function _draw()
  n+=1
 end
 __gfx__
-""")
-        newindex_chain_cart = cart.read_text()
-        newindex_chain = capture(reference, "newindex_chain")
-        # A metamethod may suspend: the pending call keeps its registers and is
-        # not looked up again, even if the metatable changes meanwhile.
-        cart.write_text(header + """n=0
+"""
+    # A metamethod may suspend: the pending call keeps its registers and is
+    # not looked up again, even if the metatable changes meanwhile.
+    yield "meta_yield", header + """n=0
 function lookup(...)
  local receiver,key=...
  local marker=key
@@ -525,11 +477,9 @@ function _draw()
  n+=1
 end
 __gfx__
-""")
-        meta_yield_cart = cart.read_text()
-        meta_yield = capture(reference, "meta_yield")
-        # error() inside a metamethod ends the coroutine, then a new one runs.
-        cart.write_text(header + """n=0
+"""
+    # error() inside a metamethod ends the coroutine, then a new one runs.
+    yield "meta_error", header + """n=0
 function read() error("read",0) end
 function write() error("write",0) end
 function reader()
@@ -568,11 +518,9 @@ function _draw()
  n+=1
 end
 __gfx__
-""")
-        meta_error_cart = cart.read_text()
-        meta_error = capture(reference, "meta_error")
-        # flip() inside metamethods, on the main thread and inside a coroutine.
-        cart.write_text(header + """n=0
+"""
+    # flip() inside metamethods, on the main thread and inside a coroutine.
+    yield "meta_flip", header + """n=0
 function lookup(receiver,key)
  local a=key
  cls(2)
@@ -602,11 +550,9 @@ while true do
  coresume(co)
 end
 __gfx__
-""")
-        meta_flip_cart = cart.read_text()
-        meta_flip = capture(reference, "meta_flip")
-        # Operator metamethods and raw access: one pixel per check, against femto8.
-        cart.write_text(header + """n=0
+"""
+    # Operator metamethods and raw access: one pixel per check, against femto8.
+    yield "operators", header + """n=0
 m={}
 function v(x) return setmetatable({x=x},m) end
 m.__add=function(a,b) return 1 end
@@ -637,11 +583,9 @@ function _draw()
  n+=1
 end
 __gfx__
-""")
-        operators_cart = cart.read_text()
-        operators = capture(reference, "operators")
-        # cartdata, dget, dset: 64 fixed-point slots, against femto8.
-        cart.write_text(header + """n=0
+"""
+    # cartdata, dget, dset: 64 fixed-point slots, against femto8.
+    yield "cartdata", header + """n=0
 first=cartdata("p8desync")
 again=cartdata("p8desync")
 function _draw()
@@ -656,11 +600,9 @@ function _draw()
  n+=1
 end
 __gfx__
-""")
-        cartdata_cart = cart.read_text()
-        cartdata = capture(reference, "cartdata")
-        # mset, sset, fset: the cartridge data written, read back and drawn, against femto8.
-        cart.write_text(header + """n=0
+"""
+    # mset, sset, fset: the cartridge data written, read back and drawn, against femto8.
+    yield "writes", header + """n=0
 function _draw()
  cls(1)
  local i=n%64
@@ -677,11 +619,9 @@ function _draw()
  n+=1
 end
 __gfx__
-""")
-        writes_cart = cart.read_text()
-        writes = capture(reference, "writes")
-        # fillp on the shapes, two colours and transparency, against femto8.
-        cart.write_text(header + """n=0
+"""
+    # fillp on the shapes, two colours and transparency, against femto8.
+    yield "fill", header + """n=0
 function _draw()
  cls(1)
  fillp()
@@ -701,11 +641,9 @@ function _draw()
  n+=1
 end
 __gfx__
-""")
-        fill_cart = cart.read_text()
-        fill = capture(reference, "fill")
-        # peek, poke, memcpy, memset, reload and @ % $ over the memory map, against femto8.
-        cart.write_text(header + """n=0
+"""
+    # peek, poke, memcpy, memset, reload and @ % $ over the memory map, against femto8.
+    yield "mem", header + """n=0
 function _draw()
  cls(1)
  reload(0,0,64)
@@ -736,11 +674,9 @@ function _draw()
  n+=1
 end
 __gfx__
-""")
-        mem_cart = cart.read_text()
-        mem = capture(reference, "mem")
-        # split: separator, chunk size, conversion, empty fields, under collection, against femto8.
-        cart.write_text(header + """n=0
+"""
+    # split: separator, chunk size, conversion, empty fields, under collection, against femto8.
+    yield "split", header + """n=0
 function _draw()
  cls(1)
  local a=split("12,-3.5,ab,,0x10,"..n)
@@ -765,11 +701,9 @@ function _draw()
  n+=1
 end
 __gfx__
-""")
-        split_cart = cart.read_text()
-        split_trace = capture(reference, "split")
-        # filled ellipses under clip and camera, and sqrt over its range, against femto8.
-        cart.write_text(header + """n=0
+"""
+    # filled ellipses under clip and camera, and sqrt over its range, against femto8.
+    yield "spans", header + """n=0
 function _draw()
  cls(1)
  clip(3,5,100+n%20,90)
@@ -790,11 +724,9 @@ function _draw()
  n+=1
 end
 __gfx__
-""")
-        spans_cart = cart.read_text()
-        spans = capture(reference, "spans")
-        # _ENV as a value and as a local, computed global names, objects as environments.
-        cart.write_text(header + """n=0
+"""
+    # _ENV as a value and as a local, computed global names, objects as environments.
+    yield "env", header + """n=0
 g=_ENV
 function step(_ENV)
  x+=vx
@@ -824,11 +756,9 @@ function _draw()
  pset(n%128,60,g.n==n and 10 or 8)
 end
 __gfx__
-""")
-        env_cart = cart.read_text()
-        env_trace = capture(reference, "env")
-        # stat: the figures that do not depend on the machine, against femto8.
-        cart.write_text(header + """n=0
+"""
+    # stat: the figures that do not depend on the machine, against femto8.
+    yield "stat", header + """n=0
 function _draw()
  cls(1)
  pset(stat(7),20,8)
@@ -839,13 +769,11 @@ function _draw()
  n+=1
 end
 __gfx__
-""")
-        stat_cart = cart.read_text()
-        stat_trace = capture(reference, "stat")
-        # Sound progression against femto8: which sfx and pattern each channel is at
-        # (the synths are independent, so samples are not comparable).
-        sfx = "".join("00%02x0000" % speed + "18070" * 32 + "\n" for speed in (16, 16))  # femto8 uses speed+1: equal only here
-        cart.write_text(header + """n=0
+"""
+    # Sound progression against femto8: which sfx and pattern each channel is at
+    # (the synths are independent, so samples are not comparable).
+    sfx = "".join("00%02x0000" % speed + "18070" * 32 + "\n" for speed in (16, 16))  # femto8 uses speed+1: equal only here
+    yield "audiostat", header + """n=0
 function _draw()
  cls(1)
  if n==10 then music(0) end
@@ -860,11 +788,9 @@ function _draw()
 end
 __gfx__
 __sfx__
-""" + sfx + "__music__\n00 00424344\n01 00424344\n02 01424344\n")
-        audio_cart = cart.read_text()
-        audio_trace = capture(reference, "audiostat")
-        # sspr under clip, camera, flips and scales; a fill pattern leaves sprites and text alone.
-        cart.write_text(header + """n=0
+""" + sfx + "__music__\n00 00424344\n01 00424344\n02 01424344\n"
+    # sspr under clip, camera, flips and scales; a fill pattern leaves sprites and text alone.
+    yield "sspr", header + """n=0
 for y=0,15 do for x=0,15 do sset(x,y,(x+y*3)%16) end end
 function _draw()
  cls(1)
@@ -884,11 +810,9 @@ function _draw()
  n+=1
 end
 __gfx__
-""")
-        sspr_cart = cart.read_text()
-        sspr_trace = capture(reference, "sspr")
-        # spr at every alignment, over the clip edges, flipped, with and without palette changes.
-        cart.write_text(header + """n=0
+"""
+    # spr at every alignment, over the clip edges, flipped, with and without palette changes.
+    yield "spr", header + """n=0
 for y=0,15 do for x=0,15 do sset(x,y,(x*5+y)%7>1 and (x+y*3)%16 or 0) end end
 function _draw()
  cls(5)
@@ -906,11 +830,55 @@ function _draw()
  n+=1
 end
 __gfx__
-""")
-        spr_cart = cart.read_text()
-        spr_trace = capture(reference, "spr")
-        cart.write_text(original)
-        native = build(folder, project, None, args.lib)
+"""
+    yield "loop", header + """local n=0
+local function present(x)
+ local t={x=x}
+ cls(btn(4) and 8 or 1)
+ pset(n%128,0,7)
+ flip()
+ return t.x+1
+end
+local function step(x)
+ return present(x)
+end
+while true do
+ n=step(n)
+end
+__gfx__
+"""
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--generator", type=Path, default=GEN)
+    parser.add_argument("--deepeel", type=Path, default=ROOT / "build/deepeel")
+    parser.add_argument("--lib", type=Path, default=ROOT / "build/desync/libdsy4.a")
+    parser.add_argument("--femto", type=Path, default=ROOT.parent / "femto8")
+    parser.add_argument("--contract-only", action="store_true",
+                        help="run the mixed cartridge and DSY4 fault checks only")
+    args = parser.parse_args()
+    env = {k: v for k, v in os.environ.items() if not k.startswith("DEEPEEL_DSY_")}
+    env.pop("P8_TEST_FAULT", None)
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        cart = folder / "mixed.p8"
+        sources = dict(cartridges())
+        cart.write_text(sources["mixed"])
+        project = folder / "game"
+        subprocess.run([args.generator, cart, "--target", "desktop", "-o", project], check=True)
+        reference = build(folder, project, args.femto, args.lib)
+        script = SCRIPT
+
+        def capture(exe, name, inputs=script, restore=0, fault=None):
+            path = folder / (name + ".dsy")
+            subprocess.run([exe, cart, path, "600", inputs, str(restore)], check=True,
+                           env=dict(env, P8_TEST_FAULT=fault) if fault else env, timeout=30, cwd=folder)
+            return path
+
+        oracle = capture(reference, "femto")
+        reference = reference.rename(folder / "reference")
+        native = build(folder, project, None, args.lib, frame_wrapper=ROOT / "tests/pico8_fault.c")
         base = capture(native, "base")
 
         def compare(other, domain=None, frame=None, offset=None, baseline=base):
@@ -927,36 +895,26 @@ __gfx__
             if domain and "only in" in result.stdout:
                 raise AssertionError(result.stdout)
 
-        compare(explicit, baseline=callbacks)
-        compare(coroutine_cycle, "screen", baseline=expected_cycle)
-        compare(dead_resume, "screen", baseline=expected_cycle)
-        compare(nested_resume, "screen", baseline=expected_cycle)
-        compare(active_resume, "screen", baseline=expected_cycle)
-        compare(error_resume, "screen", baseline=expected_cycle)
-        compare(flip_resume, "screen", baseline=expected_cycle)
-        compare(open_upvalue, "screen", baseline=expected_cycle)
-        compare(metatable, "screen", baseline=expected_cycle)
-        compare(table_index, "screen", baseline=expected_cycle)
-        compare(index_chain, "screen", baseline=expected_cycle)
-        compare(function_index, "screen", baseline=expected_cycle)
-        compare(newindex, "screen", baseline=expected_cycle)
-        compare(newindex_chain, "screen", baseline=expected_cycle)
-        compare(meta_yield, "screen", baseline=expected_cycle)
-        compare(meta_error, "screen", baseline=expected_cycle)
-        compare(meta_flip, "screen", baseline=expected_cycle)
-        print("PICO-8 DSY4: femto8 yield, error and flip inside metamethods OK")
-        print("PICO-8 DSY4: femto8 __newindex existing keys, table, function, chain and cycle OK")
-        print("PICO-8 DSY4: femto8 function __index arguments, results and call count OK")
-        print("PICO-8 DSY4: femto8 chained __index and cycle error OK")
-        print("PICO-8 DSY4: femto8 table __index shadowing, deletion and mutation OK")
-        print("PICO-8 DSY4: femto8 metatable identity, replacement and removal OK")
-        print("PICO-8 DSY4: femto8 shared upvalue across yield and return OK")
-        print("PICO-8 DSY4: femto8 flip inside coresume OK")
-        print("PICO-8 DSY4: femto8 coroutine error after yield OK")
-        print("PICO-8 DSY4: femto8 self and parent resume rejection OK")
-        print("PICO-8 DSY4: femto8 nested coroutine states and results OK")
         for domain in ("input", "screen", "palette", "rng", "fps"):
             compare(oracle, domain)
+        verify(args.deepeel, base, oracle, 600, shared=True, env=env)
+        short = folder / "short.dsy"
+        subprocess.run([native, cart, short, "599", script, "0"], env=env, cwd=folder,
+                       check=True, timeout=30)
+        try:
+            verify(args.deepeel, base, short, 600, env=env)
+        except ValueError as exc:
+            if "599 frame(s)" not in str(exc):
+                raise
+        else:
+            raise AssertionError("accepted a short recording")
+        missing = subprocess.run(command(args.deepeel, base, oracle), env=env,
+                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        if not missing.returncode or "missing" not in missing.stdout:
+            raise AssertionError(missing.stdout)
+        for domain in SHARED + NATIVE:
+            compare(capture(native, "fault-" + domain, fault=domain), domain, 302, "0000")
+        print("PICO-8 DSY4: all single-frame faults located at frame 302")
         compare(capture(native, "repeat"))
         compare(capture(native, "restored", restore=301))
         changed = capture(native, "changed", script + ",100:16:1", 99)
@@ -970,76 +928,59 @@ __gfx__
         compare(effects, "rng", 102, "")
         compare(effects, "audio", 102, "")
         compare(effects, "screen")
-        cart.write_text(header + """local n=0
-local function present(x)
- local t={x=x}
- cls(btn(4) and 8 or 1)
- pset(n%128,0,7)
- flip()
- return t.x+1
-end
-local function step(x)
- return present(x)
-end
-while true do
- n=step(n)
-end
-__gfx__
-""")
+        if args.contract_only:
+            return
+
+        traces = {}
+        for name, source in sources.items():
+            if name not in ("mixed", "loop"):
+                cart.write_text(source)
+                traces[name] = capture(reference, name)
+        compare(traces["explicit"], baseline=traces["callbacks"])
+        for name in ("coroutine_cycle", "dead_resume", "nested_resume", "active_resume",
+                     "error_resume", "flip_resume", "open_upvalue", "metatable", "table_index",
+                     "index_chain", "function_index", "newindex", "newindex_chain", "meta_yield",
+                     "meta_error", "meta_flip"):
+            compare(traces[name], "screen", baseline=traces["expected_cycle"])
+        print("PICO-8 DSY4: femto8 yield, error and flip inside metamethods OK")
+        print("PICO-8 DSY4: femto8 __newindex existing keys, table, function, chain and cycle OK")
+        print("PICO-8 DSY4: femto8 function __index arguments, results and call count OK")
+        print("PICO-8 DSY4: femto8 chained __index and cycle error OK")
+        print("PICO-8 DSY4: femto8 table __index shadowing, deletion and mutation OK")
+        print("PICO-8 DSY4: femto8 metatable identity, replacement and removal OK")
+        print("PICO-8 DSY4: femto8 shared upvalue across yield and return OK")
+        print("PICO-8 DSY4: femto8 flip inside coresume OK")
+        print("PICO-8 DSY4: femto8 coroutine error after yield OK")
+        print("PICO-8 DSY4: femto8 self and parent resume rejection OK")
+        print("PICO-8 DSY4: femto8 nested coroutine states and results OK")
+        cart.write_text(sources["loop"])
         loop = folder / "loop"
         subprocess.run([args.generator, cart, "--target", "desktop", "-o", loop], check=True)
         for stress in (False, True):
             exe = build(folder, loop, None, args.lib, gc_stress=stress)
             frames = capture(exe, f"loop-{stress}")
             for domain in ("input", "screen", "palette", "rng", "fps"):
-                compare(frames, domain, baseline=explicit)
+                compare(frames, domain, baseline=traces["explicit"])
             compare(capture(exe, f"resume-{stress}", restore=301), baseline=frames)
-        cart.write_text(callback_cart)
+        cart.write_text(sources["phases"])
         project = folder / "phases"
         subprocess.run([args.generator, cart, "--target", "desktop", "-o", project], check=True)
         exe = build(folder, project, None, args.lib)
         frames = capture(exe, "native-phases")
         for domain in ("input", "screen", "palette", "rng", "fps"):
-            compare(frames, domain, baseline=phases)
+            compare(frames, domain, baseline=traces["phases"])
         compare(capture(exe, "resume-phases", restore=301), baseline=frames)
-        for name, source, expected in (
-            ("coroutine", coroutine_cart, coroutine_cycle),
-            ("dead_resume", dead_cart, dead_resume),
-            ("nested_resume", nested_cart, nested_resume),
-            ("active_resume", active_cart, active_resume),
-            ("error_resume", error_cart, error_resume),
-            ("flip_resume", flip_cart, flip_resume),
-            ("open_upvalue", upvalue_cart, open_upvalue),
-            ("metatable", metatable_cart, metatable),
-            ("table_index", table_index_cart, table_index),
-            ("index_chain", index_chain_cart, index_chain),
-            ("operators", operators_cart, operators),
-            ("cartdata", cartdata_cart, cartdata),
-            ("writes", writes_cart, writes),
-            ("fill", fill_cart, fill),
-            ("mem", mem_cart, mem),
-            ("split", split_cart, split_trace),
-            ("spans", spans_cart, spans),
-            ("env", env_cart, env_trace),
-            ("stat", stat_cart, stat_trace),
-            ("audiostat", audio_cart, audio_trace),
-            ("sspr", sspr_cart, sspr_trace),
-            ("spr", spr_cart, spr_trace),
-            ("meta_yield", meta_yield_cart, meta_yield),
-            ("meta_error", meta_error_cart, meta_error),
-            ("meta_flip", meta_flip_cart, meta_flip),
-            ("function_index", function_index_cart, function_index),
-            ("newindex", newindex_cart, newindex),
-            ("newindex_chain", newindex_chain_cart, newindex_chain),
-        ):
+        for name, expected in traces.items():
+            if name in ("callbacks", "explicit", "phases", "expected_cycle"):
+                continue
+            source = sources[name]
             cart.write_text(source)
             project = folder / name
             subprocess.run([args.generator, cart, "--target", "desktop", "-o", project], check=True)
             for stress in (False, True):
                 exe = build(folder, project, None, args.lib, gc_stress=stress)
                 frames = capture(exe, f"{name}-{stress}")
-                for domain in ("input", "screen", "palette", "rng", "fps"):
-                    compare(frames, domain, baseline=expected)
+                verify(args.deepeel, expected, frames, 600, shared=True, env=env)
                 # Frame 302 ends at the internal flip for flip_resume.
                 compare(capture(exe, f"{name}-restore-{stress}", restore=302), baseline=frames)
         print("PICO-8 DSY4: coroutines, shared upvalue, metatables, GC stress and restore OK")

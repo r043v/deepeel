@@ -37,7 +37,7 @@ On ne crée que les fichiers qui ont un contenu. Règles de rédaction :
 | Game Boy, Game Boy Color | [gbc](platform/gbc/README.fr.md) |
 | Sega Saturn | [saturn](platform/saturn/README.fr.md) |
 | SNES | [snes](platform/snes/README.fr.md) |
-| PICO-8 | [plan permanent de recompilation](platform/pico8/PLAN.fr.md), [journal](platform/pico8/JOURNAL.fr.md) |
+| PICO-8 | [plan permanent de recompilation](platform/pico8/PLAN.fr.md), [remplacement de femto8](platform/pico8/PLAN-REMPLACEMENT-FEMTO8.fr.md), [journal](platform/pico8/JOURNAL.fr.md) |
 | GP32 (et cœur ARMv4T) | [gp32](platform/gp32/README.fr.md) |
 | Game Boy Advance | [plan et reprise](platform/gba/PLAN.fr.md), [gba](platform/gba/COUVERTURE.fr.md), [vidéo](platform/gba/GBA-VIDEO.fr.md) |
 | Mega Drive | [md](platform/md/COUVERTURE.fr.md) |
