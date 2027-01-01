@@ -2838,6 +2838,8 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
         STEP("collect");
         // 3. resources, then start what fits
         uint64_t avail = meminfo("MemAvailable:"), tot = meminfo("MemTotal:");
+        const char *low = getenv("DEEPEEL_LOW_MEM_FILE");   // test control: no memory left while this file exists
+        if (low && !access(low, F_OK)) avail = 0;
         uint64_t reserve = tot / CAMP_RAM_RESERVE_DIV > CAMP_RAM_RESERVE_MIN ? tot / CAMP_RAM_RESERVE_DIV : CAMP_RAM_RESERVE_MIN;
         // swapping counts only while memory is short, and once per rise: pages left in swap are not ours to wait for
         uint64_t sw = swap_used(); if (sw < swap_ref) swap_ref = sw;

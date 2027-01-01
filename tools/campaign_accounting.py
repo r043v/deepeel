@@ -158,5 +158,32 @@ code4, trace4, log4 = run("run4", os.path.join(work, "nes"), 8, {})
 account = bilan(trace4, "run 4")
 check(code4 == 0 and account and account["observed"] > 0, f"run 4 counts the bytes of a NES ROM ({code4})")
 
+# Memory pressure, simulated: slots are reclaimed, nothing is lost, admission resumes once the memory is back.
+rom = os.path.join(build, "tests", "fix_bankwalk.gb")
+low, out5 = os.path.join(work, "low-memory"), os.path.join(work, "pressure")
+pressure = {}
+
+
+def squeeze(child, trace, elapsed):
+    if "on" not in pressure and elapsed > 4 and any(e["ev"] == "task" for e in trace):
+        pressure["on"] = elapsed
+        open(low, "w").close()
+    elif "on" in pressure and "off" not in pressure and elapsed > pressure["on"] + 4:
+        pressure["off"] = len(trace)
+        os.unlink(low)
+
+
+code5, trace5, log5 = run("run5", out5, 30, {"DEEPEEL_LOW_MEM_FILE": low}, during=squeeze)
+account = bilan(trace5, "run 5")
+check(code5 == 0 and account, f"run 5 survives the memory pressure ({code5})")
+if "available" in log5:   # a slot was reclaimed: at least two were running
+    created = {e["uid"] for e in trace5 if e["ev"] == "task" and e["what"] in ("new", "deferred")}
+    finished = {e["uid"] for e in trace5 if e["ev"] == "end" and not e["why"].startswith("campaign stop")}
+    lost = created - finished - saved_uids(out5)
+    check(not lost, f"run 5: tasks gone without a trace: {sorted(lost)}")
+    print("memory pressure: a slot reclaimed, no task lost")
+else:
+    check(False, "run 5: the simulated pressure reclaimed no slot")
+
 print("campaign accounting:", "FAILED" if failures else "passed")
 sys.exit(1 if failures else 0)
