@@ -39,12 +39,13 @@ static void wr_chunk(FILE *f, const char *type, const uint8_t *data, size_t len)
     fwrite(crcb, 1, 4, f);
 }
 
-// zlib-compress `n` bytes (level 9); malloc'd result in *out
+// zlib-compress `n` bytes; malloc'd result in *out.  Level 6: level 9 cost the campaign supervisor several times the
+// deflate work for a picture a sixth smaller (a campaign map: 118 ms and 49 KB against 24 ms and 58 KB).
 static int zpack(const uint8_t *src, size_t n, uint8_t **out, size_t *out_len) {
     uLongf cap = compressBound((uLong)n);
     uint8_t *z = malloc(cap ? cap : 1);
     if (!z) return 0;
-    if (compress2(z, &cap, src, (uLong)n, 9) != Z_OK) { free(z); return 0; }
+    if (compress2(z, &cap, src, (uLong)n, 6) != Z_OK) { free(z); return 0; }
     *out = z;
     *out_len = cap;
     return 1;

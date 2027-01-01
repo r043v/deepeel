@@ -3424,3 +3424,5 @@ son fichier de manette, sans fenêtre).
 2027-01-01 : fusions de couverture du superviseur vectorisées (blocs de 64 octets, replis sans écriture conditionnelle, `HIT1` lu par blocs sans allocation). Campagne Mega Drive de 90 s sous `perf` : temps propre de `merge_flags_unlocked` de 26 % à 7 % des échantillons du superviseur, total de 39 % à 21 % (observations de l'outil).
 
 2027-01-01 : les relevés d’accès du ciblage sont lus par un analyseur hexadécimal direct au lieu de `sscanf` (14 % des échantillons du superviseur, enfants compris, sur la campagne mesurée).
+
+2027-01-01 : les PNG (cartes et instantanés) sont compressés au niveau 6 au lieu de 9. Sur une carte de campagne : 24 ms au lieu de 118, 58 Ko au lieu de 49.
