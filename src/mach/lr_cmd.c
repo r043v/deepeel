@@ -117,7 +117,7 @@ static void lr_view_show(LrView *v, DpLibretro *lr) {
     }
     SDL_Event e;
     while (SDL_PollEvent(&e))
-        if (dp_sdl_close_event(&e)) {
+        if (dp_sdl_action(&e) == DP_SDL_CLOSE) {
             v->off = 1;
             return;
         }
@@ -232,7 +232,7 @@ static int lr_watch(int argc, char **argv) {
         Uint32 t0 = SDL_GetTicks();
         SDL_Event e;
         while (SDL_PollEvent(&e))
-            if (dp_sdl_close_event(&e)) quit = 1;
+            if (dp_sdl_action(&e) == DP_SDL_CLOSE) quit = 1;
         const Uint8 *k = SDL_GetKeyboardState(NULL);
         uint16_t m = 0;
         if (k[SDL_SCANCODE_Z]) m |= 1u << 0;

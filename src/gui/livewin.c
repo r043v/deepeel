@@ -260,6 +260,8 @@ DpLiveWinStatus dp_livewin_show(const DpCanvas *c, const char *title) {
             else if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED)
                 dp_trace("resize", "\"w\":%d,\"h\":%d,\"age\":%u", e.window.data1, e.window.data2, SDL_GetTicks() - e.common.timestamp);
         }
+        const int act = dp_sdl_action(&e);
+        if (act == DP_SDL_HANDLED) continue;
         if (pshown && play_event(&e)) { if (!pshown) break; continue; }
         if (e.type == SDL_KEYDOWN) {   // the grid without a mouse: arrows or Tab choose a tile, Return opens it
             const SDL_Keycode k = e.key.keysym.sym;
@@ -273,7 +275,7 @@ DpLiveWinStatus dp_livewin_show(const DpCanvas *c, const char *title) {
         }
         if (win && e.type == SDL_MOUSEMOTION && e.motion.windowID == SDL_GetWindowID(win)) { ox = e.motion.x; oy = e.motion.y; over = 1; }
         if (win && e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_LEAVE && e.window.windowID == SDL_GetWindowID(win)) over = 0;
-        if (dp_sdl_close_event(&e)) {
+        if (act == DP_SDL_CLOSE) {
             dp_livewin_close();
             dead = 1;
             return DP_LIVEWIN_CLOSED;

@@ -3,6 +3,11 @@
 Notes communes à plusieurs plateformes, de la plus ancienne à la plus récente. Les notes propres à une plateforme vont dans
 `platform/<plateforme>/JOURNAL.fr.md`. Les chiffres sont des observations de l'outil, pas des mesures de matériel.
 
+## 2027-01-01 — Fenêtres : une table d'actions commune, plein écran
+
+Toutes les boucles d'évènements passent par `dp_sdl_action` : fermeture (Échap, q, bouton) et plein écran (F11 ou
+Alt+Entrée) dans chaque vue. Le plein écran n'a pas été essayé sur un vrai affichage.
+
 ## 2027-01-01 — Carte : détail d'un carré au survol
 
 Le survol d'un carré de la carte écrit sa plage d'octets et le nombre d'octets par classe ; un clic l'épingle, un

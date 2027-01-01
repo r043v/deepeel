@@ -30,8 +30,18 @@ static inline SDL_Window *dp_sdl_window(const char *title, int w, int h, SDL_Ren
     if (!*renderer) { SDL_DestroyWindow(window); return NULL; }
     return window;
 }
-static inline int dp_sdl_close_event(const SDL_Event *e) {
-    return e->type == SDL_QUIT || (e->type == SDL_WINDOWEVENT && e->window.event == SDL_WINDOWEVENT_CLOSE) ||
-           (e->type == SDL_KEYDOWN && (e->key.keysym.sym == SDLK_ESCAPE || e->key.keysym.sym == SDLK_q));
+// The one table of the actions every view has: Escape, q or the window's button close; F11 or Alt+Return switch to full
+// screen (done here).  Each event loop gives its events here first; HANDLED ones are not looked at again.
+enum { DP_SDL_OTHER, DP_SDL_CLOSE, DP_SDL_HANDLED };
+static inline int dp_sdl_action(const SDL_Event *e) {
+    if (e->type == SDL_QUIT || (e->type == SDL_WINDOWEVENT && e->window.event == SDL_WINDOWEVENT_CLOSE)) return DP_SDL_CLOSE;
+    if (e->type != SDL_KEYDOWN) return DP_SDL_OTHER;
+    const SDL_Keycode k = e->key.keysym.sym;
+    if (k == SDLK_F11 || (k == SDLK_RETURN && (e->key.keysym.mod & KMOD_ALT))) {
+        SDL_Window *w = SDL_GetWindowFromID(e->key.windowID);
+        if (w && !e->key.repeat) SDL_SetWindowFullscreen(w, SDL_GetWindowFlags(w) & SDL_WINDOW_FULLSCREEN ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
+        return DP_SDL_HANDLED;
+    }
+    return k == SDLK_ESCAPE || k == SDLK_q ? DP_SDL_CLOSE : DP_SDL_OTHER;
 }
 #endif

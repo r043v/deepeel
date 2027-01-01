@@ -124,7 +124,7 @@ void dp_watch_frame(DpWatch *k, int *stop) {
             else
                 fprintf(stderr, "watch: event %d t=%u\n", e.type, SDL_GetTicks());
         }
-        if (dp_sdl_close_event(&e)) *stop = 1;
+        if (dp_sdl_action(&e) == DP_SDL_CLOSE) *stop = 1;
     }
     SDL_SetRenderDrawColor(k->ren, 32, 32, 32, 255);
     SDL_RenderClear(k->ren);

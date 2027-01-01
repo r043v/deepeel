@@ -91,7 +91,7 @@ static void *fb_main(void *arg) {
     while (!atomic_load(&fb_quit)) {
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
-            if (dp_sdl_close_event(&e)) {
+            if (dp_sdl_action(&e) == DP_SDL_CLOSE) {
                 atomic_store(&fb_quit, 1);
                 kill(getpid(), SIGINT);   // closing the window ends the run like Ctrl-C (report written), not just the display
             } else if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_d) {
@@ -315,6 +315,7 @@ static void *kw_main(void *arg) {
     uint8_t *rank = !found ? calloc((size_t)W * (H - LEG_H), 1) : NULL;
     SDL_Renderer *ren;
     SDL_Window *win = dp_sdl_window(kw_title, W, H, &ren, 0);
+    if (ren) SDL_RenderSetLogicalSize(ren, W, H);
     SDL_Texture *tex = ren ? SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, W, H - LEG_H) : NULL;
     uint32_t *px = tex ? malloc((size_t)W * (H - LEG_H) * 4) : NULL;
     if (!px) {
@@ -329,7 +330,7 @@ static void *kw_main(void *arg) {
     for (int first = 1; first || !atomic_load(&kw_quit); first = 0) {
         SDL_Event e;
         while (SDL_PollEvent(&e))
-            if (dp_sdl_close_event(&e)) atomic_store(&kw_quit, 1);
+            if (dp_sdl_action(&e) == DP_SDL_CLOSE) atomic_store(&kw_quit, 1);
         size_t cnt[4] = { 0, 0, 0, 0 };   // natural, forced, static, data
         for (size_t gi = 0; gi < size; gi++) {
             uint8_t f = __atomic_load_n(&res->flags[gi], __ATOMIC_RELAXED);
@@ -373,7 +374,7 @@ static void *kw_main(void *arg) {
         for (int i = 0; i < 12 && !atomic_load(&kw_quit); i++) {   // ~0.5 s between redraws, responsive to events
             SDL_Event e2;
             while (SDL_PollEvent(&e2))
-                if (dp_sdl_close_event(&e2)) atomic_store(&kw_quit, 1);
+                if (dp_sdl_action(&e2) == DP_SDL_CLOSE) atomic_store(&kw_quit, 1);
             SDL_Delay(20);
         }
     }

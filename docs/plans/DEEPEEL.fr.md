@@ -151,7 +151,7 @@ est construit dès qu'il y a du code et reconstruit quand la couverture grandit 
 ### P2 — Scène commune et géométrie
 
 - [x] Réunir Play et la grille de campagne dans la même fenêtre. Centraliser la création SDL et proposer le pilote Vulkan pour toutes les vues.
-- [ ] Réunir les boucles restantes de watch, mapwin, libretro et du banc, avec un seul routage des événements et une seule table des actions.
+- [x] Réunir les boucles restantes de watch, mapwin, libretro et du banc, avec un seul routage des événements et une seule table des actions. (2027-01-01 : watch, banc, mapwin, fbwatch, libretro et la grille passent leurs évènements à `dp_sdl_action` de `sdl_window.h` — Échap, q ou fermeture ; F11 ou Alt+Entrée pour le plein écran. Essais sans écran : le plein écran n'a pas été regardé sur un vrai affichage.)
 
 - [ ] Extraire modèle de vue, calcul de rectangles, textes et commandes de dessin de auto.c. Garder un seul propriétaire SDL pour événements, clavier, manettes, plein écran, filtres, instantané et rejeu. Garder la sortie sans interface.
 - [ ] Calculer la grille à partir de la surface physique et du contenu visible, stabiliser les emplacements par identité et réduire après temporisation. Séparer cadence du texte, de la carte et des images. Ajouter navigation au clavier, survol, détail épinglé, légende accessible sans dépendre de la couleur. (2027-01-01 : navigation au clavier faite — flèches ou Tab choisissent une tuile, la ligne de survol suit, Entrée ouvre Play. Grille calculée sur la surface, emplacements stables et réduction temporisée en place ; carte rendue dans son fil. Détail d'un carré de la carte en toutes lettres au survol, épinglé au clic, qui se passe des couleurs. Restent la cadence séparée du texte et l'épinglage au clavier.)
