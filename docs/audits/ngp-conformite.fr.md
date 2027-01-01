@@ -20,7 +20,7 @@ identiques au logiciel ; l'ancien shader y échoue dès la première).
 | 6 | Mode mono : demi-palette P.C×8 | **audit faux** : il jugeait le rendu logiciel conforme ; `pal_hi` vaut `$2000`, le logiciel ignorait donc P.C comme le shader | corrigés tous deux ; déduit des 16 entrées par plan de la palette, non mesuré |
 | 7 | Timers deux fois trop lents | confirmé (`ngpcsound` : T1 = 48 kHz = 128 horloges CPU) | corrigé |
 | 8 | Micro-DMA : `DMAC=0`, canaux impairs de `LDC`, fin de transfert en niveau 7 forcé | confirmé | corrigés (fin de transfert par `INTETC01/23`) |
-| 8 bis | Transferts instantanés et sans regard sur le masque | confirmé par la fiche | non changé : temporisation |
+| 8 bis | Transferts instantanés et sans regard sur le masque | confirmé par la fiche | masque corrigé (requête retenue sous le masque 7, servie quand il baisse) ; durée du transfert (8 états, 12 pour 4 octets) non comptée |
 | 9 | `ADC`/`SBC` à la borne de retenue | confirmé, et le code traduit avait le même défaut | corrigés (interpréteur et émetteur) |
 | 10 | `$87E0` réinitialise la console ; verrou `$87F0` absent | incertain : la référence citée (MAME) n'est pas parmi les documents ; `ngpcspec` dit le mode verrouillé sans donner la clé | non changé |
 | 11 | Flash (géométrie, identifiants, puce 2, ET binaire) | non revérifié | à faire |

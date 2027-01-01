@@ -97,3 +97,11 @@ Détail et verdicts : [ngp-conformite](../../audits/ngp-conformite.fr.md). Visib
 `$6FE4` et `$6FE8` s'appellent désormais `TX0` et `RX0` (ils étaient inversés). Côté runtime m0boy, `HALT`
 est réveillé par les interruptions et les timers vont deux fois plus vite : les couvertures et empreintes NGP
 antérieures ne sont plus comparables.
+
+
+## 01/01/2027 — NGP : le micro-DMA respecte le masque d'interruption
+
+Côté runtime m0boy, une requête de micro-DMA est de niveau 6 : sous le masque 7 (`DI`, ou routine d'interruption de
+niveau 6) elle est retenue et servie quand le masque baisse. `DMAxV` ne garde que cinq bits. Les couvertures et
+empreintes NGP qui passent par le micro-DMA peuvent différer des précédentes. La durée du transfert n'est toujours pas
+comptée. Test : `ngp_fidelity_test` ; non vérifié sur ROM réelle.
