@@ -1426,3 +1426,25 @@ python3 -B tests/pico8_lex.py --witness --seed 2
 - Comportements repris du témoin : pas d'exposant ; littéral décimal arrondi en double puis tronqué en 16.16 (`0.99999999999999999999` vaut 1, au-delà de 2^47 le résultat vaut 0), partie entière modulo 65536 ; littéraux hexadécimaux et binaires exacts, tronqués ; `\* \# \- \| \+ \^` valent 1 à 6 ; octets 16 à 31 et 127 à 255 lettres d'identifiant ; commentaires `//` sans forme longue ; `!=` équivalent à `~=`.
 - Contrôle : 13 flux de tokens (cas ambigus `%`, `\`, `^^`, `?`, fins de ligne, glyphes), 27 nombres, 9 chaînes, 17 refus avec ligne et colonne, sous ASan et UBSan. Avec témoin, graines 1 et 2 : environ 39 500 littéraux aléatoires d'accord par graine (acceptation, refus et bits) ; 41 sources (39 synthétiques, 2 cartouches locales, préambule compris), 6 714 littéraux identiques et bytecode identique, numéros de ligne compris, après re-sérialisation token par token.
 - Limites : le rôle d'une fin de ligne (`if` et `while` courts, `?`) est seulement signalé par un drapeau sur le token, la grammaire le tranchera en F3. L'octet NUL dans une chaîne est conservé ; la chaîne source vient d'un lecteur qui s'arrête au premier NUL. Aucun changement de firmware, aucun flash.
+
+<a id="f3"></a>
+## 1er janvier 2027 — F3, analyseur vers arbre syntaxique
+
+Nouveau `p8_parse.c`/`p8_parse.h` dans m0boy : grammaire Lua 5.2 et ajouts PICO-8, nœuds dans un tableau (l'indice d'un nœud est un identifiant de site stable), contrôles de `break`, `goto`, étiquettes, `...` et cibles d'affectation, erreurs avec ligne et colonne, profondeur bornée. Écrit sans ouvrir les sources de femto8 ; les règles des formes courtes viennent de sondes en boîte noire (`tests/pico8_lex_witness.c`, modes `shape` et `list`). Le lexer ne marque plus une fin de ligne située dans un commentaire long. Pas encore relié à p8c.
+
+```bash
+export PICO8_WORK=/run/media/m/Windows/nights/build/pico-work
+python3 -B tests/pico8_parse.py --witness
+```
+
+Règles retenues : un `if` ou `while` est court quand la condition commence par `(` (éventuellement indexée), n'est suivie ni de `then` ni de `do`, et que le corps commence sur la ligne du mot-clé ; le corps et le `else` finissent avec la ligne. `?a,b` est un appel du `print` visible et doit finir sa ligne. L'affectation composée évalue sa cible une seule fois.
+
+Contrôle passé, sous ASan et UBSan : 33 équivalences (formes courtes, priorités), 51 refus avec leur ligne, 50 000 suites de tokens et sources mutées sans plantage. Avec témoin : 3 241 sources (41 du corpus, 200 programmes à graine, 3 000 expressions aléatoires) réécrites depuis l'arbre en formes longues parenthésées donnent un bytecode identique ; sur 50 113 fragments, aucun n'est accepté par le seul analyseur.
+
+Écarts voulus avec le témoin :
+
+- Formes courtes imbriquées (`if (a) if (b) x=1`) : l'ancien compilateur oublie la fin de ligne de la forme extérieure après celle de la forme intérieure ; les lignes suivantes restent alors dans le bloc, et un `else` ou un `end` y est accepté. Ici les deux finissent avec la ligne. Aucune source du corpus n'en dépend. Les 14 fragments acceptés par le seul témoin relèvent de ce cas.
+- `f()+=1` et `(a)+=1`, acceptés par le témoin sans rien affecter, sont refusés.
+- `if (a) --[[fin de ligne]] b=1` est accepté ici, refusé par le témoin.
+
+Défauts observés dans l'ancien compilateur, sans effet sur la nouvelle chaîne : la constante `print` créée pour `?` est parfois illisible dans le prototype (chaîne probablement libérée trop tôt) ; un fragment muté l'a fait planter lors d'un premier essai, non reproduit ensuite.

@@ -115,7 +115,7 @@ def constructs(exe):
     for (source, line, col), result in zip(BAD, lex(exe, [b[0] for b in BAD])):
         assert result == ("error", line, col), (source, result)
     flags = [[t[3] for t in r] for r in lex(exe, [b"a b\nc--x\nd e--[[\n]]f(g)"])]
-    assert flags == [[0, 1, 3, 3, 1, 3, 0, 0, 0, 0]], flags
+    assert flags == [[0, 1, 3, 3, 1, 1, 0, 0, 0, 0]], flags
     print(len(STREAMS), "streams,", len(NUMBERS), "numbers,", len(STRINGS), "strings,",
           len(BAD), "errors verified")
 
