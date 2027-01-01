@@ -400,3 +400,10 @@ Un cache à correspondance directe (1 024 nœuds) devant la table de la fermetur
 identique, temps inchangé (8,8 s pour 8 M pas). Les nœuds offerts à chaque pas diffèrent presque toujours par les
 registres ou la pile. Retiré. Piste restante : ne pas offrir de graine tant que (pc, vue) a son quota de contextes, ce
 qui change les compteurs `duplicates` et `context_cuts`.
+
+### 2026-12-31 — P5 : séquences de menu, essai rejeté
+
+Option d'essai : 24 des 64 runs aléatoires n'envoyaient qu'un bouton à la fois (un choix toutes les 32 trames, puis
+silence). Sur une ROM Game Boy, 10 M pas, deux tâches, une seule mesure : 18 004 octets naturels contre 22 623 sans
+l'option ; 1 878 → 2 478 octets vus seulement sur chemin forcé. Moins bon : code non conservé. Une reprise partirait
+d'un état réellement arrêté sur un menu, et non du lancement.
