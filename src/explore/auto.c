@@ -51,6 +51,7 @@
 #endif
 
 #include "campaign.h"
+#include "view_grid.h"
 #include "live_buffer.h"
 #include "../core/tasdb.h"
 #include "stack.h"
@@ -1258,36 +1259,14 @@ static DpLiveWinStatus draw_live(const Union *un, const char *name, time_t t_sta
         lf[k][j] = kept ? *kept : (LiveFrame){0};   // borrowed: the pixels belong to by_slot / by_film
         if (!*sw && lf[k][j].px) { *sw = lf[k][j].w; *sh_ = lf[k][j].h; }
     }
-    // The column count follows a held tile count: it grows at once, shrinks only after the lower count has lasted, so
-    // tiles that blink out for a moment (a worker between two frames) no longer flip the layout between 3 and 4 columns.
-    static size_t held_ns, low_max; static time_t low_since;
-    {
-        const time_t tnow = time(NULL);
-        if (ns >= held_ns) { held_ns = ns; low_since = 0; }
-        else {
-            if (!low_since) { low_since = tnow; low_max = 0; }
-            if (ns > low_max) low_max = ns;   // the shrink goes to the highest count seen during the wait, not to a dip
-            if (tnow - low_since >= CAMP_LAYOUT_HOLD_SECS) { held_ns = low_max; low_since = 0; }
-        }
-    }
-    const size_t lns = held_ns;   // tiles the layout makes room for
+    static DpGridHold hold;
+    const size_t lns = dp_grid_hold(&hold, ns, time(NULL), CAMP_LAYOUT_HOLD_SECS);   // tiles the layout makes room for
     int film_tiles = 0; for (size_t k = 0; k < ns; k++) film_tiles |= tl[k].film != NULL;
     const int INFO = film_tiles ? 32 : 13;   // text under a tile: three lines for a movie tile, one for the others
-    uint32_t w0 = *sw ? *sw : 160, h0 = *sh_ ? *sh_ : 144;
-    // the map on the left, exactly as wide as it draws; the tiles to its right fill a column down to the bottom of the
-    // window, then the next one to the right
     int aw, ah; const int imposed = dp_livewin_area(&aw, &ah);
-    int ctw = imposed ? aw : (int)w0 * 2, cth, cw, chh, mapw, maph, rows, cols;   // tile size: whole zooms first, then 10% steps until everything fits the screen
-    for (;;) {
-        cth = ctw * (int)h0 / (int)w0; cw = ctw + GAP; chh = cth + INFO + GAP;
-        rows = (ah - GAP) / chh; if (rows < 1) rows = 1;
-        cols = (int)((lns + (size_t)rows - 1) / (size_t)rows); if (cols < 1) cols = 1;
-        maph = (imposed ? ah : rows * chh + GAP) - 2 * GAP - COVINFO; if (maph < 64) maph = 64;
-        mapw = dp_canvas_covmap_width(un->n, 0x4000, maph, maph);
-        if (mapw < TEXTW) mapw = TEXTW;   // the text lines under the map
-        if (ctw <= 48 || (rows * chh + GAP <= ah && 2 * GAP + mapw + cols * cw <= aw)) break;
-        ctw = imposed ? ctw - ctw / 20 - 1 : ctw > (int)w0 ? ctw - (int)w0 : ctw * 9 / 10;   // a window of the user's size: fine 5% steps to fill it
-    }
+    const DpGrid g = dp_grid_layout(&(DpGridIn){ .area_w = aw, .area_h = ah, .imposed = imposed, .screen_w = *sw ? (int)*sw : 160,
+        .screen_h = *sh_ ? (int)*sh_ : 144, .tiles = lns, .info_h = INFO, .gap = GAP, .cover_h = COVINFO, .text_w = TEXTW, .rom = un->n });
+    const int ctw = g.tile_w, cth = g.tile_h, cw = g.cell_w, chh = g.cell_h, mapw = g.map_w, maph = g.map_h, rows = g.rows, cols = g.cols;
     int cwid = mapw, chei = maph + COVINFO;
     DpCanvas *c = dp_livewin_canvas(imposed ? aw : cwid + cols * cw + 2 * GAP, imposed ? ah : chei + 2 * GAP, 0xff15151au, 0); if (!c) return DP_LIVEWIN_UNAVAILABLE;
     // coverage tile: the map is rendered by map_render_main; here only its last image is copied and the text drawn
