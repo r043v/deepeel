@@ -70,7 +70,7 @@ int dp_livewin_area(int *w, int *h) {
 
 // --- the hands-on player ---------------------------------------------------------------------------------------------
 static int pclick, pbtn, mclick, mx, my, pshown;
-static int over, ox, oy, mstep;
+static int over, ox, oy, mstep, mpage;
 static SDL_GameController *pctl;
 static Uint8 held[SDL_NUM_SCANCODES];
 static int play_event(const SDL_Event *e) {
@@ -115,6 +115,7 @@ int dp_livewin_click(int *x, int *y) { if (!mclick) return 0; mclick = 0; *x = m
 int dp_livewin_hover(int *x, int *y) { if (!win || !over) return 0; *x = ox; *y = oy; return 1; }
 int dp_playwin_arrow(void) { int a = pclick; pclick = 0; return a; }
 int dp_livewin_step(void) { int s = mstep; mstep = 0; return s; }
+int dp_livewin_page(void) { int s = mpage; mpage = 0; return s; }
 void dp_livewin_point(int x, int y) { ox = x; oy = y; over = 1; }
 int dp_playwin_button(void) { int b = pbtn; pbtn = 0; return b; }
 // The machine's sound, played by the child that runs it: a queue on the default device; what is too far ahead is dropped (latency).
@@ -267,6 +268,8 @@ DpLiveWinStatus dp_livewin_show(const DpCanvas *c, const char *title) {
             const SDL_Keycode k = e.key.keysym.sym;
             if (k == SDLK_LEFT || k == SDLK_UP || (k == SDLK_TAB && (e.key.keysym.mod & KMOD_SHIFT))) mstep = -1;
             else if (k == SDLK_RIGHT || k == SDLK_DOWN || k == SDLK_TAB) mstep = 1;
+            else if (k == SDLK_PAGEUP) mpage = -1;
+            else if (k == SDLK_PAGEDOWN) mpage = 1;
             else if (k == SDLK_RETURN && over) { mx = ox; my = oy; mclick = 1; }
         }
         if (e.type == SDL_MOUSEBUTTONDOWN && win && e.button.windowID == SDL_GetWindowID(win) && e.button.button == SDL_BUTTON_LEFT) {
@@ -361,6 +364,7 @@ int dp_playwin_show(const DpCanvas *c, const char *title) { (void)c; (void)title
 uint32_t dp_playwin_pad(void) { return 0; }
 int dp_playwin_arrow(void) { return 0; }
 int dp_livewin_step(void) { return 0; }
+int dp_livewin_page(void) { return 0; }
 void dp_livewin_point(int x, int y) { (void)x; (void)y; }
 int dp_playwin_button(void) { return 0; }
 int dp_livewin_click(int *x, int *y) { (void)x; (void)y; return 0; }

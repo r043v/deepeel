@@ -2037,6 +2037,20 @@ static long long play_save_stamp(void) {
     return g_pl.quickp[0] && !stat(g_pl.quickp, &st) && st.st_size > 0 ? (long long)DP_MTIME_NS(st) : 0;
 }
 
+// Page Up/Down: the pinned square moves to the previous or next one (the map without a mouse).
+static void map_page(int step) {
+    size_t lo = 0, hi = 0;
+    for (int y = 0; y < g_mapv.side && !hi; y++)   // the first square drawn gives the size of all of them
+        for (int x = 0; x < g_mapv.side; x++)
+            if (dp_canvas_covmap_hit(g_mapv.n, 0x4000, g_mapv.side, g_mapv.side, x, y, &lo, &hi)) break;
+    const size_t size = hi - lo, n = g_mapv.n;
+    if (!size || !n) return;
+    const size_t count = (n + size - 1) / size;
+    size_t at = g_mapv.hi ? g_mapv.lo / size : step > 0 ? count - 1 : 0;
+    at = (at + count + (size_t)(ptrdiff_t)step) % count;
+    g_mapv.lo = at * size; g_mapv.hi = g_mapv.lo + size < n ? g_mapv.lo + size : n;
+}
+
 // Only use states belonging to the selected task. The worker keeps running.
 static int play_select(int x, int y, const Movie *mv, size_t nm) {
     g_pl.origin[0] = 0;
@@ -3293,6 +3307,8 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                 }
                 win_on = status == DP_LIVEWIN_SHOWN || getenv("DEEPEEL_LIVE_DUMP");
                 int x, y;
+                const int page = dp_livewin_page();
+                if (page) map_page(page);
                 const int step = dp_livewin_step();
                 if (step && play_count) {   // keyboard selection: the pointer goes to the middle of the next tile
                     static size_t sel; static int chosen;

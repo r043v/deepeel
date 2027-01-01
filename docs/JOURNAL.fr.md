@@ -3460,4 +3460,4 @@ son fichier de manette, sans fenêtre).
 
 2027-01-01 : chemin Play, F5, fermeture essayé sans joueur avec `DEEPEEL_CAMPAIGN_SCRIPT` (`10 tile 0`, `16 key F5`, `22 key Escape`) sur une campagne Mega Drive de 60 s : l’état sauvegardé entre dans la pile et des lancements en partent.
 
-2027-01-01 : grille de campagne au clavier : flèches ou Tab (Maj+Tab en arrière) choisissent une tuile, dont la ligne de survol s’affiche ; Entrée ouvre Play.
+2027-01-01 : grille de campagne au clavier : flèches ou Tab (Maj+Tab en arrière) choisissent une tuile, dont la ligne de survol s’affiche ; Entrée ouvre Play. Page précédente / Page suivante épinglent le détail du carré de carte précédent ou suivant.
