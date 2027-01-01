@@ -24,6 +24,9 @@ static int SDLCALL observe(void *data, SDL_Event *event) {
 }
 
 int main(void) {
+    // Whatever pad the machine running the test has stays out of it.
+    SDL_SetHint(SDL_HINT_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT, "0x1209/0x0001");
+    SDL_SetHint("SDL_GAMEPAD_IGNORE_DEVICES_EXCEPT", "0x1209/0x0001");   // the same hint under sdl2-compat
     CHECK(SDL_Init(SDL_INIT_VIDEO) == 0);
     SDL_AddEventWatch(observe, NULL);
     DpCanvas *grid = dp_canvas_new(800, 500, 0xff101010);
@@ -51,6 +54,31 @@ int main(void) {
     CHECK(dp_playwin_arrow() == 1 && dp_playwin_arrow() == 0);
     CHECK(press(SDLK_F9) && dp_playwin_show(play, "play") && dp_playwin_button() == 1);
     CHECK(press(SDLK_m) && dp_playwin_show(play, "play") && dp_playwin_button() == 3);
+    // A pad plugged, unplugged and plugged again during play: it is picked up each time, and holds nothing once gone.
+    CHECK(SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) == 0);
+    for (int round = 0; round < 2; round++) {
+        SDL_VirtualJoystickDesc desc;
+        SDL_zero(desc);
+        desc.version = SDL_VIRTUAL_JOYSTICK_DESC_VERSION;
+        desc.type = SDL_JOYSTICK_TYPE_GAMECONTROLLER;
+        desc.naxes = SDL_CONTROLLER_AXIS_MAX;
+        desc.nbuttons = SDL_CONTROLLER_BUTTON_MAX;
+        desc.vendor_id = 0x1209; desc.product_id = 0x0001;
+        const int index = SDL_JoystickAttachVirtualEx(&desc);
+        CHECK(index >= 0);
+        SDL_Joystick *virtual_pad = SDL_JoystickOpen(index);
+        CHECK(virtual_pad);
+        dp_playwin_pad();   // the player opens it; its buttons show from the next update on
+        CHECK(SDL_JoystickSetVirtualButton(virtual_pad, SDL_CONTROLLER_BUTTON_A, 1) == 0);
+        SDL_GameControllerUpdate();
+        const uint32_t held = dp_playwin_pad();
+        if (SDL_GetKeyboardFocus() == window) CHECK((held & 16u) != 0);
+        else { CHECK(held == 0u); fprintf(stderr, "no keyboard focus: pad bits not checked\n"); }
+        SDL_JoystickClose(virtual_pad);
+        CHECK(SDL_JoystickDetachVirtual(index) == 0);
+        SDL_GameControllerUpdate();
+        CHECK(dp_playwin_pad() == 0u);
+    }
     CHECK(press(SDLK_ESCAPE) && dp_playwin_show(play, "play"));
     CHECK(!dp_playwin_open());
     dp_playwin_close();
