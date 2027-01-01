@@ -22,6 +22,7 @@ static int two_processes(void) {
                 for (unsigned i = 0; i < 4096; i++) w->pixels[i] = n;
                 w->frame = n; w->seq = n; w->ready = 1; n++;
                 live_release(w);
+                sched_yield();   // a writer that takes the block again at once can starve the reader (seen under ASan)
             }
     }
     unsigned seen = 0, last = 0;
