@@ -321,7 +321,10 @@ unsigned platform_entries(DpMachine *m, int with_reset, uint32_t pcs[DP_ENTRIES_
         const DpEntry *e = &m->plat->entries[i];
         if (e->kind == DP_SEED_RESET && !with_reset) continue;
         uint32_t pc = e->addr;
-        if (e->cell) pc = (uint32_t)(m->fetch(m, e->addr) | (m->fetch(m, (uint32_t)e->addr + 1) << 8));
+        if (e->cell) {   // a vector cell, in the byte order of the CPU
+            const unsigned be = m->isa && m->isa->big_endian;
+            pc = (uint32_t)(m->fetch(m, (uint32_t)e->addr + be) | (m->fetch(m, (uint32_t)e->addr + !be) << 8));
+        }
         if (!pc_is_padding(m, pc)) pcs[n++] = pc;
     }
     return n;

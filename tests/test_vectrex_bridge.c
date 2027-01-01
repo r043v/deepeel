@@ -2,6 +2,7 @@
 // indexed postbytes, the IRQ vector, the second controller and the register domain.
 #include "test_util.h"
 #include "../src/core/dpmachine.h"
+#include "../src/explore/core_internal.h"
 #include "vectrex.h"
 
 static int taken(int cond, uint8_t cc) {
@@ -65,6 +66,19 @@ int main(void) {
     }
     CHECK_MSG(pc && beam_y && psg, "domains carry pc, beam and PSG");
     free(v);
+    m->close(m);
+
+    // the reset vector cell is big-endian: $F010 is code, the byte-swapped $10F0 is open bus
+    static uint8_t bios[0x2000];
+    bios[0x1010] = 0x12;
+    bios[0x1ffe] = 0xf0;
+    bios[0x1fff] = 0x10;
+    m = dp_machine_vectrex(cart, sizeof cart, bios, sizeof bios);
+    CHECK_MSG(m, "machine with a system ROM");
+    if (!m) TEST_DONE("test_vectrex_bridge");
+    uint32_t entries[DP_ENTRIES_MAX];
+    const unsigned ne = platform_entries(m, 1, entries);
+    CHECK_MSG(ne == 1 && entries[0] == 0xf010, "big-endian reset vector entry");
     m->close(m);
     TEST_DONE("test_vectrex_bridge");
 }
