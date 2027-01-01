@@ -394,6 +394,8 @@ static void usage(void) {
     fprintf(stderr, "\n");
 }
 
+int dp_dasm_handles(const char *console) { return sys_by_id(console) != NULL; }
+
 int dp_dasm_main(int argc, char **argv) {
     const char *rom_path = NULL, *cov_path = NULL, *console = NULL, *out_path = NULL, *notes_path = NULL, *review_path = NULL, *split_dir = NULL;
     for (int i = 0; i < argc; i++) {
