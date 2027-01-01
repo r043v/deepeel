@@ -3569,3 +3569,5 @@ une estimation d’outil, pas un critère de décision : la politique de reconst
 
 Test `scout_reuse` (cartouche Game Boy synthétique) : construction, reprise sans construction, binaire altéré refusé,
 autre compilateur refusé.
+
+- 2027-01-01 : dans la fenêtre de campagne, les légendes des tuiles et la ligne de chiffres sous la carte ont leur propre cadence (250 ms) ; les images gardent la leur.

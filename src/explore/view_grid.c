@@ -1,5 +1,6 @@
 #include "view_grid.h"
 #include "../gui/canvas.h"
+#include <stdio.h>
 
 size_t dp_grid_hold(DpGridHold *h, size_t tiles, time_t now, int secs) {
     if (tiles >= h->held) { h->held = tiles; h->low_since = 0; }
@@ -9,6 +10,15 @@ size_t dp_grid_hold(DpGridHold *h, size_t tiles, time_t now, int secs) {
         if (now - h->low_since >= secs) { h->held = h->low_max; h->low_since = 0; }
     }
     return h->held;
+}
+
+const char *dp_text_hold(DpTextHold *h, const void *owner, const char *fresh, double now_ms, double period_ms) {
+    if (h->owner != owner || !h->text[0] || now_ms - h->at_ms >= period_ms) {
+        h->owner = owner;
+        h->at_ms = now_ms;
+        snprintf(h->text, sizeof h->text, "%s", fresh);
+    }
+    return h->text;
 }
 
 DpGrid dp_grid_layout(const DpGridIn *in) {

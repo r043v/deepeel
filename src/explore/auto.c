@@ -1224,6 +1224,12 @@ static void tile_caption(DpCanvas *c, int x, int y, int width, char *line, uint3
     }
     dp_canvas_text(c, x, y, line, 1, color);
 }
+// A caption under a tile, at the cadence of text (hover lines and the map detail answer the pointer at once instead).
+static void held_caption(DpCanvas *c, DpTextHold *h, const void *owner, int x, int y, int width, const char *line, uint32_t color) {
+    char shown[192];
+    snprintf(shown, sizeof shown, "%s", dp_text_hold(h, owner, line, mono_ms(), CAMP_TEXT_MS));
+    tile_caption(c, x, y, width, shown, color);
+}
 // The state Play would start from for this task: its newest snapshot, else the one it was launched from.
 // `why`: set when a newer state was passed over because it was made with another machine.
 static int task_state(const Task *t, char *out, size_t cap, unsigned long long *frame_out, time_t *when, const char **why) {
@@ -1379,11 +1385,12 @@ static DpLiveWinStatus draw_live(const Union *un, const char *name, time_t t_sta
         dp_canvas_tile(c, cx, cy, cwid, chei, g_map.done->px, cwid, chei);
     CovStats cs = g_map.cs; size_t block = g_map.block; int have = g_map.have;
     pthread_mutex_unlock(&g_map.mu);
+    static DpTextHold head;
     g_mapv.x = cx; g_mapv.y = cy; g_mapv.side = maph; g_mapv.n = un->n;
     if (have) {
         double pc = un->n ? 100.0 / (double)un->n : 0.0; long el = (long)(time(NULL) - t_start); int ty0 = cy + chei - COVINFO;
         snprintf(l, sizeof l, "%s  %02ld:%02ld:%02ld  known %.1f%%", name, el / 3600, el / 60 % 60, el % 60, cs.known * pc);
-        dp_canvas_text(c, cx + 2, ty0 + 3, l, 1, 0xff80e090u);
+        dp_canvas_text(c, cx + 2, ty0 + 3, dp_text_hold(&head, name, l, mono_ms(), CAMP_TEXT_MS), 1, 0xff80e090u);
         // the text carries the map's colours: each figure is drawn in the colour of its squares
         const struct { int y; const char *fmt; uint32_t col; double v; } seg[] = {
             {13, "code %.1f%%", 0xff5a8ff0u, cs.code * pc}, {13, "data %.1f%%", 0xff50c060u, cs.data * pc}, {13, "proven static %.1f%%", 0xff9cc4f0u, cs.proven * pc},
@@ -1402,6 +1409,7 @@ static DpLiveWinStatus draw_live(const Union *un, const char *name, time_t t_sta
     dp_canvas_rect(c, cx, phase_y, cwid, 13, phase_busy ? 0xff473719u : 0xff213044u);
     dp_canvas_text(c, cx + 2, phase_y + 3, campaign_phase, 1, phase_busy ? 0xffffd060u : 0xff96c8ffu);
     play_count = 0;
+    static DpTextHold said[TILES][CAMP_QUADRANTS + 2];   // a film tile has three lines, a group tile one a quadrant
     // the group tiles
     for (size_t k = 0; k < ns; ) {
         int tx = 2 * GAP + cwid + (int)(k / (size_t)rows) * cw, ty = GAP + (int)(k % (size_t)rows) * chh, tw = ctw, th = cth;
@@ -1413,11 +1421,12 @@ static DpLiveWinStatus draw_live(const Union *un, const char *name, time_t t_sta
             const char *b = "power-on"; if (t->movie < (int)nm) { b = strrchr(mv[t->movie].path, '/'); b = b ? b + 1 : mv[t->movie].path; }
             if (f[0].px) dp_canvas_tile(c, tx, ty, tw, th, f[0].px, (int)f[0].w, (int)f[0].h);
             unsigned long long fr = f[0].px ? (unsigned long long)f[0].frame : 0; char rbuf[24]; const char *rate = live_rate(t, &f[0], " fps", rbuf, sizeof rbuf);
+            DpTextHold *h = said[k - 1];
             snprintf(l, sizeof l, "%.40s", b); tile_caption(c, tx + 2, ty + th + 3, tw, l, 0xffc8c8d0u);
             if (t->kind == K_BOOT) snprintf(l, sizeof l, "attract (no input)  frame %llu  %s", fr, rate);
             else if (att) snprintf(l, sizeof l, "movie over, no input  frame %llu  %s", fr, rate);
             else snprintf(l, sizeof l, "%llu/%u  %u%%  %s", fr, mv[t->movie].frames, mv[t->movie].frames ? (unsigned)(100ull * fr / mv[t->movie].frames) : 0u, rate);
-            tile_caption(c, tx + 2, ty + th + 13, tw, l, 0xff96c8ffu);
+            held_caption(c, &h[0], t, tx + 2, ty + th + 13, tw, l, 0xff96c8ffu);
             if (t->kind == K_MOVIE) { snprintf(l, sizeof l, "source: %.24s%s", mv[t->movie].emu, mv[t->movie].rom[0] ? " | on its own ROM" : ""); tile_caption(c, tx + 2, ty + th + 23, tw, l, 0xffd0b060u); }
             continue;
         }
@@ -1438,7 +1447,7 @@ static DpLiveWinStatus draw_live(const Union *un, const char *name, time_t t_sta
             else if (t->kind == K_FORK) snprintf(l, sizeof l, "fork %s %zuq %s", from, t->queued, rate);
             else if (t->kind == K_IDLE) snprintf(l, sizeof l, "idle %s %s", from, rate);
             else snprintf(l, sizeof l, "%s %s %u/%u %s", t->kind == K_SPLICE ? "film" : "rand", from, t->rnd_done < t->rnd_total ? t->rnd_done + 1 : t->rnd_done, t->rnd_total, rate);
-            tile_caption(c, tx + 2 + (j & 1) * hw, ty + th + 3 + (j >> 1) * 10, hw, l, t->targeting ? 0xffe6a8ffu : t->kind == K_SPLICE ? 0xff96ffc8u : t->kind == K_FORK ? 0xffffc896u : 0xffc8c8d0u);
+            held_caption(c, &said[k - 1][j], t, tx + 2 + (j & 1) * hw, ty + th + 3 + (j >> 1) * 10, hw, l, t->targeting ? 0xffe6a8ffu : t->kind == K_SPLICE ? 0xff96ffc8u : t->kind == K_FORK ? 0xffffc896u : 0xffc8c8d0u);
         }
     }
     {   // the play button, top right: switches to the player view

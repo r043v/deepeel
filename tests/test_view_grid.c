@@ -1,6 +1,7 @@
 // The live window's grid over window sizes, picture sizes, tile counts and ROM sizes: what it returns fits, or is the
 // smallest tile; the hold grows at once and shrinks late.
 #include <stdio.h>
+#include <string.h>
 #include "../src/explore/view_grid.h"
 
 static int fails;
@@ -25,6 +26,12 @@ int main(void) {
     CHECK(dp_grid_hold(&h, 7, 110, 30) == 12);
     CHECK(dp_grid_hold(&h, 2, 131, 30) == 7);    // the highest count of the wait
     CHECK(dp_grid_hold(&h, 9, 132, 30) == 9);    // grows at once
+    static DpTextHold t;
+    int a, b;
+    CHECK(!strcmp(dp_text_hold(&t, &a, "frame 1", 1000, 250), "frame 1"));
+    CHECK(!strcmp(dp_text_hold(&t, &a, "frame 2", 1033, 250), "frame 1"));    // a picture later
+    CHECK(!strcmp(dp_text_hold(&t, &a, "frame 9", 1250, 250), "frame 9"));    // a text period later
+    CHECK(!strcmp(dp_text_hold(&t, &b, "other", 1260, 250), "other"));        // another task: at once
     printf("%s\n", fails ? "view grid: FAILED" : "view grid: passed");
     return fails != 0;
 }
