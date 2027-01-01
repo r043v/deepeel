@@ -3426,3 +3426,5 @@ son fichier de manette, sans fenêtre).
 2027-01-01 : les relevés d’accès du ciblage sont lus par un analyseur hexadécimal direct au lieu de `sscanf` (14 % des échantillons du superviseur, enfants compris, sur la campagne mesurée).
 
 2027-01-01 : les PNG (cartes et instantanés) sont compressés au niveau 6 au lieu de 9. Sur une carte de campagne : 24 ms au lieu de 118, 58 Ko au lieu de 49.
+
+2027-01-01 : évènement de trace `target` à la fin de chaque run ciblé (octet visé, cible issue d’une table ou d’un trou, octets non résolus du secteur avant et après, cible exploitée ou non).

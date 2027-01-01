@@ -1981,6 +1981,10 @@ static void release_target(Targets *targets, const Union *un, const Task *task, 
     else sector->misses++;
     sector->remaining = remaining;
     if (task->gain) targets->idle_runs = 0; else targets->idle_runs++;
+    // "used": the run started for this hole resolved something in its sector ("table": it was aimed at a named entry)
+    dp_trace("target", "\"offset\":%zu,\"table\":%s,\"before\":%u,\"after\":%u,\"used\":%s,\"gain\":%zu",
+             task_target_offset(task), task->table_aim ? "true" : "false", task->target_remaining, remaining,
+             remaining < task->target_remaining ? "true" : "false", (size_t)task->gain);
     note("target 0x%zx: %u -> %u unresolved bytes in sector, %u misses (run gained %zu bytes anywhere; control: %u of %u untargeted runs gained)\n",
             task_target_offset(task), task->target_remaining, remaining, sector->misses, (size_t)task->gain, targets->plain_gained, targets->plain_runs);
 }
