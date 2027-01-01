@@ -364,3 +364,11 @@ empreintes inchangées.
 `DEEPEEL_SNES_APU_TRACE` et `desync trace-cmp` (Terranigma, divergence après 83 100 instructions, `TCALL 6` en
 `$034A`). Un opcode sans traduction fait maintenant échouer la construction, et `snes_spx_random` vérifie les 256
 opcodes sans cartouche.
+
+Écart 5 : `walk()` arrêtait une plage fusionnée à sa première instruction terminale, et l'entrée d'une instruction
+marquée pouvait prendre la garde d'une plage voisine réécrite. Trouvé par un histogramme des PC interprétés (copie
+instrumentée de `src/snes_smp.c` d'un projet généré). Part interprétée avec couverture : 10,4 / 10,9 / 10,3 % avant,
+1,2 / 1,2 / 0,6 % après (Actraiser, Illusion of Time, Terranigma).
+`snes_smp_gen_touch` parcourait toutes les plages à chaque écriture en A-RAM (89 % du temps de `smp_write`) : recherche
+dichotomique sur les plages triées, Terranigma 4,87 G → 4,33 G instructions hôte (`perf stat`, 600 trames, Release),
+Actraiser −0,3 %, empreintes identiques.

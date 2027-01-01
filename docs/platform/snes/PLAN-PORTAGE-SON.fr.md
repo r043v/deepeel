@@ -434,11 +434,20 @@ Deux régressions trouvées et corrigées dans m0boy avec la couverture 65816 :
 - les lectures de port spécialisées du pilote traduit (`MOV A/Y,$F4`, `CMP Y,$F4`) ne consommaient pas leur opérande :
   Illusion of Time s'arrêtait à la trame 44.
 
-Point 2, première cause traitée : l'émetteur abandonnait un span entier dès que le bourrage du précédent en avait déjà
-décodé la première instruction ; il passe maintenant par-dessus et continue. Les parts sans couverture et les deux
-autres jeux sont à remesurer.
+Point 2 (émetteur, 600 trames, empreintes inchangées par les deux derniers correctifs). L'export ne marque que des
+débuts d'instruction et chaque plage vaut `[premier, dernier marqué + 3]` : l'émetteur décode donc toutes les adresses
+marquées, chacune sous la garde de sa propre plage. Auparavant il s'arrêtait à la première instruction terminale d'une
+plage, et la garde d'une voisine automodifiante rejetait des instructions saines.
+
+| jeu | interprété avec couverture | sans couverture |
+|---|---|---|
+| Actraiser | 1,2 % | 3,3 % |
+| Illusion of Time | 1,2 % | 3,7 % |
+| Terranigma | 0,6 % | 0,4 % |
+
+Reste : l'IPL `$FFC0+` et les instructions dont l'opérande est réécrit (boucle d'envoi `STA !abs+Y`).
 
 Avec couverture, le portage joue le son plus tôt que le fidèle (attendu sans comptage de cycles) : le témoin du pilote
 traduit est alors le même portage sans `--spx`.
 
-Prochaine action : point 2.
+Prochaine action : point 3.
