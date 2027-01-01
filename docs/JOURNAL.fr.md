@@ -3,6 +3,13 @@
 Notes communes à plusieurs plateformes, de la plus ancienne à la plus récente. Les notes propres à une plateforme vont dans
 `platform/<plateforme>/JOURNAL.fr.md`. Les chiffres sont des observations de l'outil, pas des mesures de matériel.
 
+## 2027-01-01 — campagne : la couverture refusée quand la machine n’indexe pas le fichier entier
+
+La campagne dimensionnait son union sur la taille du fichier. Une machine qui indexe moins (PRG d’une ROM NES :
+16 octets d’en-tête et la CHR en moins) voyait toute la couverture de ses workers et inférences refusée : Super Mario
+Bros comptait 0 % sur toute la campagne. La taille du fichier n’est plus qu’une supposition : le premier
+`coverage.bin` reçu sur une union vide fixe la taille réelle (observation : 33 % de code en 30 s après correction).
+
 ## 2027-01-01 — campagne Vectrex : plus à 0 % avec un BIOS, et natif temporaire
 
 Avec `--bios`, le noyau indexait 64 Kio (cartouche puis BIOS à `E000`) alors que la campagne compte la taille du

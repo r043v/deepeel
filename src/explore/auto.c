@@ -523,7 +523,9 @@ static size_t fetch_movies(const char *exe, const char *rom, Movie **out, const 
 
 typedef struct { uint8_t *u; size_t n; uint8_t *inf, *prov, *xpo, *jt, *mode, *one, *fill, *win; uint32_t *hit, *dhit; uint64_t revision;
     // where the observed bytes came from, and how many of the new ones ran (code) or were only read (data)
-    uint64_t from_load, from_tasks, from_player, from_reports, from_infer, code_new, data_new; } Union;   // observed flags, the two suspect classes, what other ROM versions showed (DP_XPOSE_*)
+    uint64_t from_load, from_tasks, from_player, from_reports, from_infer, code_new, data_new;
+    int guessed;   // n is the file's size: a machine may index less (NES PRG, a copier header), the first child says
+} Union;   // observed flags, the two suspect classes, what other ROM versions showed (DP_XPOSE_*)
 // The recompiler's profile (Saturn: the SH-2 opcodes executed, .sh2; GBA: the instructions met in RAM, .ram) is merged across every child, every
 // restart (coverage.<ext> is read back) and every recompiled run (found/*.<ext>): what one run has seen is compiled in the next native build.
 static DpProfileSet *g_prof;
@@ -566,6 +568,10 @@ static unsigned g_merge_rejected;   // coverage files present but refused or cut
 static void fold_first(uint8_t *restrict d, const uint8_t *restrict s, size_t n) { for (size_t i = 0; i < n; i++) d[i] |= (uint8_t)(s[i] & -(d[i] == 0)); }
 static void fold_or(uint8_t *restrict d, const uint8_t *restrict s, size_t n) { for (size_t i = 0; i < n; i++) d[i] |= s[i]; }
 static void fold_max(uint32_t *restrict d, const uint32_t *restrict s, size_t n) { for (size_t i = 0; i < n; i++) d[i] = s[i] > d[i] ? s[i] : d[i]; }
+static int union_is_blank(const Union *un) {
+    for (size_t i = 0; i < un->n; i++) if (un->u[i]) return 0;
+    return 1;
+}
 static size_t merge_flags_unlocked(Union *un, const char *path) {   // header "COV1" + size, one flag byte per ROM index, then optional sections
     FILE *f = dp_zopen(path, "rb"); uint32_t hd[2];
     if (!f) return 0;
@@ -573,6 +579,17 @@ static size_t merge_flags_unlocked(Union *un, const char *path) {   // header "C
     if (got != 2) { fclose(f); g_merge_rejected += got != 0; return 0; }   // empty: the child wrote nothing yet
     const int live = hd[0] == 0x3156444Cu;   // LDV1 carries the same compact size as COV1
     uint32_t bs = 0, cnt = 0;
+    if (un->guessed && (live || hd[0] == 0x31564F43u) && hd[1] && hd[1] != un->n && union_is_blank(un)) {
+        // room for both sizes, and the old buffers stay: the map thread reads them without the lock
+        const size_t room = hd[1] > un->n ? hd[1] : un->n;
+        uint8_t *u = calloc(room, 1), *inf = calloc(room, 1), *prov = calloc(room, 1);
+        if (u && inf && prov) {
+            if (hd[1] > un->n) { un->xpo = un->jt = un->mode = un->one = un->win = NULL; un->hit = un->dhit = NULL; }   // too short now
+            un->u = u; un->inf = inf; un->prov = prov; un->fill = NULL; un->n = hd[1];
+        }
+        else { free(u); free(inf); free(prov); }
+    }
+    if (un->guessed && hd[1] == un->n) un->guessed = 0;
     if ((!live && hd[0] != 0x31564F43u) || !hd[1] || (un->n && hd[1] != un->n)) { fclose(f); g_merge_rejected++; return 0; }
     if (live && (fread(&bs, 4, 1, f) != 1 || fread(&cnt, 4, 1, f) != 1 ||
                  !bs || bs > 65536 || cnt > 1 + (hd[1] - 1) / bs)) { fclose(f); g_merge_rejected++; return 0; }
@@ -2471,7 +2488,9 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     // The coverage union is indexed by ROM bytes.  Its size is the program image's, known before any child runs for
     // every platform whose file is the image.  Neo Geo coverage indexes the assembled cartridge (a zip holds several
     // ROMs) and a Saturn disc is a container the image walk owns: those discover their size from the children.
+    int guessed_size = 0;
     if (!rom_size && strcmp(platform, "neogeo") && strcmp(platform, "saturn")) {
+        guessed_size = 1;
         struct stat sb;
         if (!stat(rom, &sb) && S_ISREG(sb.st_mode) && sb.st_size > 0) rom_size = (size_t)sb.st_size;
     }
@@ -2542,7 +2561,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     }
     note("%zu movie(s) for this ROM%s\n", nm, nm ? ", longest first" : " (no TAS: exploration from the power-on state only)");
 
-    Union un = { .n = rom_size };
+    Union un = { .n = rom_size, .guessed = guessed_size };
     if (rom_size) {
         un.u = calloc(rom_size, 1);
         un.inf = calloc(rom_size, 1);
