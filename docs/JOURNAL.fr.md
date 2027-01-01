@@ -3,6 +3,11 @@
 Notes communes à plusieurs plateformes, de la plus ancienne à la plus récente. Les notes propres à une plateforme vont dans
 `platform/<plateforme>/JOURNAL.fr.md`. Les chiffres sont des observations de l'outil, pas des mesures de matériel.
 
+## 2027-01-01 — carte et rapport finaux sur la même révision
+
+Quand le joueur ajoutait des octets après le rapport, celui-ci était refait mais pas la carte PNG. Les deux sont
+réécrits depuis la même union.
+
 ## 2027-01-01 — Play ne navigue plus dans les états d’une autre version de ROM
 
 Les flèches de Play parcouraient tous les instantanés, y compris ceux des films joués sur une autre version de la

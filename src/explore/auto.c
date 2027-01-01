@@ -3496,7 +3496,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             note("the player added %llu bytes after the report, writing it again\n", (unsigned long long)(un.from_player - reported_player));
             start_inference(&inference, exe, rom, final_inference, &un, outputs);
             finish_inference(&inference, &un, 1, &reaped_cpu);
-            save_union(&un, cb);
+            save_union(&un, cb); write_png(&un, png, "auto", name);   // the map shows the revision the report was written from
         }
     }
     if (g_pl.padfd >= 0) { close(g_pl.padfd); g_pl.padfd = -1; unlink(g_pl.padf); }
