@@ -12,8 +12,8 @@ Les bouts en bout m0boy (ports `sms`, `gg`, `sg1000`, `msx`, natifs SG-1000, GG 
 |---|---|---|---|
 | 1 | Modes 224 et 240 lignes, texte invalide | confirmé par lecture | à faire (boucle de trame, rendus, hôtes) |
 | 2 | PAL | confirmé | à faire (grand chantier) |
-| 3 | Port `$3E` ignoré par `gg.c` | confirmé | à faire ; sans BIOS, seuls la désactivation des E/S (détection FM) et les jeux qui coupent la RAM sont touchés |
-| 4 | Manette 2 SMS absente du runtime | confirmé | à faire (interface d'entrée des hôtes) |
+| 3 | Port `$3E` ignoré par `gg.c` | confirmé | coupure des E/S (bit 2) faite (1er janvier 2027). Coupure de la RAM et de la cartouche non faite dans le runtime : le code recompilé y accède sans passer par le bus (deepeel les modélise dans son pont) |
+| 4 | Manette 2 SMS absente du runtime | confirmé | corrigé : ports `$DC/$DD`, `gg_buttons2`, deuxième manette du programme PC par la fenêtre commune (les firmwares n'en ont qu'une) |
 | 5 | Compteur H vivant au lieu de la valeur latée par TH | confirmé (msvdp) | corrigé (latch aux changements de TH par `$3F`) ; pistolet non émulé. L'audit dit à tort la plage `0..0xAA` juste : msvdp donne un compteur 9 bits qui saute pendant le retour ; plage non changée, origine à mesurer |
 | 6 | Stéréo GG non appliquée | confirmé | corrigé dans le mélange mono (que le haut-parleur de la console mélange les deux côtés n'est pas vérifié ici) ; sortie stéréo à faire |
 | 7 | Bruit en `±volume` au lieu de `0/+volume` | réfuté comme défaut : la source citée propose elle-même de doubler le bruit pour compenser la sortie réelle | non changé |
