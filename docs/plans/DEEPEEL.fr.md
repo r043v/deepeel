@@ -387,6 +387,12 @@ Natif temporaire activé (`vectrex_host.c` suit `m0_train.h`, instantanés = ét
 natif = interpréteur sur 3 000 trames. En route : la campagne avec BIOS comptait 0 % (tailles d'index différentes),
 corrigé. Restent sans natif temporaire : PC Engine, SNES, DOS, GP32.
 
+### 2027-01-01 — P6bis : ce qui bloque PC Engine
+
+Les instantanés de deepeel sont ceux du pont `pcemach.c` (`PceBridgeState`, boucle de trame par ligne), pas le flux
+`pce_state_io` que l’hôte généré charge. Préalable au natif temporaire : faire tourner le pont sur la boucle de trame de
+`pce.c`, ou écrire la conversion dans l’hôte. Sans instantanés, un scout parti de l’allumage n’apporte presque rien.
+
 ### 2026-12-31 — Audit des performances de l'exploration
 
 Profil par plateforme (`--jobs 1`). Faits : NES, PCE, Mega Drive, NGP, GBA, Neo Geo (mesures dans
