@@ -77,3 +77,18 @@ antérieures ne sont plus directement comparables.
   47,32 -> 26,44. Le son n'est plus identique à l'octet : jugé par `deepeel desync audible`, nouvelle commande.
 - Détails et tolérance : [plan de recompilation](../RECOMPILATION-WS-DOS.fr.md).
 
+
+## 2027-01-02 : EEPROM et horloge (audit 10-11)
+
+Vérifié contre `stsws`, corrigé dans m0boy (`targets/wonderswan/runtime`, partagé par le pont et les portages) :
+
+- le bit `Done` de l'EEPROM de cartouche retombe à l'écriture et à l'effacement ;
+- hors mode couleur, l'EEPROM interne d'une machine couleur répond comme celle du mono (128 octets, 6 bits) ;
+- l'horloge relit `AM/PM` aussi en mode 24 h, remplace un champ BCD invalide par sa valeur par défaut et avance au
+  1er du mois suivant pour un jour que le mois n'a pas ;
+- le registre d'alarme est en écriture seule (une lecture rend `FF FF` et l'y inscrit) et l'alarme compare les bits
+  bruts ;
+- la fréquence sélectionnée était d'une octave trop basse ; le calcul n'utilise plus de division ;
+- `ws_pc` recharge et sauvegarde l'EEPROM de cartouche, et l'EEPROM interne (`.ieeprom`) quand un jeu l'a écrite.
+
+Reste : les ports impairs `$BB`/`$BD` en bus ouvert sur mono, car la largeur d'un accès n'arrive pas au bus.
