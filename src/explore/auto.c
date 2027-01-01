@@ -2967,7 +2967,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             char token[64];
             if (win_on) {
                 A("--live-frame"); A(t->lfr); A("--live-frame-ms"); A(CAMP_STR(CAMP_LIVE_FRAME_MS));
-                t->screen = live_map(token, 1, &t->screen_owner);
+                t->screen = getenv("DEEPEEL_NO_SHM") ? NULL : live_map(token, 1, &t->screen_owner);   // NO_SHM: the image file, as where there is no shared memory
                 if (t->screen) { A("--live-buffer"); A(token); }
             }
 
