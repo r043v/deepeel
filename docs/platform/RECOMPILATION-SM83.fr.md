@@ -1,6 +1,6 @@
 # SM83 — recompilation GB et GBC, contexte permanent et plan de reprise
 
-**Prochaine action — HLE** : relire H1, puis H2 (S1 à S5 sont faits, journaux en fin de document).
+**Prochaine action — HLE (2 janvier 2027)** : films TAS CGB sans fichier (H2), essai mesuré et non retenu ([HLE.fr.md](gbc/HLE.fr.md)) : la coupure de trame du film doit d’abord pouvoir tomber dans le boot simulé. H1 reste à relire ; S1 à S5 sont faits (journaux en fin de document).
 
 Audit du 28 décembre 2026 sur deepeel `514f5c3c` et `../m0boy` `6af54083`. Arbres locaux avec modifications, notamment le noyau et les tests de deepeel. Les révisions identifient les sources consultées. Les binaires locaux ont été utilisés sans reconstruction.
 
@@ -96,7 +96,7 @@ affichée.
 | Étape | Travail | Critère de sortie |
 |---|---|---|
 | H1 — brancher | `gbl_reset` et le démarrage de deepeel appellent `gbl_boot_hle` ; variante d'après l'en-tête, le film ou une option ; supprimer les registres figés, `dp_tas_find_cgb_bios` et l'échange de pages. Le vrai boot ROM reste une référence facultative de `desync gb-boot`. | Démarrage sans aucun fichier dans tous les modes ; films TAS de référence toujours synchrones ; coût flash et RAM mesuré sur les firmwares, versions incrémentées. |
-| H2 — CGB complet | Passation CGB1 faite (28/12, voir [HLE.fr.md](gbc/HLE.fr.md)). Animation et touches pendant le boot faites le 2/01 (`--boot-animation`). Reste : films TAS CGB sans fichier. | `gb-boot` identique sur toutes les cartouches disponibles, état compris. |
+| H2 — CGB complet | Passation CGB1 faite (28/12, voir [HLE.fr.md](gbc/HLE.fr.md)). Animation et touches pendant le boot faites le 2/01 (`--boot-animation`). Reste : films TAS CGB sans fichier (essayé le 2/01, non retenu). | `gb-boot` identique sur toutes les cartouches disponibles, état compris. |
 | H3 — autres variantes | DMG0, MGB, CGB0. Sans oracle local : écrire d'après la documentation publique et marquer « non vérifié » jusqu'à disposer d'une mesure. Variante inconnue : refus explicite. | Chaque variante de `GblBootVariant` rend un résultat ou une raison écrite. SameBoy : ce sont des programmes libres, pas un matériel ; les retirer ou les justifier. |
 | H4 — Super Game Boy | HLE du côté SNES : réception des paquets par `$FF00`, palettes et attributs (`PAL_*`, `ATTR_*`), `CHR_TRN`, `PCT_TRN` (bordure), `MASK_EN`, `MLT_REQ`, registres de passation SGB et SGB2. | Fixtures synthétiques par commande ; affichage identique dans le logiciel et Vulkan à l'échelle 1 ; manettes 2 à 4 par la pile commune. |
 | H5 — limites déclarées | `SOU_TRN`, `SOUND`, `DATA_SND`, `DATA_TRN`, `JUMP` demandent le son ou le code de la SNES. | Recenser les jeux qui les emploient ; implémenter avec le cœur SNES de m0boy ou justifier par écrit. |
@@ -265,7 +265,8 @@ fenêtre commune quand il est construit avec `-DGBL_SGB=ON` (désactivé par dé
 Tests `meta_sgb_packets` et `meta_sgb_core` passés ; projet généré d’une cartouche synthétique construit avec l’option et lancé sans écran ; aucun jeu réel essayé.
 Les manettes 2 à 4 passent par `pc_frontend_players` (un enregistrement de bande par trame pour les quatre ; le fichier
 texte `--record-input` ne garde que la première) ; `meta_sgb_core` vérifie la manette 2, aucune manette réelle essayée.
-Reste : affichage sur console.
+Reste : affichage sur console. Il est hors de la cible actuelle (PC) : non écrit. La bordure (256×224) dépasse les
+écrans de la Pokitto (220×176) et de la META (160×128) ; les palettes et attributs sur 160×144 resteraient possibles.
 
 ## H5 : commandes hors de portée — 30 décembre 2026
 
