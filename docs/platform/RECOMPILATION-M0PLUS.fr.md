@@ -384,3 +384,15 @@ traduite continuait et prenait l'IRQ suivante environ 1 650 cycles trop tard. Co
 Après correction, 600 trames identiques (`run_hash=a6200844`), 28,05 G instructions hôte contre 91,9 G
 interprétées. Le saut des attentes représente 30,7 M cycles. La prochaine mesure de l'étape 5 se fait sur ce banc.
 
+
+Performance sur ce banc, 600 trames (10 s de jeu), `perf stat -r 3`, Release sans LTO, machine chargée,
+290 459 391 instructions M0 exécutées par `--interp` :
+
+| Mode | Instructions hôte | Par instruction M0 | Durée | Vitesse |
+|---|---:|---:|---:|---:|
+| `--interp` | 78,32 G | 270 | 6,10 s | 1,6 × le temps réel |
+| fidèle (traduit) | 11,10 G | 38 | 1,44 s | 7 × le temps réel |
+| portage | — | — | — | n'existe pas encore |
+
+La ligne « fidèle » saute les attentes (30,7 M cycles sur 482 M). Avant la correction du 2 janvier (copie de toute
+la machine à chaque lecture d'ICSR) : 91,9 G et 28,1 G.
