@@ -5,6 +5,31 @@ deepeel `8ede6f2e` et m0boy `a801a6f2` (répertoire voisin `../m0boy`).
 À chaque reprise, actualiser les révisions, la dernière preuve et la prochaine
 action. L'ordre proposé ici est interne au chantier WS/DOS.
 
+## Prochaine action WS : rejouer le film 3199M en portage — 2 janvier 2027
+
+**État** (m0boy `302b3eb2`, memscan `edd071a7`). Le film se rejoue en mode fidèle, interprété comme natif
+(« Film WonderSwan de référence » et « Étape 3 » ci-dessous). Il ne se rejoue pas en `--ws-port`, et c'est le seul
+point ouvert de la synchro WS. La règle du propriétaire vaut pour le portage : le TAS doit se rejouer, film inchangé ;
+une désynchro est un défaut du mode.
+
+**Cause établie.** Le portage ne compte aucun cycle. Les trames en retard du jeu disparaissent, alors que le film donne
+ses entrées par trame : elles se décalent.
+
+**Contrainte.** Le portage reste sans comptage de cycles ([modèle de portage](../RECOMPILATION-PORTAGE.fr.md)).
+
+**Piste non essayée.** Présenter les entrées au rythme des lectures de la manette (port `$B5`) : relever en mode fidèle
+quelle trame du film sert chaque lecture, ou chaque VBlank traité par le jeu, puis servir cette suite au portage. Le
+film reste la source ; le relevé est produit par la machine et ne se retouche pas à la main. À vérifier d'abord : le jeu
+lit-il la manette un nombre stable de fois par image logique, hors trames en retard ?
+
+**Critère de sortie.** Sur les 78 461 trames, même suite d'états de RAM aux points de synchro choisis (image logique du
+jeu, pas numéro de trame) entre fidèle et portage, prouvée par `deepeel desync`. Toute divergence se traque avec
+desync, qui doit savoir comparer par points logiques sans règle propre à ce jeu
+(`desync syncpoints` existe ; voir la doc WS de m0boy).
+
+**Vérifications de non-régression.** `test_ws_e2e.py` et `test_ws_random.py` (m0boy), natif fidèle égal à
+l'interpréteur sur le film, banc `ws_port` de référence 26,44.
+
 ## Décision de départ
 
 Consolider WonderSwan en premier. Le meilleur point de départ pour DOS réel
