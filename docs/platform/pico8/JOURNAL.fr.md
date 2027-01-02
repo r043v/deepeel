@@ -1821,3 +1821,40 @@ boucle sans effet mesuré sur Celeste ([F6a](#f6a1)) ; fusion des lectures port�
 Les cartouches à `coresume` ou `flip` gardent des valeurs boxées : c'est un choix d'implémentation (l'instantané d'une
 coroutine ne contient pas les variables C), pas une impossibilité. Seules les valeurs vivantes à travers un point de
 suspension l'exigent. Le gain serait en vitesse et en flash, pas en RAM, la pile de valeurs étant de taille fixe.
+
+## 2027-01-02 — banc multi-cartouches et runtime
+
+Banc local hors dépôt : les cartouches de test disponibles, Celeste, Practice Mod et le TAS, 1 800 images avec des
+entrées aléatoires reproductibles, tas de 32 Ko en 32 bits ; instructions comptées par `perf`, écran haché. Révisions
+m0boy `e0f8ea8d` (chaîne d'une globale en ROM déclarée avant elle : trois cartouches ne compilaient plus), `fbdbd935`,
+puis le hachage des longues chaînes.
+
+- `spr`, `map` et `print` écrivent une ligne de 8 pixels d'un coup, y compris avec `pal` et retournement.
+- `memcpy` et `memset` traitent directement l'écran et la RAM ; `sqrt` tient en 32 bits ; l'étirement n'a plus de
+  multiplication 64 bits par pixel.
+- Le hachage d'une chaîne de 64 octets ou plus échantillonne le texte, comme Lua ; le compilateur fait de même pour
+  ses chaînes en ROM.
+
+| cartouche | instructions |
+|---|---:|
+| exfont | −79,5 % |
+| Picad | −64,1 % |
+| Super Oval (tas de 32 Ko : s'arrête à l'image 0) | −45,1 % |
+| Hello World | −31,1 % |
+| font, oldfont | −22 % |
+| Hunting Grounds | −8,9 % |
+| Evening Train Ride | −5,4 % |
+| Celeste | −5,1 % |
+| TAS Celeste | −3,9 % |
+
+Hachages d'écran identiques sur toutes les cartouches, `ctest -R pico8` réussi. Celeste META flashée avec `fbdbd935` :
+30 images/s, aucune faute ; flash 169 036 o, RAM statique 30 112 o. Pas d'assembleur ajouté : le jeu tient déjà sa
+cadence sur la console.
+
+Fusion des lectures : les lectures de champs pèsent 8 à 12 % des instructions (Celeste, Practice Mod, Desert Drift),
+rien sur Evening Train Ride. La fusion n'en évite qu'une partie et avait donné zéro sur Celeste : non reportée.
+
+Restes du banc : `Desert Drift` (pic 456 Ko) et `Super Oval` (710 Ko) dépassent 32 Ko et tournent avec le tas du PC ;
+sur Desert Drift le marquage du ramasse-miettes prend 38 % des instructions. `cstore`, `export` et `serial` manquent
+(cartouches de test seulement) ; `pcall`, `__tac08__` ne sont pas du PICO-8 visé ; `mousetest` échoue à l'image 74,
+non examiné ; `test_tline.p8` a une ligne `__gff__` hors format.

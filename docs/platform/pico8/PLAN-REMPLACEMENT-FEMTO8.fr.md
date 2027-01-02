@@ -178,6 +178,9 @@ Après le bilan ([détail](JOURNAL.fr.md)) : globales écrites une fois en ROM, 
 les réclame aujourd'hui : les boucles de rejet de `p8c` (à mesurer avant de porter) et les variables C dans les
 cartouches à coroutines pour les valeurs non vivantes à travers une suspension.
 
+Runtime optimisé sur un banc de plusieurs cartouches ([journal](JOURNAL.fr.md), 2027-01-02). Prochaine mesure utile :
+un corpus de vrais jeux tenant dans 32 Ko, le corpus actuel étant surtout fait de cartouches de test.
+
 ## Risques
 
 - **Sémantique des nombres** : pliage de constantes et littéraux doivent arrondir comme aujourd'hui.
