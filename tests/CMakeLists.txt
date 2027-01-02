@@ -458,6 +458,8 @@ if(TARGET m0recomp)
   add_test(NAME campaign_timelines COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/campaign_timelines.py
     $<TARGET_FILE:deepeel>)
   set_tests_properties(campaign_timelines PROPERTIES TIMEOUT 1800 ENVIRONMENT "M0BOY_DIR=${M0BOY_DIR}")
+  add_test(NAME campaign_pressure COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/campaign_pressure.py $<TARGET_FILE:deepeel>)
+  set_tests_properties(campaign_pressure PROPERTIES TIMEOUT 400)
   add_test(NAME campaign_player COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/campaign_player.py
     $<TARGET_FILE:deepeel>)
   set_tests_properties(campaign_player PROPERTIES TIMEOUT 600 ENVIRONMENT "M0BOY_DIR=${M0BOY_DIR}")

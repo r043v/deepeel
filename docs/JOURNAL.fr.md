@@ -3602,3 +3602,10 @@ BizHawk TASVideos 3204M, 1500 trames).
 - à la reprise d'un dossier, le build natif réutilisé prenait les créneaux avant les films en attente, qui n'étaient
   pas rejoués en instrumenté ; les passes natives leur laissent désormais la place ;
 - une passe native coupée par l'arrêt de la campagne ne compte plus comme sèche.
+
+## 2027-01-02 — campagne : fourches suspendues et pressions simulées
+
+- une exploration suspendue (pression E/S) n'est plus comptée comme en stagnation : elle ne s'arrête plus dès sa
+  reprise (`--stall-time`, `--max-time`) ;
+- moyens d'essai de la pression (E/S, swap, disque, RAM) et évènement `pause` de la trace ; test `campaign_pressure`
+  et comparaison suspendre, arrêter, tuer dans [plans/DEEPEEL.fr.md](plans/DEEPEEL.fr.md).

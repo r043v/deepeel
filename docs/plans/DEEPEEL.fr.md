@@ -182,7 +182,7 @@ est construit dès qu'il y a du code et reconstruit quand la couverture grandit 
 - [x] Partager les restrictions de démarrage entre choix, tour d’équité et calcul de concurrence des forks. Régression reproduite au huitième lancement.
 - [x] Terminer l’unification du prédicat d’admissibilité, notamment idle déjà actif et travail réservé (prédicat unique `startable` et cas idle au plafond corrigé le 2027-01-01 ; simulation à 1, 2, 8 et 32 places dans `stack_targets`, 20 000 piles tirées au hasard, le même jour). Simuler 1, 2, 8 et 32 places, tous les candidats bloqués sauf un, films longs et forte pression. Distinguer capacité demandée, effective et auxiliaires.
 - [ ] Comparer à la politique actuelle une estimation par variante du gain unique par seconde CPU avec coût de restauration, bonus d’incertitude et vieillissement. Maintenir une part d’exploration et la diversité régionale. Publier les facteurs du score sur la tâche sélectionnée. (Facteurs publiés dans la trace de lancement le 2027-01-01 : `rate`, `region_gain`, `priority` ; reste l'estimation par variante à comparer.) (Non lancé le 2027-01-01 : la comparaison demande des campagnes répétées à budget égal sur une machine calme, ce qu'elle n'était pas.)
-- [ ] Comparer pause, sauvegarde puis reprise et arrêt forcé selon mémoire récupérable, gain récent et coût de redémarrage. Éviter l’alternance éviction/relance. Tester pression simulée RAM, swap, E/S et disque, sans saturer la machine hôte. Sortie — aucun créneau vide pour une tâche admissible, aucune famine sur scénario borné, aucune perte de file. (2027-01-01 : pression RAM simulée par `DEEPEEL_LOW_MEM_FILE` dans `campaign_accounting` — un créneau repris, aucune tâche perdue ; disque non inscriptible déjà couvert. Restent : swap et E/S simulés, comparaison pause/arrêt. La pause sur E/S garde toujours une fourche active : il faut une fixture qui en lance deux à la fois pour l’essayer.) (Le 2027-01-01 : les fixtures actuelles ne lancent qu'une fourche à la fois, même avec `--unbounded` ; la pause sur E/S n'a donc toujours pas de test. Il faut d'abord une fixture à deux fourches simultanées, puis des commandes d'essai pour la pression E/S et le swap.)
+- [x] Comparer pause, sauvegarde puis reprise et arrêt forcé selon mémoire récupérable, gain récent et coût de redémarrage. Éviter l’alternance éviction/relance. Tester pression simulée RAM, swap, E/S et disque, sans saturer la machine hôte. Sortie — aucun créneau vide pour une tâche admissible, aucune famine sur scénario borné, aucune perte de file. (2027-01-01 : pression RAM simulée par `DEEPEEL_LOW_MEM_FILE` dans `campaign_accounting` — un créneau repris, aucune tâche perdue ; disque non inscriptible déjà couvert. Restent : swap et E/S simulés, comparaison pause/arrêt. La pause sur E/S garde toujours une fourche active : il faut une fixture qui en lance deux à la fois pour l’essayer.) (Le 2027-01-01 : les fixtures actuelles ne lancent qu'une fourche à la fois, même avec `--unbounded` ; la pause sur E/S n'a donc toujours pas de test. Il faut d'abord une fixture à deux fourches simultanées, puis des commandes d'essai pour la pression E/S et le swap.) (Fait le 2027-01-02 : « P2 : pression mémoire, swap, E/S et disque simulés ».)
 
 ### P5 — Expériences de runs
 
@@ -512,3 +512,35 @@ Défaut de test corrigé : les commandes de `DEEPEEL_CAMPAIGN_SCRIPT` n'étaient
 terminée avec Play ouvert.
 
 Non essayé : un joueur humain avec une vraie manette sur un vrai affichage, et le gain sur un jeu commercial.
+
+### 2027-01-02 — P2 : pression mémoire, swap, E/S et disque simulés
+
+`tests/campaign_pressure.py` (ctest `campaign_pressure`, 23 s) lance deux fourches en même temps : la pile d'une
+campagne interrompue est réécrite pour ne garder que deux fourches, sur une cartouche générée qui ne repasse jamais
+par le même état. Commandes d'essai : `DEEPEEL_IO_PRESSURE_FILE` (pourcentage), `DEEPEEL_SWAP_FILE` et
+`DEEPEEL_DISK_FREE_FILE` (Mio), `DEEPEEL_LOW_MEM_FILE` (Mio disponibles, vide : aucun), `DEEPEEL_FORK_ATTRACT` (les
+fourches gardent la session d'attente ; sans elle, cette fixture les finit en 0,2 s). Vérifié :
+
+- E/S à 80 % : une seule des deux fourches est suspendue ; à 25 % rien ne change ; à 5 % elle reprend et continue ;
+- mémoire entre les deux seuils : rien n'est tué tant que le swap ne monte pas ; quand il monte, une fourche est tuée
+  et remise en file, rien ne démarre, puis elle repart une seule fois au retour de la mémoire ;
+- disque sous le plancher : la campagne s'arrête d'elle-même ;
+- aucune tâche perdue, refusée ou non attribuée.
+
+Défaut trouvé et corrigé : la limite de stagnation d'une exploration (`--stall-time`, 120 s pour une fourche) comptait
+le temps où le processus était suspendu ; une fourche suspendue plus longtemps s'arrêtait dès sa reprise, avec sa file
+non explorée. Test `core_limits_suspended` (échoue sans le correctif).
+
+Comparaison des trois façons de libérer un créneau (fixture seulement, petites fourches) :
+
+| Façon | Mémoire rendue | Délai | Coût de redémarrage |
+|---|---|---|---|
+| `SIGSTOP` | aucune (32 Mio gardés) | immédiat | nul |
+| `SIGINT` puis reprise | 33 Mio | 114 ms | tout le travail : seuls `coverage.bin` et `identity.bin` sont écrits, pas la file |
+| `SIGKILL` | 32 Mio | 7 ms | tout le travail (6 s CPU dans l'essai) ; la couverture déjà publiée reste |
+
+La politique en place est donc gardée : suspendre pour les E/S (la mémoire n'est pas en cause), tuer et remettre en
+file quand la mémoire manque (l'arrêt propre ne sauverait pas la file). La victime est choisie parmi les tâches sans
+gain récent d'abord. Pas d'alternance : l'éviction se fait sous la moitié de la réserve, l'admission demande plus que
+la réserve entière et le pic attendu de la tâche. Non mesuré : la mémoire et le coût sur une fourche d'un jeu
+commercial, et une pression réelle sur la machine.

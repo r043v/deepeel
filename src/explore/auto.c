@@ -96,7 +96,19 @@ static uint64_t meminfo(const char *key) {   // key: MemAvailable:, MemTotal:, S
     DpSysMem m; dp_sysmem(&m);
     return !strcmp(key, "MemAvailable:") ? m.avail : !strcmp(key, "MemTotal:") ? m.total : !strcmp(key, "SwapTotal:") ? m.swap_total : m.swap_free;
 }
+// Test control: the number a file holds stands for a measure of the machine.  -1: the control is not set.
+static double test_measure(const char *env, double when_empty) {
+    const char *path = getenv(env);
+    if (!path) return -1;
+    FILE *f = fopen(path, "r"); double v = -1;
+    if (f) { if (fscanf(f, "%lf", &v) != 1) v = when_empty; fclose(f); }
+    return v;
+}
 static double io_pressure(void) {   // share of the last 10 s with every task stalled on IO (%), 0 where the kernel does not report it
+    if (getenv("DEEPEEL_IO_PRESSURE_FILE")) {   // test control: this file only, never the host's own pressure
+        const double imposed = test_measure("DEEPEEL_IO_PRESSURE_FILE", 100);
+        return imposed > 0 ? imposed : 0;
+    }
     FILE *f = fopen("/proc/pressure/io", "r"); char l[256]; double v = 0;
     while (f && fgets(l, sizeof l, f)) if (!strncmp(l, "full avg10=", 11)) v = strtod(l + 11, NULL);
     if (f) fclose(f);
@@ -1241,6 +1253,9 @@ static void trace_refusal(const char *why) {
     last = why;
 }
 typedef struct { unsigned long long launched, done, stopped, failed, killed, capped, unstarted; } Account;
+static void trace_pause(const Task *t, const char *what, double io) {   // a fork stopped or resumed for IO; rss: what it keeps
+    dp_trace("pause", "\"uid\":%llu,\"what\":\"%s\",\"io\":%.1f,\"rss\":%zu", t->uid, what, io, proc_rss(t->pid));
+}
 static void trace_end(const Task *t, const char *why, const struct rusage *ru, double cpu, size_t gross, unsigned long long requeued) {
     dp_trace("end", "\"uid\":%llu,\"why\":\"%s\",\"kind\":\"%s\",\"slot\":%d,\"gain\":%zu,\"code\":%zu,\"data\":%zu,\"gross\":%zu,\"duplicates\":%zu,"
              "\"cpu_s\":%.3f,\"rss\":%zu,\"read_blocks\":%ld,\"written_blocks\":%ld,\"requeued\":%llu",
@@ -2607,15 +2622,22 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
         STEP("collect");
         // 3. resources, then start what fits
         uint64_t avail = meminfo("MemAvailable:"), tot = meminfo("MemTotal:");
-        const char *low = getenv("DEEPEEL_LOW_MEM_FILE");   // test control: no memory left while this file exists
-        if (low && !access(low, F_OK)) avail = 0;
+        const double low = test_measure("DEEPEEL_LOW_MEM_FILE", 0);   // test control: MiB available while this file exists (empty: none)
+        if (low >= 0) avail = (uint64_t)low << 20;
         uint64_t reserve = tot / CAMP_RAM_RESERVE_DIV > CAMP_RAM_RESERVE_MIN ? tot / CAMP_RAM_RESERVE_DIV : CAMP_RAM_RESERVE_MIN;
         // swapping counts only while memory is short, and once per rise: pages left in swap are not ours to wait for
-        uint64_t sw = swap_used(); if (sw < swap_ref) swap_ref = sw;
+        uint64_t sw = swap_used();
+        if (getenv("DEEPEEL_SWAP_FILE")) {   // test control: MiB of swap in use
+            const double imposed = test_measure("DEEPEEL_SWAP_FILE", 0);
+            sw = imposed > 0 ? (uint64_t)imposed << 20 : 0;
+        }
+        if (sw < swap_ref) swap_ref = sw;
         int swap_grew = sw > swap_ref + (128ull << 20);
         if (swap_grew) { swap_ref = sw; if (avail >= reserve) swap_grew = 0; }
         const char *base = bulk_base(local, overflow);
         uint64_t dfree = free_bytes(base);
+        const double imposed_free = test_measure("DEEPEEL_DISK_FREE_FILE", 0);   // test control: MiB free on the output disk
+        if (imposed_free >= 0) dfree = (uint64_t)imposed_free << 20;
         double io = io_pressure();
         if (dfree < HARD_MIN_FREE && !stopping) { note("disk full (%llu MiB free): clean stop, nothing is lost\n", (unsigned long long)(dfree >> 20)); stopping = 1; }
         if (dfree < SHED_FREE && dfree >= HARD_MIN_FREE && !stopping && time(NULL) - last_shed >= 90) {   // disk pressure: finish the child with the biggest spool (coverage merged at reap)
@@ -2628,9 +2650,9 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
         }
         // IO pressure (a slow disk under the forks' spools freezes the machine): one fork is stopped or resumed per tick
         if (io > CAMP_IO_PAUSE && run_kind[K_FORK] - paused > 1) {
-            for (size_t i = stk.nt; i-- > 0;) if (running_task(&tk[i]) && tk[i].kind == K_FORK && !tk[i].paused) { kill(-tk[i].pid, SIGSTOP); tk[i].paused = 1; paused++; break; }
+            for (size_t i = stk.nt; i-- > 0;) if (running_task(&tk[i]) && tk[i].kind == K_FORK && !tk[i].paused) { kill(-tk[i].pid, SIGSTOP); tk[i].paused = 1; paused++; trace_pause(&tk[i], "paused", io); break; }
         } else if (paused && (io < CAMP_IO_RESUME || run_kind[K_FORK] == paused)) {
-            for (size_t i = 0; i < stk.nt; i++) if (running_task(&tk[i]) && tk[i].paused) { kill(-tk[i].pid, SIGCONT); tk[i].paused = 0; paused--; break; }
+            for (size_t i = 0; i < stk.nt; i++) if (running_task(&tk[i]) && tk[i].paused) { kill(-tk[i].pid, SIGCONT); tk[i].paused = 0; paused--; trace_pause(&tk[i], "resumed", io); break; }
         }
         // Too many for the free cores, lastingly (the machine got busy with something else): one random run goes back
         // to the queue, every 30 s, so that the others keep their speed.
@@ -2898,7 +2920,8 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                 else if (!has_start) { A("--snap-first"); A(start_state); }
                 A("--attract-frames"); A(CAMP_STR(CAMP_ATTRACT_MAX)); A("--attract-min"); A(CAMP_STR(CAMP_ATTRACT_MIN)); A("--attract-stall"); A(CAMP_STR(CAMP_ATTRACT_STALL));
             } else {
-                A("--no-start-attract");
+                // test control: forks keep the attract session, which on a ROM that never settles lasts until the stall limit
+                if (t->kind != K_FORK || !getenv("DEEPEEL_FORK_ATTRACT")) A("--no-start-attract");
                 if (targeted && t->target) { snprintf(aim, sizeof aim, "%zu", task_target_offset(t) + 1); A("--aim"); A(aim); }   // the child knows its hole
                 if (targeted && t->index_pad && t->kind == K_RANDOM) {
                     snprintf(index_pad, sizeof index_pad, "%u", t->index_pad);
