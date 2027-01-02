@@ -14,8 +14,8 @@ les sources gm0 ([détail](#cartes-meta-et-pokitto-complétées-28-décembre-202
 usages externes restent : voir ce qui manque encore.
 
 **Prochaine action (2 janvier 2027) : étape 5**, suite. Le mode portage META existe et finit le TAS de Celeste
-(voir « Mode portage » en fin de page). Restent : comparer le son (`deepeel desync audible`), détecter un code réécrit
-en flash, réduire le coût des attentes (`m0_micros`), puis Pokitto et AKA. Les étapes 1 à 4 sont faites, avec les
+(voir « Mode portage » en fin de page). Restent : comparer le son (`deepeel desync audible`), réduire le coût des
+attentes (`m0_micros`), puis Pokitto et AKA. Les étapes 1 à 4 sont faites, avec les
 réserves notées à chacune. Cette page tient lieu de plan ; actualiser à chaque reprise la prochaine action, les
 révisions, commandes, résultats et écarts par carte.
 
@@ -440,7 +440,7 @@ première trame courue à 48 MHz), donc chaque trame finissait sur un niveau ten
 figée passe de 22 % à 0,1 % ; les écritures du DAC, elles, étaient continues. La file audio PC reçoit aussi une
 marge de silence au départ et après un tarissement. Non comparé à la console à l'oreille.
 
-Écarts : un appel direct vers une page de flash réécrite repasse par l'interpréteur, cas qu'aucun test n'exerce ;
-pas de portage pour Pokitto, AKA ni le mode générique de deepeel ; `ctest` M0+/META relancés le 2 janvier :
+Écarts : un appel direct vers une page de flash réécrite repasse par l'interpréteur (exercé depuis le 2 janvier par
+`test_m0plus_e2e.py`, firmware synthétique, fidèle et portage égaux à `--interp`) ; pas de portage pour Pokitto, AKA ni le mode générique de deepeel ; `ctest` M0+/META relancés le 2 janvier :
 `meta_pc_target`, en échec à la
 compilation d'un projet SG-1000 (`SG_MSX` testé avec `defined`), est corrigé ; les dix passent.
