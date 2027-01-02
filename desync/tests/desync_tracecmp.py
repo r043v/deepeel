@@ -101,6 +101,10 @@ def main(exe):
         (d / "b.txt").write_text((d / "a.txt").read_text().replace("c=3", "c=9").replace("R f=1 p=0 v=01\n", "R f=1 p=0 v=01\n" * 3))
         r = run(exe, "ports", str(d / "a.txt"), str(d / "b.txt"))
         assert r.returncode == 0 and "identical over 2" in r.stdout, r.stdout + r.stderr
+        # a write the other side cleared before reading it is reported, even when both streams agree
+        (d / "b.txt").write_text((d / "a.txt").read_text() + "L f=2 p=0 v=ff\n")
+        r = run(exe, "ports", str(d / "a.txt"), str(d / "b.txt"))
+        assert r.returncode == 1 and "B: 1 write(s) LOST, cleared unread; first p0 ff (frame 2)" in r.stdout, r.stdout
 
 
 main(sys.argv[1])

@@ -4,6 +4,7 @@
 //   W ... p=<port> v=<hex>   the CPU writes a port
 //   R ... p=<port> v=<hex>   the CPU reads a port
 //   S ... p=<port> v=<hex>   the other processor writes a port
+//   L ... p=<port> v=<hex>   the other processor clears a port it never read: the CPU's write is lost
 // Only what does not depend on the clocks is compared: the CPU's writes in order, the successive distinct
 // values it reads on each port while waiting for the next write, and the successive distinct values the
 // other processor answers on each port.
@@ -33,7 +34,7 @@ static const char *field(const char *line, const char *name) {
     return NULL;
 }
 // w: CPU writes; r: CPU reads, kept when the value of the port changes or a write came in between; s: answers
-static int load(const char *path, Evs *w, Evs *r, Evs *s) {
+static int load(const char *path, Evs *w, Evs *r, Evs *s, Evs *lost) {
     FILE *f = fopen(path, "r");
     if (!f) { perror(path); return 0; }
     char line[512];
@@ -41,7 +42,7 @@ static int load(const char *path, Evs *w, Evs *r, Evs *s) {
     for (int i = 0; i < PORTS; i++) last_r[i] = last_s[i] = -1;
     int ok = 1;
     while (ok && fgets(line, sizeof line, f)) {
-        if ((line[0] != 'W' && line[0] != 'R' && line[0] != 'S') || line[1] != ' ') continue;
+        if (!line[0] || !strchr("WRSL", line[0]) || line[1] != ' ') continue;
         const char *p = field(line, "p="), *v = field(line, "v="), *fr = field(line, "f=");
         if (!p || !v || !isdigit((unsigned char)*p) || !isxdigit((unsigned char)*v)) continue;
         const unsigned long port = strtoul(p, NULL, 10);
@@ -51,6 +52,8 @@ static int load(const char *path, Evs *w, Evs *r, Evs *s) {
         if (e.kind == 'W') {
             ok = add(w, e);
             for (int i = 0; i < PORTS; i++) last_r[i] = -1;
+        } else if (e.kind == 'L') {
+            ok = add(lost, e);
         } else if (e.kind == 'R') {
             if (last_r[port] == (long long)e.value) continue;
             last_r[port] = e.value;
@@ -94,14 +97,19 @@ int dp_desync_ports(int argc, char **argv) {
         else { fprintf(stderr, "desync ports: unknown option %s\n", argv[i]); return 2; }
     }
     if (!path[1]) { fprintf(stderr, "usage: desync ports A.txt B.txt [--context N] [--names NA,NB]\n"); return 2; }
-    Evs w[2] = {{0}}, r[2] = {{0}}, s[2] = {{0}};
+    Evs w[2] = {{0}}, r[2] = {{0}}, s[2] = {{0}}, lost[2] = {{0}};
     int result = 2;
     for (int k = 0; k < 2; k++) {
-        if (!load(path[k], &w[k], &r[k], &s[k])) goto done;
+        if (!load(path[k], &w[k], &r[k], &s[k], &lost[k])) goto done;
         printf("%s: %zu CPU writes, %zu answer changes\n", names[k], w[k].n, s[k].n);
     }
     if (!w[0].n && !s[0].n) { fprintf(stderr, "desync ports: no port event in %s\n", path[0]); goto done; }
     result = 0;
+    for (int k = 0; k < 2; k++)
+        if (lost[k].n)
+            printf("%s: %zu write(s) LOST, cleared unread; first p%u %02x (frame %u)\n", names[k], lost[k].n,
+                   lost[k].e[0].port, lost[k].e[0].value, lost[k].e[0].frame);
+    if (lost[0].n != lost[1].n) result = 1;
     size_t n = w[0].n < w[1].n ? w[0].n : w[1].n, d = 0;
     while (d < n && w[0].e[d].port == w[1].e[d].port && w[0].e[d].value == w[1].e[d].value) d++;
     if (d == w[0].n && d == w[1].n) printf("\nCPU writes: identical over %zu\n", d);
@@ -132,6 +140,6 @@ int dp_desync_ports(int argc, char **argv) {
         else printf(" %s ends\n", names[1]);
     }
 done:
-    for (int k = 0; k < 2; k++) { free(w[k].e); free(r[k].e); free(s[k].e); }
+    for (int k = 0; k < 2; k++) { free(w[k].e); free(r[k].e); free(s[k].e); free(lost[k].e); }
     return result;
 }

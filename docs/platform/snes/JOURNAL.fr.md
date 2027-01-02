@@ -744,3 +744,6 @@ trame 1800 sur les trois jeux ; neuf tests `snes` verts ; chemin direct et chemi
 correctif (mesuré avec une avance nulle) : l'écart précède ce changement et reste ouvert. L'essai abandonné du
 1er janvier (écran noir après `$F0` sur `$2140`, rafraîchissement DRAM payé d'avance) ressemble à la même course,
 sans avoir été revérifié.
+
+`desync ports` signale désormais seul ce cas : la trace `DEEPEEL_SNES_APU_TRACE` écrit `L f= p= v=` quand `$F1`
+efface un port que le S-SMP n'a pas lu. Sur la capture, sans avance : `L f=393 p=0 v=ff` ; avec l'avance : rien.
