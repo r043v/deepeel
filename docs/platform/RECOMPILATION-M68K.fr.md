@@ -18,7 +18,9 @@ Ce fichier suffit pour reprendre après une remise à zéro. Ne lire que lui et 
 M0 à M6 terminés hors synchronisation des TAS. M3 repris sur Ristar JP. Rejeux M5 reportés.
 Coûts à ne pas faire reculer (instructions hôte par instruction invitée) : `bench_md` 29,74
 (29,52 avant le test de privilège), `bench_neogeo68k` 21,50. Au 30 décembre (m0boy `e1ec0d54`) : 30,19 et 21,48
-(le vecteur 3 les avait portés à 33,04 et 30,45 ; reste à expliquer 0,45 sur MD). `saturn_sound` corrigé (m0boy : une erreur
+(le vecteur 3 les avait portés à 33,04 et 30,45). Au 2 janvier, `bench_md` était remonté à 32,45 : les
+crochets `M0_SYNCPOINTS` et `--lockstep` étaient appelés à chaque tranche ; sortis du chemin chaud, 30,51
+(Neo Geo 21,48). Reste 0,32 sur MD depuis le 30 décembre, non localisé. `saturn_sound` corrigé (m0boy : une erreur
 d'adresse ne facture plus l'attente des mots jamais lus).
 
 ## M3
