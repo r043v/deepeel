@@ -476,10 +476,29 @@ Sur 3199M sans sortie audio, `instructions:u` passe de 99 419 189 186 à
 `bash compare port13.5` confirme par desync 234 919 lectures et autant
 d’empreintes RAM identiques au fidèle, sans orphelin.
 
-**Reprise après l’étape 13.** Profiler la boucle de `draw_screen` sur port13.
-Tester le traitement séparé des tuiles entières hors fenêtre pour éviter
-les calculs de découpage à chaque tuile. Contrôler les bords et les fenêtres
-avec la sonde RGB, puis mesurer le film et vérifier les deux timelines.
+**Étape 14 — tuiles entières, 2 janvier 2027.** Bases m0boy `99be9702`
+et deepeel `1e4e1127`. Dans `build/ws-opt6`, le profil de port13
+(`perf annotate -i prof14 --stdio ws_render_line_rgb`) montre le test
+de largeur et le calcul des adresses dans la boucle chaude. En monochrome
+SIMD, sans trou de fenêtre, `draw_screen` parcourt désormais les tuiles
+entières par pas de deux octets dans la ligne de carte, avec retour modulo
+64. Les bords partiels passent toujours par le chemin général. Les deux
+boucles partagent la composition SIMD dans `draw_full_row`.
+
+`bash test14` recompile la vidéo et refait le lien avec port10 et l’audio
+port11. Sur 3199M sans sortie audio, `instructions:u` passe de 97 487 885 160
+à 86 520 513 600 (−11,25 %), empreintes finales `3d212151` et
+`365c15c85c0c6fd0`. La section text mesurée par `size` sur video.o passe
+de 9 019 à 9 355 octets. Sous Clang et GCC, `bash pixels14` et `bash edge14`
+confirment chacun 100 000 lignes RGB identiques à port13 par compilateur
+(cas aléatoires puis défilement et bords de fenêtres monochromes).
+Avec `--pad-reads port14.5.read --pad-ram port14.5.ram`, `bash compare port14.5`
+confirme par desync 234 919 lectures et autant d’empreintes RAM identiques
+au fidèle, sans orphelin.
+
+**Reprise après l’étape 14.** Profiler port14. Mesurer la fréquence des
+tuiles transparentes vides et tester un saut avant expansion des deux plans
+si leur coût le justifie. Refaire les deux sondes RGB et les deux timelines.
 
 **Critère de sortie.** Sur les 78 461 trames, même suite d'états de RAM aux points de synchro choisis (image logique du
 jeu, pas numéro de trame) entre fidèle et portage, prouvée par `deepeel desync`. Toute divergence se traque avec
