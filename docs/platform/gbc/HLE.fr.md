@@ -359,6 +359,16 @@ bandes identiques. Image non comparée à la console ni au vrai boot ROM ; pas d
 
 Non fait : CGB0 ; films TAS CGB (le vrai boot ROM reste requis dans deepeel, `dp_tas_find_cgb_bios`).
 
+**Films TAS CGB sans fichier : essayé le 2 janvier 2027, non retenu** (observations de l'outil, film Crystal
+BizHawk 2.3.2). Le boot simulé est identique au vrai boot à la passation hors film (`desync gb-boot --hle` :
+mêmes registres, même cycle, 186 trames). Sous le profil de synchronisation du film, en retirant 184 trames
+d'entrées, la RAM de travail comparée au rejeu avec fichier concorde à deux octets près jusqu'à la trame 600,
+puis diverge (19 octets à 800, 84 à 1000, plus de 2 000 à 10 000). Le vrai boot tourne avec les réglages
+d'horloge du film (`sync_vba_off_clock` = 4, trames découpées pendant LCD éteint) ; le boot simulé placé après
+ces réglages ne rend pas la main (la coupure de trame part de l'intérieur de `boot_hle`). Pour le faire : que
+`boot_hle` supporte la coupure de trame (ou rende la phase de cette horloge à la passation), puis chercher la
+première trame divergente avec `desync`.
+
 ## Plan
 
 1. ~~**Outil** `deepeel desync gb-boot`~~ **fait** (voir §Protocole d'oracle).
