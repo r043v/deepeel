@@ -457,9 +457,28 @@ puis l'échéancier de la carte (`sync`) à 7 %.
 Pokitto : le projet `--system pokitto` a les mêmes cibles `m0_port_headless` et `m0_port_pc` (`m0_port.c`, choix de
 carte `M0_PORT_LPC`) ; les échéances CT32 restent dues comme celles des TC. Vérifié par `test_m0plus_random` :
 4 firmwares synthétiques qui se terminent, couverture complète et amincie, même `state_hash` (RAM et registres)
-que `--interp`. Aucun jeu Pokitto réel n'a été essayé ; ni son ni image comparés.
+que `--interp`. Premier essai sur un vrai firmware Pokitto ci-dessous.
 
 Écarts : un appel direct vers une page de flash réécrite repasse par l'interpréteur (exercé depuis le 2 janvier par
 `test_m0plus_e2e.py`, firmware synthétique, fidèle et portage égaux à `--interp`) ; pas de portage pour AKA ni le mode générique de deepeel ; `ctest` M0+/META relancés le 2 janvier :
 `meta_pc_target`, en échec à la
 compilation d'un projet SG-1000 (`SG_MSX` testé avec `defined`), est corrigé ; les dix passent.
+
+### Premier firmware Pokitto réel (2 janvier 2027)
+
+Un jeu Game Boy recompilé par l'ancien outil en firmware Pokitto (214 Ko, hors dépôt). Sans couverture, rien n'est
+traduit ; couverture relevée par `deepeel pokitto explore FW --cov F.cov --time-limit 120 --jobs 4`. 600 trames, PC :
+
+| Mode | Durée | Empreintes |
+|---|---:|---|
+| `--interp` | 9,43 s | référence |
+| fidèle | 3,36 s | identiques (état, image, son) |
+| portage | 1,14 s | différentes par construction |
+
+Défaut trouvé et corrigé : la table d'entrées en RAM du portage ne couvrait que `0x20000000` (META) ; le code en RAM
+du Pokitto (`0x10000000`, 330 instructions) était traduit mais inatteignable, et le portage allait à la vitesse du
+fidèle (3,34 s). Le compteur `fallback_budget` du portage comptait aussi les adresses jamais couvertes.
+
+Écarts : le portage avance plus vite que le fidèle à trame égale (« PRESS START » déjà affiché à la trame 600) ; le
+firmware n'est pas calé sur le temps réel. Sur 1 200 trames, 11 M instructions restent interprétées faute de
+couverture. Son et jouabilité non essayés.
