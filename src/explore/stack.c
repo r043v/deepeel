@@ -1,6 +1,7 @@
 // stack.c: the campaign's single work stack (see stack.h)
 #include "stack.h"
 #include "campaign.h"
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -21,6 +22,8 @@ int stack_init(Stack *s, size_t max, size_t ng, const char *const *name, const u
     memset(s, 0, sizeof *s);
     s->tk = calloc(max, sizeof *s->tk); s->max = max; s->ng = ng; s->name = name; s->sibling = sibling; s->next_id = 1; s->next_uid = 1;
     s->gsnap = calloc(ng, sizeof *s->gsnap); s->region = calloc(ng * STACK_REGIONS, sizeof *s->region);
+    const char *score = getenv("DEEPEEL_SCORE");
+    if (score) sscanf(score, "%lf,%lf", &s->aging, &s->bonus);
     return s->tk && s->gsnap && s->region;
 }
 void stack_free(Stack *s) { free(s->tk); free(s->gsnap); free(s->region); free(s->target_sectors); }
@@ -125,9 +128,17 @@ static double region_factor(const Stack *s, const Task *t) {
     const double f = (r->got + CAMP_REGION_PRIOR) / (r->expected + CAMP_REGION_PRIOR);
     return f < 0.25 ? 0.25 : f > 4.0 ? 4.0 : f;
 }
+// 1 without the experiment.  The weight of a kind is the CPU time behind its estimate, in typical runs.
+static double uncertainty(const Stack *s, const Task *t) {
+    if (s->bonus <= 0) return 1.0;
+    const int tech = tech_of(t->kind);
+    const double typical = tech == 2 ? CAMP_PRIOR_FORK_SECS : CAMP_PRIOR_PADS_SECS;
+    const double seen = s->stat[tech][t->pass != 0][bucket(t->score)].secs / typical;
+    return 1.0 + s->bonus * sqrt(log(1.0 + (double)s->launches) / (1.0 + seen));
+}
 static double priority(const Stack *s, const Task *t) {
     const StackRegion *r = &s->region[(size_t)t->movie * STACK_REGIONS + region_of(t)];
-    double p = bucket_rate(s, t) * region_factor(s, t) / ((1.0 + r->launches / 4.0) * (1.0 + 2.0 * r->active));
+    double p = bucket_rate(s, t) * uncertainty(s, t) * region_factor(s, t) / ((1.0 + r->launches / 4.0) * (1.0 + 2.0 * r->active));
     if (s->sibling[t->movie]) p /= CAMP_SIBLING_DIV;   // another ROM version: its bytes only reach ours by transposition
     return p;
 }
@@ -147,7 +158,7 @@ static int any_startable(const Stack *s, int forks_ok, long idle) {
 }
 Task *stack_next(Stack *s, int forks_ok, long fork_cap, long film_cap, unsigned target_every, long target_cap, int *targeted) {
     if (targeted) *targeted = 0;
-    s->pick_rate = s->pick_region = s->pick_priority = 0;
+    s->pick_rate = s->pick_region = s->pick_priority = s->pick_bonus = 0;
     long forks = 0, films = 0, targeting = 0, idle = 0; Task *film = NULL; int other;
     for (size_t i = 0; i < s->ng * STACK_REGIONS; i++) s->region[i].active = 0;
     for (size_t i = 0; i < s->nt; i++) {
@@ -211,7 +222,7 @@ Task *stack_next(Stack *s, int forks_ok, long fork_cap, long film_cap, unsigned 
         s->why = "target";
         return target;
     }
-    if (best) { s->pick_rate = bucket_rate(s, best); s->pick_region = region_factor(s, best); s->pick_priority = bp; }
+    if (best) { s->pick_rate = bucket_rate(s, best); s->pick_region = region_factor(s, best); s->pick_priority = bp; s->pick_bonus = uncertainty(s, best); }
     s->why = floor >= 0 ? "floor" : best_tier == 0 ? "untouched region" : best_tier == 1 ? "best rate" : "dry retry";
     return best;
 }
@@ -233,6 +244,7 @@ void stack_result(Stack *s, Task *t, double cpu_secs, size_t boot_tasks) {
     StackRegion *r = &s->region[(size_t)t->movie * STACK_REGIONS + region_of(t)];
     r->expected += bucket_rate(s, t) * cpu_secs; r->got += (double)t->gain;
     StackStat *st = &s->stat[tech_of(t->kind)][t->pass != 0][bucket(t->score)];
+    if (s->aging > 0) st->bytes *= s->aging, st->secs *= s->aging;
     st->bytes += (double)t->gain; st->secs += cpu_secs; st->n++;
     // a snapshot that still gives is played again, other seeds (a fork exploration is deterministic: once is enough)
     if (!is_pads(t) || t->target_only) return;

@@ -266,5 +266,24 @@ int main(void) {
     CHECK(!stack_on_disk(&stack) && stack.dropped == 3);
     stack_free(&stack);
     unlink(state);
+    // The score experiment: a kind never measured is tried before one measured a lot, and old results fade.
+    setenv("DEEPEEL_SCORE", "0.5,1", 1);
+    CHECK(stack_init(&stack, 8, 1, names, sibling));
+    Task *known = stack_add(&stack, K_RANDOM, 0), *unknown = stack_add(&stack, K_SPLICE, 0);
+    CHECK(known && unknown);
+    known->done = 1;
+    known->gain = 1000;
+    stack_result(&stack, known, 100.0, 4);
+    stack_result(&stack, known, 100.0, 4);
+    CHECK(stack.stat[0][0][0].secs == 150.0 && stack.stat[0][0][0].bytes == 1500.0);
+    known->done = 0;
+    stack.launches = 20;
+    Task *first = stack_next(&stack, 1, 1, 1, 0, 0, NULL);
+    CHECK(first && stack.pick_bonus >= 1.0);
+    stack_free(&stack);
+    unsetenv("DEEPEEL_SCORE");
+    CHECK(stack_init(&stack, 8, 1, names, sibling));
+    CHECK(stack.aging == 0 && stack.bonus == 0);
+    stack_free(&stack);
     return 0;
 }

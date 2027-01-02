@@ -2415,7 +2415,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     char snap_all[1200]; snprintf(snap_all, sizeof snap_all, "%s/snapshots.tsv", outdir);
     FILE *snapf = fopen(snap_all, "a");
     if (snapf && !ftell(snapf)) fprintf(snapf, "movie\tframe\tpass\tscore\tnew_bytes\ttechnique\tdepth\tcpu_secs\n");
-    int stopping = 0; time_t last_shed = 0, stop_t = 0, grown_t = t_start; size_t grown_code = 0;
+    int stopping = 0; time_t last_shed = 0, stop_t = 0, grown_t = t_start; size_t grown_code = 0; uint64_t frames_seen = 0;
 
     Inference inference = {0};
     time_t last_target_scan = 0;
@@ -2875,7 +2875,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             char prof_path[1250]; if (plat->profile_opt) { snprintf(prof_path, sizeof prof_path, "%s/profile.%s", t->dir, plat->profile_ext); A(plat->profile_opt); A(prof_path); } A("--spool-max"); A(spool_arg);
             A("--live-flags"); A(t->live);
             char token[64];
-            if (win_on) {
+            if (win_on || getenv("DEEPEEL_SCOUT_PLATEAU")) {   // the plateau rule reads the frame count children publish
                 A("--live-frame"); A(t->lfr); A("--live-frame-ms"); A(CAMP_STR(CAMP_LIVE_FRAME_MS));
                 t->screen = getenv("DEEPEEL_NO_SHM") ? NULL : live_map(token, 1, &t->screen_owner);   // NO_SHM: the image file, as where there is no shared memory
                 if (t->screen) { A("--live-buffer"); A(token); }
@@ -2996,9 +2996,9 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                     t->seen = SIBLING(t) ? NULL : observed_bitmap(&un);
                     char snap_json[1200];
                     dp_trace("launch", "\"uid\":%llu,\"parent\":%llu,\"dir\":\"%s\",\"pid\":%d,\"kind\":\"%s\",\"slot\":%d,\"why\":\"%s\",\"first\":%u,\"pass\":%u,"
-                             "\"seed_class\":%u,\"reserve\":%d,\"targeted\":%d,\"depth\":%u,\"score\":%zu,\"rate\":%.1f,\"region_gain\":%.3f,\"priority\":%.2f,\"region\":%u,\"frame\":%u,\"queue\":%s,\"spawn_ms\":%.3f,\"snap\":%s",
+                             "\"seed_class\":%u,\"reserve\":%d,\"targeted\":%d,\"depth\":%u,\"score\":%zu,\"rate\":%.1f,\"region_gain\":%.3f,\"priority\":%.2f,\"bonus\":%.3f,\"region\":%u,\"frame\":%u,\"queue\":%s,\"spawn_ms\":%.3f,\"snap\":%s",
                              t->uid, t->parent, id, (int)t->pid, trace_kind[t->kind], t->slot, stk.why ? stk.why : "", t->first, t->pass,
-                             (t->snap[0] ? t->first : t->first + t->pass) % 4, t->target_only, targeted, t->depth, t->score, stk.pick_rate, stk.pick_region, stk.pick_priority, t->key >> 16, t->frame, queue_arg,
+                             (t->snap[0] ? t->first : t->first + t->pass) % 4, t->target_only, targeted, t->depth, t->score, stk.pick_rate, stk.pick_region, stk.pick_priority, stk.pick_bonus, t->key >> 16, t->frame, queue_arg,
                              dp_trace_ms() - spawn0, dp_trace_str(t->snap, snap_json, sizeof snap_json));
                 }
             }
@@ -3087,7 +3087,25 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             const char *after = getenv("DEEPEEL_SCOUT_AFTER");
             const unsigned scout_after = after ? (unsigned)atoi(after) : CAMP_SCOUT_AFTER;
             // The first build takes whatever has been found by then; later ones follow what the coverage gained.
-            const int first = !scout.state && un.n && code && clock_now - t_start >= (time_t)scout_after;
+            int first = !scout.state && un.n && code && clock_now - t_start >= (time_t)scout_after;
+            // Experiment (DEEPEEL_SCOUT_PLATEAU=frames,quiet,deadline): the first build waits until a child has run
+            // `frames` frames and the observed code has not grown for `quiet` seconds, at most `deadline` seconds.
+            // Both come from the emulation itself, whether or not any picture is drawn.
+            const char *plateau = getenv("DEEPEEL_SCOUT_PLATEAU"), *why_first = "age";
+            unsigned long long plateau_frames; unsigned quiet, deadline;
+            if (plateau && sscanf(plateau, "%llu,%u,%u", &plateau_frames, &quiet, &deadline) == 3) {
+                for (size_t i = 0; i < stk.nt; i++) if (running_task(&tk[i]) && tk[i].screen) {
+                    const uint64_t f = __atomic_load_n(&tk[i].screen->frame, __ATOMIC_RELAXED);
+                    if (f > frames_seen) frames_seen = f;
+                }
+                const int level = frames_seen >= plateau_frames && clock_now - grown_t >= (time_t)quiet;
+                const int late = clock_now - t_start >= (time_t)deadline;
+                first = !scout.state && un.n && code && (level || late);
+                why_first = level ? "plateau" : "deadline";
+            }
+            if (first && inference.pid <= 0 && !g_stop && !stopping)
+                dp_trace("scout", "\"what\":\"trigger\",\"why\":\"%s\",\"frames\":%llu,\"s\":%ld,\"code\":%zu",
+                         why_first, (unsigned long long)frames_seen, (long)(clock_now - t_start), code);
             size_t regrow = scout.built_code / 4 > CAMP_SCOUT_REGROW ? scout.built_code / 4 : CAMP_SCOUT_REGROW;
             unsigned regrow_secs = CAMP_SCOUT_REGROW_SECS;
             const char *regrow_env = getenv("DEEPEEL_SCOUT_REGROW");   // test control: "bytes,seconds" for a rebuild on a fixture

@@ -387,6 +387,7 @@ target_link_libraries(test_coverage PRIVATE deepeel_core m)
 add_test(NAME coverage COMMAND test_coverage)
 
 add_executable(test_stack_targets test_stack_targets.c ../src/explore/stack.c)
+target_link_libraries(test_stack_targets PRIVATE m)
 add_test(NAME stack_targets COMMAND test_stack_targets)
 add_executable(test_play_record test_play_record.c)
 target_include_directories(test_play_record PRIVATE ../src ../src/core)

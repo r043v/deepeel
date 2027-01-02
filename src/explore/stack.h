@@ -86,6 +86,9 @@ typedef struct {
     unsigned long long deferred, refilled;         // items appended and read back, over all runs
     const char *why;                               // what made stack_next pick its last item
     double pick_rate, pick_region, pick_priority;  // that item's score factors (0 for a film or a target), for the trace
+    // Experiment (DEEPEEL_SCORE=aging,bonus), both off at 0: each result first scales what its kind had measured by
+    // `aging`, and a kind measured little gets its rate raised by up to `bonus` times an uncertainty term.
+    double aging, bonus, pick_bonus;
     void (*event)(void *ctx, const Task *t, const char *what);   // "new", "deferred", "refilled", "restored", "refused"
     void *event_ctx;
     int boot_only;     // before the first native build: the movies and the random runs from power-on alone
