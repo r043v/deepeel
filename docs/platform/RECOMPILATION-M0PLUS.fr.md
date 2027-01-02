@@ -436,5 +436,5 @@ Les deux traductions sont deux cibles : chaque exécutable n'en contient qu'une 
 dépouillé : 5,7 Mo contre 9,6 Mo avec les deux).
 
 Écarts : son non comparé ; les appels directs ignorent `m0_flash_dirty` ; pas de portage pour Pokitto, AKA ni le
-mode générique de deepeel ; `ctest` M0+/META relancés le 2 janvier : `meta_pc_target` échoue à la compilation de son
-projet SG-1000 (cause non examinée), les neuf autres passent.
+mode générique de deepeel ; `ctest` M0+/META relancés le 2 janvier : `meta_pc_target`, en échec à la
+compilation d'un projet SG-1000 (`SG_MSX` testé avec `defined`), est corrigé ; les dix passent.
