@@ -1605,3 +1605,10 @@ Origine : en cherchant d'où venait le préambule, le fichier `lua_api.h` de fem
 Nouveau scénario `iteration` dans `tests/pico8_emit.py` : suppression pendant le parcours, trous, voisins égaux, chaîne, `nil`, `yield` dans la fonction appelée par `foreach`. Il a révélé un défaut de F6a dans `p8_emit.c` : un résultat gardé dans la zone d'appel était écrasé par les opérandes d'une concaténation elle-même placée dans cette zone (`tostr(ok)..tostr(v)` affichait `truetrue`). Corrigé.
 
 Contrôle passé : suite complète, 43 cartouches, 0 différence ; les deux Celeste identiques. Instructions par image : `celeste` 233 920 (0,992 fois `p8c` rapide), `celeste_practice_mod` 279 710 (0,999). Le gain sur la mesure précédente vient des nouvelles définitions, pas du compilateur. Les deux Celeste respectent maintenant le plafond d'instructions de F6 ; flash, RAM et collectes restent à mesurer sur META. Aucun flash.
+
+<a id="f8a"></a>
+## 2 janvier 2027 — F8a, `fix32.h` réécrit
+
+`targets/pico8/runtime/fix32.h` est réécrit d'après les règles du 16.16 de PICO-8 (retour à zéro des débordements, saturation de la division, `x % 0`, cas de `0x8000`) ; les fonctions que rien n'appelait sont retirées et les opérations sont désormais définies en C (plus de décalage de 32 bits ni de débordement signé). L'ancien fichier, porté de `z8::fix32`, avait été affiché en entier avant la réécriture : les comportements à conserver sont les mêmes, et ce n'est pas une écriture en salle blanche.
+
+Contrôle passé : comparaison ponctuelle de l'ancien et du nouveau sur 30 millions d'entrées, bornes comprises, 0 différence (hors les cas que l'ancien laissait indéfinis : rotation de 0 bit, `0x8000 % 0x0000.0001`) ; `tests/pico8_fix32.py`, 35 cas aux bornes sous UBSan ; les deux Celeste identiques. Aucun flash.
