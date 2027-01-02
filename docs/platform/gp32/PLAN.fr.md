@@ -96,7 +96,7 @@ Dans m0boy `3a8a4e91`, le rendu 8 bits réutilise la palette convertie entre lig
 Sur j59 1801–2200 à -O1, médiane de 12,668 à 12,108 milliards d’instructions hôte (−4,42 %).
 Coût de 2 Kio par fil hors RAM externe. Parité conservée et témoins inchangés.
 
-Prochaine action — reclasser les coûts de j59 1801–2200 aux deux périodes de perf record après mise en cache de la palette.
+Reclassement fait à l’étape 14 ([journal](JOURNAL.fr.md)). Prochaine action : aucune ; état courant au [contexte permanent GBA/GP32](../RECOMPILATION-GBA-GP32.fr.md).
 
 <a id="contexte-permanent"></a>
 ## Contexte permanent — audit GBA/GP32 du 28 décembre 2026

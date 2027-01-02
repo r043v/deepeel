@@ -25,10 +25,11 @@ prochaine action vérifiable). Modèle général : [RECOMPILATION-PORTAGE.fr.md]
 à l’API du pilote, acquittements compris. En portage, juger le son à l’oreille et avec `desync audible`.
 Le fidèle reste l’oracle. Aucun traitement propre à une ROM.
 
-**Prochaine action vérifiable.** Réduire ^02(99|9a) avec snes_sound_reduce.py
-sur 200 trames (diagnostic « earliest write mismatch: frame 63, port 5C »).
-Les pages passent séparément. Vérifier ensuite la couverture complète ($5C à 59)
-avant de fusionner le transfert en appel pilote.
+**Prochaine action vérifiable (2 janvier 2027).** Aucune sur le SPC700 : part interprétée à 0,2 % sur les trois jeux
+([relevés](#relevés-du-1er-janvier-2027)). La réduction de `^02(99|9a)` (premier écart `$5C` trame 59) est en pause : les
+écritures directes vers les ports n’ont montré aucun gain. La commande de haut niveau (point 3) demande de réécrire un
+moteur musical par jeu, ce que la règle « aucun traitement propre à une ROM » n’autorise pas sans décision du
+propriétaire. Ouvert : l’IPL `$FFC0+` et la [sensibilité au temps CPU](#sensibilité-du-portage-au-temps-cpu).
 
 **Jalon m0boy e54f240c.** STA absolus directs sur les quatre ports, préparation
 des arguments recalée. Les 11 PC et ^029a passent. Sur 1 800 trames, 547 202
