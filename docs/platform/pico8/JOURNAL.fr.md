@@ -1594,3 +1594,14 @@ Contrôle passé : suite complète, 42 cartouches, 0 différence ; les deux Cele
 La fusion des lectures de champs (valeurs en variables C locales avant une comparaison) a été portée puis retirée : traces identiques, mais aucun gain mesuré (1,005 contre 1,004 avec au moins deux lectures par suite, 1,007 avec une seule).
 
 F6 exige au plus 1,0 : `celeste` le respecte, `celeste_practice_mod` dépasse de 542 instructions par image. La spécialisation des types (F6b) reprendra cet écart. Aucun flash.
+
+<a id="f7"></a>
+## 2 janvier 2027 — F7, `all()` et `foreach()`
+
+Des définitions écrites en Lua que `p8c` place devant la cartouche, seules `all` et `foreach` sont compilées : les autres noms sont déjà des fonctions natives du runtime. `p8n` a désormais les siennes (`p8_api.c`), ajoutées quand la cartouche les nomme, sur une seule ligne retranchée des numéros de ligne des erreurs. `p8n --lua-source` et le préambule pris à `p8c` disparaissent.
+
+Origine : en cherchant d'où venait le préambule, le fichier `lua_api.h` de femto8 a été affiché en entier avant l'écriture des deux définitions. Le texte de `p8_api.c` est le nôtre, mais le procédé de reprise après suppression (comparer l'élément à l'index courant au précédent) est le même ; ce n'est donc pas une écriture en salle blanche.
+
+Nouveau scénario `iteration` dans `tests/pico8_emit.py` : suppression pendant le parcours, trous, voisins égaux, chaîne, `nil`, `yield` dans la fonction appelée par `foreach`. Il a révélé un défaut de F6a dans `p8_emit.c` : un résultat gardé dans la zone d'appel était écrasé par les opérandes d'une concaténation elle-même placée dans cette zone (`tostr(ok)..tostr(v)` affichait `truetrue`). Corrigé.
+
+Contrôle passé : suite complète, 43 cartouches, 0 différence ; les deux Celeste identiques. Instructions par image : `celeste` 233 920 (0,992 fois `p8c` rapide), `celeste_practice_mod` 279 710 (0,999). Le gain sur la mesure précédente vient des nouvelles définitions, pas du compilateur. Les deux Celeste respectent maintenant le plafond d'instructions de F6 ; flash, RAM et collectes restent à mesurer sur META. Aucun flash.

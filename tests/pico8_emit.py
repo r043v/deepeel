@@ -1,8 +1,8 @@
 """Compare the C of the new PICO-8 chain (p8n) with the precise C of p8c.
 
 Both run the same runtime: each scenario must give the same DSY4 domains, with
-and without forced collections and across a save state. The Lua prelude still
-comes from p8c (--lua) until the library written in Lua is rewritten.
+and without forced collections and across a save state. Each side brings its own
+all() and foreach(): p8c the ones of femto8, p8n its own.
 """
 import argparse
 import os
@@ -159,9 +159,47 @@ __gfx__
 """
 
 
+# all() and foreach(): deletions under the iteration, holes, equal neighbours,
+# strings, nil, and a function that yields from inside foreach().
+ITERATION = """function _init() n=0 end
+function run(t)
+ local out=""
+ foreach(t,function(v)
+  out=out..tostr(v)..","
+  if v%2==0 then del(t,v) end
+  yield(v)
+ end)
+ for v in all(t) do out=out.."|"..tostr(v) end
+ return out
+end
+function _draw()
+ n+=1
+ if n%24==1 then
+  local t={1,2,3,4,4,5,6,8}
+  t[n%7+1]=nil
+  co=cocreate(function() done=run(t) end)
+  local s=""
+  for c in all("ab"..n) do s=s..c.."." end
+  for v in all(nil) do s=s.."?" end
+  foreach({},print)
+  foreach(nil,print)
+  last=s
+ end
+ local ok,v=coresume(co)
+ if n%24==23 then
+  local u={} for i=1,6 do add(u,i) end
+  for v in all(u) do del(u,v) last=last..v end
+  last=last.."/"..#u
+ end
+ cls() print(tostr(ok)..tostr(v),0,0,7) print(done,0,8,7) print(last,0,16,7)
+end
+__gfx__
+"""
+
+
 def semantics():
     for name, body in (("semantics", SEMANTICS), ("coroutines", COROUTINES),
-                       ("environment", ENVIRONMENT)):
+                       ("environment", ENVIRONMENT), ("iteration", ITERATION)):
         yield name, HEADER + body, [("base", 300, "")]
 
 
@@ -179,12 +217,9 @@ def projects(folder, cart):
     old.parent.mkdir(parents=True)
     quiet([GEN, cart, "--target", "desktop", "--meta-precise", "-o", old], cwd=old.parent)
     shutil.copytree(old, new)
-    prelude = folder / "prelude.lua"
-    with prelude.open("wb") as out:
-        subprocess.run([GEN.with_name("p8c"), "--lua", cart], stdout=out, check=True, timeout=300)
     for name in GENERATED:
         (new / "src" / name).unlink()
-    quiet([GEN.with_name("p8n"), "--lua-source", prelude, cart, "-o", new / "src"])
+    quiet([GEN.with_name("p8n"), cart, "-o", new / "src"])
     return old, new
 
 
