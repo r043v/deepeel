@@ -401,14 +401,14 @@ la machine à chaque lecture d'ICSR) : 91,9 G et 28,1 G.
 
 ### Mode portage (2 janvier 2027, m0boy `8b39d502`)
 
-Projet META sur PC, option `--port` : une fonction C par fonction du firmware, registres en locales, appels C
+Projet META sur PC, cible à part (`m0_port_pc`, `m0_port_headless` ; m0boy `6a04b7ab`) : une fonction C par fonction du firmware, registres en locales, appels C
 directs, aucun comptage de cycles ; le temps avance aux accès matériels et aux attentes reconnues. Le code non
 couvert passe par l'interpréteur.
 
 ```
 m0recomp firmware.bin --system meta --target pc --coverage F.cov -o P   # F.cov : m0_headless --interp --profile F
-cmake -S P -B B -DM0BOY_LTO=OFF && cmake --build B -j2 --target m0_headless m0_firmware_pc
-B/m0_headless --frames N [--port]
+cmake -S P -B B -DM0BOY_LTO=OFF && cmake --build B -j2 --target m0_headless m0_port_headless m0_port_pc
+B/m0_port_headless --frames N      # portage ; B/m0_headless : fidèle, ou --interp
 ```
 
 Preuve : cartouche de test `celeste_tas.p8` (film intégré, hors dépôt), 16 000 trames (267 s), couverture relevée
@@ -427,7 +427,14 @@ Partie jouée au clavier scripté, 1 800 trames, couverture complète : `--inter
 Profil du portage sur le TAS : `fnv` (empreintes du banc) 11 %, `m0_micros` (attente de trame) 11 %, lectures
 machine lentes ensuite ; aucun interpréteur.
 
+Les chiffres ci-dessus datent d'avant le correctif d'horloge : le firmware passe le processeur à 70 MHz et la carte
+émulée comptait 48 MHz. Le jeu tournait donc à 20,7 images/s au lieu de 30, dans les trois modes. Depuis m0boy
+`cbe64086`, trame, SPI, TC4/TC5 et son suivent l'horloge réglée (301 images de jeu en 600 trames). Le même TAS sur 16 000
+trames (18,75 G cycles) : `--interp` 237,0 s, fidèle 56,5 s (mêmes empreintes, `run_hash=8534fb0d`), portage 14,2 s.
+
+Les deux traductions sont deux cibles : chaque exécutable n'en contient qu'une (`.exe` Windows en portage,
+dépouillé : 5,7 Mo contre 9,6 Mo avec les deux).
+
 Écarts : son non comparé ; les appels directs ignorent `m0_flash_dirty` ; pas de portage pour Pokitto, AKA ni le
-mode générique de deepeel ; ctest m0plus non relancés depuis le correctif `pop {pc}` du 2 janvier. Signalé par le
-propriétaire : la fenêtre a ramé sur machine chargée (charge 20 à 25 pour 16 cœurs) ; mesuré à environ 56 images
-par seconde au lieu de 59,7 avec le vrai son, cause non établie.
+mode générique de deepeel ; `ctest` M0+/META relancés le 2 janvier : `meta_pc_target` échoue à la compilation de son
+projet SG-1000 (cause non examinée), les neuf autres passent.
