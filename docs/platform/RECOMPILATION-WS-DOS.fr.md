@@ -600,3 +600,13 @@ ctest --test-dir build -j1 --output-on-failure -R '^dos_scout$'
 `LOOP`, code réécrit) n’avait pas : un `REP MOVSW` coupé par IRQ0 (le gestionnaire relève un `CX` non nul au milieu
 du transfert) et une exécution qui dépasse la fin d’un segment de 64 Kio, entre deux instructions puis au milieu
 d’une. Natif égal à `--interp` (résumé et RAM) à onze budgets de pas ; aucun défaut trouvé.
+
+## Étape 3, attentes `HLT` du portage — 2 janvier 2027
+
+`test_ws_e2e.py` (m0boy) exerce désormais le réveil de `HLT` par le VBlank et le timer VBlank, le DMA général (couleur)
+et la reprise d’un état sauvé en pleine attente, sur les deux modèles WS. Image et nombre d’IRQ du timer identiques au
+natif fidèle ; un réveil d’écart au plus, constant de 5 à 160 trames (l’amorçage du portage ne compte aucun cycle).
+Aucun défaut du portage trouvé. Le coût hôte à travail égal reste celui de `--ws-port` publié dans la doc WS de m0boy
+(26,44 instructions hôte par instruction invitée contre 47,30 en fidèle, banc sans attentes).
+Reste de l’étape : la formation de fonctions C plus larges (registres locaux, appels directs prouvés) à partir des
+replis chauds d’un vrai jeu ; non commencée.
