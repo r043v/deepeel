@@ -1,5 +1,6 @@
-"""Check the PICO-8 lexer: dialect constructs, then (--witness) agreement with
-the historical compiler on literals and on every corpus source."""
+"""Check the PICO-8 lexer: dialect constructs, then the frozen digest of its
+tokens over generated literals.
+"""
 import argparse
 import os
 from pathlib import Path
@@ -9,8 +10,8 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from pico8_baseline import M0, ROOT, WORK
-from pico8_synthetic import scenarios
+from pico8_baseline import M0, WORK
+import pico8_golden
 
 CONVERTER = M0 / "recompiler/src/system/pico8"
 
@@ -138,67 +139,16 @@ def random_literals(rng, count):
         yield left + body + right
 
 
-def differential(exe, witness, sources, seed, count):
+def generated(exe, seed, count):
     literals = list(random_literals(random.Random(seed), count))
-    compared = 0
-    expected = run(witness, literals).split(b"\n")
-    for literal, tokens, answer in zip(literals, lex(exe, literals), expected):
-        if isinstance(tokens, tuple):
-            assert answer == b"error", (literal, answer)
-        elif len(tokens) == 2 and tokens[0][4] == 0 and tokens[0][5] == len(literal):
-            kind = {"<number>": "number", "<string>": "string"}.get(tokens[0][0])
-            if not kind:
-                continue
-            assert answer.decode() == f"{kind} {tokens[0][6]}", (literal, answer, tokens[0][6])
-        else:
-            continue
-        compared += 1
-    names = list(sources)
-    lexed = lex(exe, [sources[n] for n in names])
-    literals, values, rebuilt, originals = [], [], [], []
-    for name, tokens in zip(names, lexed):
-        source = sources[name]
-        assert not isinstance(tokens, tuple), (name, tokens)
-        # Respell the source token by token, each on its line: the bytecode,
-        # line numbers included, must not move.
-        text, line = bytearray(), 1
-        for kind, at, _, _, start, length, value in tokens[:-1]:
-            lexeme = source[start:start + length]
-            text += b"\n" * (at - line) + b" " + lexeme
-            line = at + lexeme.replace(b"\r\n", b"\n").count(b"\n")
-            if kind in ("<number>", "<string>"):
-                literals.append(lexeme)
-                values.append(f"{kind[1:-1]} {value}")
-        originals.append(source)
-        rebuilt.append(bytes(text))
-    for literal, value, answer in zip(literals, values, run(witness, literals).split(b"\n")):
-        assert answer.decode() == value, (literal, value, answer)
-    a = run(witness, originals, "dump").split(b"\n")
-    b = run(witness, rebuilt, "dump").split(b"\n")
-    for name, x, y in zip(names, a, b):
-        assert x == y, (name, x, y)
-    compiled = sum(x != b"error" for x in a[:len(names)])
-    print(compared, "random literals agree,", len(names), "sources with", len(literals),
-          "literals,", compiled, "identical bytecode dumps")
-
-
-def corpus(out, p8c):
-    """Every source as the historical compiler receives it, prelude included."""
-    carts = sorted((M0 / "roms/pico8").rglob("*.p8.png"))
-    for name, source, _ in scenarios():
-        path = out / (name + ".p8")
-        path.write_text(source)
-        carts.append(path)
-    return {cart.name: subprocess.check_output([p8c, cart, "--lua"]) for cart in carts}
+    rows = [repr(tokens).encode() for tokens in lex(exe, literals)]
+    pico8_golden.check_digest("lex/literals", rows)
+    print(len(rows), "generated literals, frozen tokens")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--witness", action="store_true",
-                        help="needs the historical front end built in PICO8_WORK and ../femto8")
-    parser.add_argument("--seed", type=int, default=1)
-    parser.add_argument("--count", type=int, default=20000)
-    args = parser.parse_args()
+    parser.parse_args()
     WORK.mkdir(parents=True, exist_ok=True)
     out = Path(tempfile.mkdtemp(prefix="lex.", dir=WORK))
     print(out, flush=True)
@@ -207,12 +157,7 @@ def main():
                     "-Wall", "-Wextra", "-Werror", "-I", CONVERTER,
                     "-fsanitize=address,undefined", "-fno-sanitize-recover=all")
     constructs(exe)
-    if args.witness:
-        src = ROOT.parent / "femto8/src"
-        witness = compile_c(out, "witness", [Path(__file__).with_name("pico8_lex_witness.c")],
-                            "-DLUA_USE_POSIX", f"-I{src}", f"-I{src / 'lua'}", f"-I{src / 'data'}",
-                            WORK / "build/lib/libm0boy_p8_femto8.a", "-lm")
-        differential(exe, witness, corpus(out, WORK / "build/bin/p8c"), args.seed, args.count)
+    generated(exe, 1, 20000)
 
 
 if __name__ == "__main__":

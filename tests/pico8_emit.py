@@ -229,7 +229,7 @@ def check(folder, name, source, cases, stress, golden):
     for gc in (False, True) if stress else (False,):
         work = folder / ("stress" if gc else "plain")
         work.mkdir()
-        exes[gc] = build(work, project, None, lib, gc_stress=gc, opaque_frames=True)
+        exes[gc] = build(work, project, lib, gc_stress=gc, opaque_frames=True)
     failures = []
 
     def capture(exe, trace, frames, inputs, restore=0):
@@ -270,7 +270,7 @@ def cost(folder, name, source, cases):
     cart, project = prepare(folder, name, source)
     work = folder / "count"
     work.mkdir()
-    exe = build(work, project, None, ROOT / "build/desync/libdsy4.a", instructions=True, opaque_frames=True)
+    exe = build(work, project, ROOT / "build/desync/libdsy4.a", instructions=True, opaque_frames=True)
     for case, frames, inputs in cases:
         out = quiet([exe, cart, folder / "count.dsy", str(frames), inputs, "0"], cwd=folder)
         rows = [line.split() for line in out.splitlines()]

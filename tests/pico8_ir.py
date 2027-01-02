@@ -1,5 +1,5 @@
 """Check the PICO-8 intermediate representation: well-formed SSA on every
-source, and (--witness) the same behaviour as the old virtual machine.
+source, and their frozen traces.
 
 The evaluator below runs the printed form. After each call or allocation it
 forgets every value that is not in the live set of the instruction, so that a
@@ -11,8 +11,9 @@ import random
 import sys
 import tempfile
 
-from pico8_lex import CONVERTER, compile_c, corpus, run
-from pico8_baseline import ROOT, WORK
+from pico8_lex import CONVERTER, compile_c, run
+from pico8_baseline import WORK
+import pico8_golden
 from pico8_scope import scoped_program
 
 sys.setrecursionlimit(20000)
@@ -482,8 +483,6 @@ def lower(exe, sources):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--witness", action="store_true",
-                        help="compare the behaviour with the old virtual machine")
     parser.add_argument("--seeds", type=int, default=2000)
     args = parser.parse_args()
     (WORK / "tmp").mkdir(parents=True, exist_ok=True)
@@ -509,29 +508,9 @@ def main():
                 raise
         print("pico8_ir: %d programs well formed and evaluated, %d lines of trace"
               % (len(programs) + len(shapes), sum(t.count(b"\n") for t in traces)))
-        if args.witness:
-            src = ROOT.parent / "femto8/src"
-            old = compile_c(out, "witness", [Path(__file__).with_name("pico8_ir_witness.c")],
-                            "-DLUA_USE_POSIX", f"-I{src}", f"-I{src / 'lua'}", f"-I{src / 'data'}",
-                            WORK / "build/lib/libm0boy_p8_femto8.a", "-lm")
-            os.environ["ASAN_OPTIONS"] = "detect_leaks=0"
-            sources = list(corpus(out, WORK / "build/bin/p8c").values())
-            # the parser's refusals are checked by pico8_parse.py
-            accepted = [t for t in lower(exe, sources) if not t.startswith(b"error")]
-            for text in accepted:
-                verify(load(text.decode("latin1")))
-            print("pico8_ir: %d of %d corpus sources parsed, all well formed"
-                  % (len(accepted), len(sources)))
-            expected = []
-            for at in range(0, len(programs), 100):
-                chunks = [p.encode() for p in programs[at:at + 100]]
-                expected += run(old, chunks).split(b"\0")[:-1]
-            bad = [n for n, (x, y) in enumerate(zip(traces, expected)) if x != y]
-            for n in bad[:3]:
-                print("--- program\n%s\n--- ir\n%s\n--- witness\n%s" %
-                      (programs[n], traces[n].decode("latin1"), expected[n].decode("latin1")))
-            assert len(expected) == len(programs) and not bad, "%d programs differ" % len(bad)
-            print("pico8_ir: same trace as the old virtual machine on %d programs" % len(programs))
+        if args.seeds == 2000:
+            pico8_golden.check_digest("ir/traces", traces)
+            print("pico8_ir: frozen traces")
 
 
 if __name__ == "__main__":

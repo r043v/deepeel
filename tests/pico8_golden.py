@@ -71,3 +71,21 @@ def check(key, trace, domains=SHARED + NATIVE, golden=GOLDEN):
             wrong.append(f"{name} from frames {same * STEP + 1}-{min((same + 1) * STEP, found['frames'])}")
     if wrong:
         raise ValueError(f"{key}: differs from the frozen capture in " + ", ".join(wrong) + f" ({trace})")
+
+
+def check_digest(key, chunks, golden=GOLDEN):
+    """The same for any list of byte strings: one digest of all of them."""
+    digest = hashlib.sha256()
+    for chunk in chunks:
+        digest.update(struct.pack("<I", len(chunk)))
+        digest.update(chunk)
+    found = {"count": len(chunks), "sha256": digest.hexdigest()}
+    with _LOCK:
+        known = json.loads(golden.read_text()) if golden.exists() else {}
+        if os.environ.get("PICO8_GOLDEN_UPDATE"):
+            known[key] = found
+            golden.write_text("{\n" + ",\n".join(
+                f"{json.dumps(k)}: {json.dumps(known[k], separators=(',', ':'))}" for k in sorted(known)) + "\n}\n")
+            return
+    if known.get(key) != found:
+        raise ValueError(f"{key}: {found} differs from the frozen {known.get(key)}")

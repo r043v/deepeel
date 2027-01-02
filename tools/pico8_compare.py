@@ -99,20 +99,19 @@ def main():
     parser.add_argument("left", type=Path)
     parser.add_argument("right", type=Path)
     parser.add_argument("--frames", type=int, help="require this many compared frames")
-    parser.add_argument("--femto", action="store_true", help="compare only the shared domains")
     parser.add_argument("--deepeel", type=Path, default=ROOT / "build/deepeel")
     args = parser.parse_args()
     if args.frames is not None:
         if args.frames < 1:
             parser.error("--frames must be positive")
         try:
-            print(verify(args.deepeel, args.left, args.right, args.frames, shared=args.femto), end="")
+            print(verify(args.deepeel, args.left, args.right, args.frames), end="")
         except ValueError as exc:
             print(exc, file=sys.stderr)
             return 1
         return 0
-    code = subprocess.run(command(args.deepeel, args.left, args.right, shared=args.femto)).returncode
-    if code and not args.femto:
+    code = subprocess.run(command(args.deepeel, args.left, args.right)).returncode
+    if code:
         print(explain_logic(args.left, args.right))
     return code
 

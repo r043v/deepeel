@@ -45,7 +45,7 @@ __gfx__
 
         def trace(name, source):
             gen.write_text(source)
-            exe = build(folder, project, None, ROOT / "build/desync/libdsy4.a")
+            exe = build(folder, project, ROOT / "build/desync/libdsy4.a")
             path = folder / (name + ".dsy")
             subprocess.run([exe, cart, path, "12", "", "0"], check=True)
             return path

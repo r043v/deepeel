@@ -9,8 +9,8 @@
   },
   "audiostat.p8": {
     "cart.bin": "ac3976a8ff905956c96fad441efe6fdb2c5a0b2c8c3e47ab9a07c6cd77294aea",
-    "input": "7a8b74111e7ea74d7b2bf442080766d2a50bcffc63015b550ffb8547a238662b",
-    "source.lua": "37a122e2ae1787b856b2ca0cdae947304281f418cbd8cd3dc9afc6efec6e80b7",
+    "input": "5d1d4a6bec8c5b905087a11a31ec20783b8a482372995ac82f0565e80af3f569",
+    "source.lua": "288c2291a8f2f9698db7010121852141171901512e3e8100060456c6820565bc",
     "status": 0,
     "stderr": "parse_cart_file=0\n",
     "stdout": ""

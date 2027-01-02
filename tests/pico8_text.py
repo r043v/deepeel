@@ -1,5 +1,4 @@
 """Check the standalone .p8 decoder against the frozen reader contract."""
-import argparse
 import json
 import os
 from pathlib import Path
@@ -10,9 +9,6 @@ from pico8_reader import CONVERTER, GOLDEN, WORK, digest, extract, fixtures
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--p8c", type=Path, help="also compare emitted C with --legacy-reader")
-    args = parser.parse_args()
     out = Path(tempfile.mkdtemp(prefix="text.", dir=WORK))
     print(out, flush=True)
     os.environ["ASAN_OPTIONS"] = "detect_leaks=0:exitcode=77"
@@ -38,15 +34,6 @@ def main():
             for file in ("source.lua", "cart.bin"):
                 if digest(folder / file) != row[file]:
                     raise ValueError(f"{name}: {file}")
-            if args.p8c and name != "syntax.p8":
-                for mode, flags in (("fast", []), ("precise", ["--precise"])):
-                    for reader, opt in (("new", []), ("old", ["--legacy-reader"])):
-                        dest = folder / mode / reader
-                        dest.mkdir(parents=True)
-                        subprocess.run([args.p8c, *flags, *opt, path, "-o", dest], check=True)
-                    for file in ("p8_gen.c", "p8_cart.c", "p8_gen_config.h"):
-                        if digest(folder / mode / "new" / file) != digest(folder / mode / "old" / file):
-                            raise ValueError(f"{name}: {mode} {file}")
     header = b"pico-8 cartridge\nversion 41\n__lua__\n"
     path = out / "extra.p8"
     (out / "sub").mkdir()
@@ -72,14 +59,6 @@ def main():
         path.write_bytes(header + body)
         if extract(exe, path, out / str(i))[0] != 1:
             raise ValueError(i)
-    if args.p8c:
-        code = b"foreach(t,f) --".ljust(131071, b"x")
-        path.write_bytes(header + code)
-        if not subprocess.check_output([args.p8c, path, "--lua"]).endswith(code):
-            raise ValueError("prelude truncated source")
-        rejected = subprocess.run([args.p8c, out / "truncated.p8", "--lua"], capture_output=True)
-        if rejected.returncode != 1 or rejected.stdout:
-            raise ValueError("unexpected legacy fallback")
     print("Text reader contract, sections and malformed inputs verified")
 
 

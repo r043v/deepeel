@@ -1,5 +1,6 @@
-"""Check PICO-8 scope resolution: flags of the variables, then (--witness)
-the upvalues and locals of every function against the historical compiler."""
+"""Check PICO-8 scope resolution: flags of the variables, then the frozen digest
+of the upvalues and locals of generated programs.
+"""
 import argparse
 import os
 from pathlib import Path
@@ -7,8 +8,9 @@ import random
 import subprocess
 import tempfile
 
-from pico8_lex import CONVERTER, compile_c, corpus, run
-from pico8_baseline import ROOT, WORK
+from pico8_lex import CONVERTER, compile_c, run
+from pico8_baseline import WORK
+import pico8_golden
 from pico8_random import Program
 
 # source and the report: one line per function, flags c(aptured) a(ssigned) l(oop)
@@ -87,56 +89,25 @@ def scoped_program(rng, depth=0, loop=False, vararg=True):
         elif choice == 12:
             out.append(f"do {body(loop)} end")
         elif depth == 0:
-            # nested "?" are line-bound differently by the witness (F3)
+            # top level only: a nested "?" ends with its line
             out.append(f"?{name()},{value()}\n")
         else:
             out.append(f"print({value()})")
     return " ".join(out)
 
 
-def reference(witness, chunks):
-    """The witness corrupts its own memory over long batches containing "?":
-    feed it a few sources per process, fewer after a crash."""
-    try:
-        return report(witness, chunks, "scope")
-    except subprocess.CalledProcessError:
-        if len(chunks) == 1:
-            print("witness crash on", len(chunks[0]), "bytes")
-            return [b"error\n"]
-        half = len(chunks) // 2
-        return reference(witness, chunks[:half]) + reference(witness, chunks[half:])
-
-
-def differential(exe, witness, sources, seeds, count):
-    sources = dict(sources)
-    for seed in range(1, seeds + 1):
-        sources[f"seed{seed}"] = Program(seed).cart().encode()
+def generated(exe, seeds, count):
+    sources = [Program(seed).cart().encode() for seed in range(1, seeds + 1)]
     rng = random.Random(1)
-    for i in range(count):
-        sources[f"scope{i}"] = scoped_program(rng).encode()
-    names = list(sources)
-    chunks = [sources[n] for n in names]
-    mine = report(exe, chunks)
-    theirs = [row for at in range(0, len(chunks), 100)
-              for row in reference(witness, chunks[at:at + 100])]
-    functions = 0
-    for name, a, b in zip(names, mine, theirs):
-        if b == b"error\n":
-            continue
-        assert a == b, (name, sources[name][:300], a[:400], b[:400])
-        functions += a.count(b"\n")
-    skipped = theirs.count(b"error\n")
-    assert skipped < len(names) // 20, skipped
-    print(len(names) - skipped, "sources,", functions, "functions with identical upvalues and locals")
+    sources += [scoped_program(rng).encode() for _ in range(count)]
+    rows = report(exe, sources)
+    pico8_golden.check_digest("scope/programs", rows)
+    print(len(rows), "generated programs, frozen upvalues and locals")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--witness", action="store_true",
-                        help="needs the historical front end built in PICO8_WORK and ../femto8")
-    parser.add_argument("--seeds", type=int, default=200)
-    parser.add_argument("--count", type=int, default=20000)
-    args = parser.parse_args()
+    parser.parse_args()
     WORK.mkdir(parents=True, exist_ok=True)
     out = Path(tempfile.mkdtemp(prefix="scope.", dir=WORK))
     print(out, flush=True)
@@ -146,13 +117,7 @@ def main():
                     "-Wall", "-Wextra", "-Werror", "-I", CONVERTER,
                     "-fsanitize=address,undefined", "-fno-sanitize-recover=all")
     constructs(exe)
-    if args.witness:
-        src = ROOT.parent / "femto8/src"
-        witness = compile_c(out, "witness", [Path(__file__).with_name("pico8_lex_witness.c")],
-                            "-DLUA_USE_POSIX", f"-I{src}", f"-I{src / 'lua'}", f"-I{src / 'data'}",
-                            WORK / "build/lib/libm0boy_p8_femto8.a", "-lm")
-        os.environ["ASAN_OPTIONS"] = "detect_leaks=0:exitcode=77"
-        differential(exe, witness, corpus(out, WORK / "build/bin/p8c"), args.seeds, args.count)
+    generated(exe, 200, 20000)
 
 
 if __name__ == "__main__":

@@ -40,7 +40,7 @@ def main():
                 keys = sorted(re.findall(r'\{ "(\w+)", &G\d+ \}', unit))
                 offset = keys.index("t")
             gen.write_text(unit)
-            exe = build(folder, project, None, ROOT / "build/desync/libdsy4.a")
+            exe = build(folder, project, ROOT / "build/desync/libdsy4.a")
             path = folder / (name + ".dsy")
             subprocess.run([exe, cart, path, "10" if args.expect_missing else "600", "", "0"],
                            check=True)

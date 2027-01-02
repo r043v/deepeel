@@ -1,4 +1,4 @@
-"""Link both META modes from retained F0 corpus inputs, without uploading."""
+"""Link the META firmware from retained F0 corpus inputs, without uploading."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import csv
@@ -18,8 +18,7 @@ def link(job):
         def run(*cmd):
             subprocess.run(cmd, check=True, stdout=log, stderr=subprocess.STDOUT, timeout=300)
 
-        run(GEN, cart, "--target", "meta", "-o", folder,
-            *(["--meta-precise"] if mode == "precise" else []))
+        run(GEN, cart, "--target", "meta", "-o", folder)
         with (folder / "platformio.ini").open("a") as ini:
             ini.write("\n    -Wl,-Map,firmware.map\n")
         try:
@@ -77,12 +76,8 @@ def main():
     records = [json.loads(line) for line in (args.real / "results.jsonl").read_text().splitlines()]
     if not any("cart" in r for r in records):
         parser.error("no real cartridges")
-    expected = json.loads((ROOT / "tests/pico8_f0.json").read_text())
-    for name in sorted(k for k in expected if "/" not in k):
-        row = json.loads((args.synthetic / name / "results.json").read_text())[0]
-        if row["index"] != name or row["sha256"] != expected[name]:
-            raise ValueError(f"unexpected synthetic input {name}")
-        records.append(row)
+    for path in sorted(args.synthetic.glob("*/results.json")):
+        records.append(json.loads(path.read_text())[0])
     out = Path(tempfile.mkdtemp(prefix="meta.", dir=WORK))
     print(out, flush=True)
     jobs = []
@@ -91,7 +86,7 @@ def main():
             cart = Path(row["cart"])
             if digest(cart) != row["sha256"]:
                 raise ValueError(f"changed input {cart}")
-            for mode in ("fast", "precise"):
+            for mode in ("fast",):
                 jobs.append((out / str(row["index"]) / mode, cart, mode))
     if not jobs or len(set(j[0] for j in jobs)) != len(jobs):
         raise ValueError("empty or duplicate inputs")

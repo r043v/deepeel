@@ -774,8 +774,7 @@ function _draw()
 end
 __gfx__
 """
-    # Sound progression against femto8: which sfx and pattern each channel is at
-    # (the synths are independent, so samples are not comparable).
+    # Sound progression: which sfx and pattern each channel is at.
     sfx = "".join("00%02x0000" % speed + "18070" * 32 + "\n" for speed in (16, 16))  # every sound at the same speed
     yield "audiostat", header + """n=0
 function _draw()
@@ -784,7 +783,7 @@ function _draw()
  if n==200 then sfx(1,3) end
  if n==340 then music(-1) end
  if n!=10 and n!=200 and n!=340 then -- a command takes effect at the next audio render
-  for i=0,3 do pset(stat(46+i)+40,i*2,7) end -- femto8's stat(50..53) is in samples
+  for i=0,3 do pset(stat(46+i)+40,i*2,7) end -- stat(50..53) counts samples: not drawn
   pset(stat(54)+40,20,8)
   pset(stat(57) and 1 or 2,22,9)
  end
@@ -877,7 +876,7 @@ def main():
                            env=dict(env, P8_TEST_FAULT=fault) if fault else env, timeout=30, cwd=folder)
             return path
 
-        native = build(folder, project, None, args.lib, frame_wrapper=ROOT / "tests/pico8_fault.c")
+        native = build(folder, project, args.lib, frame_wrapper=ROOT / "tests/pico8_fault.c")
         base = capture(native, "base")
 
         def compare(other, domain=None, frame=None, offset=None, baseline=base):
@@ -937,7 +936,7 @@ def main():
                 subprocess.run([args.generator, cart, "--target", "desktop", "-o", project], check=True)
             work = folder / (name + ("-stress" if options.get("gc_stress") else "-build"))
             work.mkdir(exist_ok=True)
-            return build(work, project, None, args.lib, **options)
+            return build(work, project, args.lib, **options)
 
         traces = {}
         for name in sources:
@@ -956,7 +955,7 @@ def main():
         loop = folder / "loop"
         subprocess.run([args.generator, cart, "--target", "desktop", "-o", loop], check=True)
         for stress in (False, True):
-            exe = build(folder, loop, None, args.lib, gc_stress=stress)
+            exe = build(folder, loop, args.lib, gc_stress=stress)
             frames = capture(exe, f"loop-{stress}")
             for domain in ("input", "screen", "palette", "rng", "fps"):
                 compare(frames, domain, baseline=traces["explicit"])

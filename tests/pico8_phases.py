@@ -6,7 +6,7 @@ import sys
 def check(root):
     # _init flips once. Then update flips, resumes into draw, and draw resumes alone.
     cycle = [(True, False), (True, True), (False, True)]
-    for mode in ("fast", "precise"):
+    for mode in ("fast",):
         for repeat in range(3):
             for cart in ("explicit", "phases", "callbacks"):
                 path = root / cart / mode / f"base-{repeat}.txt"

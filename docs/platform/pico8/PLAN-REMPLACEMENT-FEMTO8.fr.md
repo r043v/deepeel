@@ -1,6 +1,6 @@
 # PICO-8 — Plan de remplacement total de femto8 (Lua → C direct)
 
-Décidé par le propriétaire le 1er janvier 2027. État : **F0 figée sur le corpus disponible, F1 validée sur le corpus disponible, F2 et F3 validées sur hôte, F4 et F5 validées sur hôte, F6 à faire**. Voir [audit du C émis, mesures et tests](AUDIT-FEMTO8.fr.md).
+Décidé par le propriétaire le 1er janvier 2027. État : **F0 figée sur le corpus disponible, F1 validée sur le corpus disponible, F2 et F3 validées sur hôte, F4 et F5 validées sur hôte, F6a et F6e faites, F7, F8, F9 et F10 faites le 2 janvier 2027**. Les deux dépôts se construisent sans femto8. Restent ouverts les approfondissements de F6 (F6b types réels, F6c C scalaire, F6d données et appels), qui ne conditionnent pas le remplacement. Voir [audit du C émis, mesures et tests](AUDIT-FEMTO8.fr.md).
 
 Le jeu actuel est déjà compilé en C sans interpréteur. La nouvelle chaîne doit aussi supprimer le coût dynamique évitable dans le jeu. Les deux objectifs se vérifient séparément.
 
@@ -156,6 +156,10 @@ Les tests comparent aux empreintes figées en F0, au mode précis contre le mode
 Vérifier l’inventaire de provenance de l’audit et les projets régénérés. Après remplacement de tous les éléments concernés, supprimer `FEMTO8_DIR`, l'ancienne chaîne, `LICENSE-femto8.txt`, `pico8_vs_femto.py` et le mode femto8 de `pico8_capture.py` ; mettre à jour les documents et les avis de licence.
 
 **Contrôle :** construction et suites complètes des deux dépôts depuis une machine sans femto8 ; recherche de « femto8 » limitée au journal et à ce plan ; film de Celeste sur META.
+
+## Bilan du 2 janvier 2027
+
+[F8](JOURNAL.fr.md#f8), [F9b](JOURNAL.fr.md#f9b) et [F10](JOURNAL.fr.md#f10) : le dessin, la bibliothèque et l'audio sont réécrits en salle blanche, les essais comparent à des empreintes figées, l'ancienne chaîne est retirée. Les écarts voulus avec l'ancien runtime sont listés dans l'entrée F8.
 
 ## Risques
 

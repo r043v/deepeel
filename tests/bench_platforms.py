@@ -1911,7 +1911,7 @@ def bench_saturn(args):
 
 
 def bench_pico8(args):
-    """Host instructions per Lua opcode. No interpreter mode: the reference is femto8 (pico8_desync.py).
+    """Host instructions per Lua opcode. No interpreter mode: the reference is the frozen captures (pico8_desync.py).
     Each loop has a known opcode count per turn: calc = ADD, BXOR, FORLOOP; table = SETTABLE, GETTABLE,
     ADD, FORLOOP. Two loop lengths cancel the fixed cost of the frame."""
     loops = {"calc": ("local s=0 for i=1,{k} do s+=i s^^=i end r=s", 3),

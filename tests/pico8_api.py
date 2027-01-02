@@ -48,6 +48,6 @@ with tempfile.TemporaryDirectory() as tmp:
     nat = t / 'nat.p8'
     nat.write_text(cart())
     subprocess.run([gen, nat, '--target', 'desktop', '-o', t / 'game'], check=True, stdout=subprocess.DEVNULL)
-    run(build(t, t / 'game', None, lib), nat, t / 'nat.dsy')
+    run(build(t, t / 'game', lib), nat, t / 'nat.dsy')
     pico8_golden.check('api/rrect', t / 'nat.dsy')
     print('PICO-8 rrect, rrectfill, tline: 600 frames as frozen')

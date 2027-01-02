@@ -1666,3 +1666,50 @@ Contrôle passé : scénario `semantics` et `celeste`, 0 différence sur bureau.
 Contrôle passé : m0boy construit avec `FEMTO8_DIR` inexistant ; pour `celeste`, les projets `desktop` et `meta` ainsi écrits sont identiques fichier par fichier à ceux que les essais assemblent (projet précis de `p8c`, fichiers de `p8n` par-dessus) ; le projet hôte tourne 300 images, le firmware META fait 174 576 octets comme celui mesuré. Les parseurs (`pico8_parse.py`) passent avec ce binaire.
 
 Reste de F9 : `pico8_emit.py`, `pico8_api.py`, `pico8_random.py`, `pico8_desync.py` et le banc prennent encore femto8 ou `p8c` comme référence ; il leur faut des empreintes figées.
+
+<a id="f9b"></a>
+## 2 janvier 2027 — F9b, les essais comparent à des empreintes
+
+`pico8_emit.py`, `pico8_api.py`, `pico8_random.py` et `pico8_desync.py` comparent aux empreintes figées de `tests/pico8_golden.json`, enregistrées avec l'ancien runtime puis vérifiées (deepeel f95a2770). `PICO8_GOLDEN_UPDATE=1` enregistre ; une entrée absente est un échec. Le banc n'a pas d'autre référence que ces captures.
+
+<a id="f8"></a>
+## 2 janvier 2027 — F8, dessin, bibliothèque et audio en salle blanche
+
+`p8gfx.c`, `p8gfx.h`, `p8lib.c` et `p8_audio.c` du runtime sont réécrits.
+
+Consulté : le manuel officiel et le wiki publics de PICO-8, les déclarations de fonctions nécessaires, et les sorties (écran, RAM, état, échantillons) de l'ancien runtime compilé sur des scénarios synthétiques. Jamais ouverts : les sources `p8gfx.c`, `p8lib.c`, `p8_audio.c` précédentes, le dépôt `../femto8`, un autre émulateur PICO-8. Les fichiers témoins n'ont été que copiés (`cp`, `git show` redirigé vers un fichier) pour construire les comparaisons et le firmware de référence.
+
+Écarts voulus avec l'ancien runtime :
+
+- dessin : `line(x,y)` prolonge la ligne et les couleurs suivent le manuel ; `spr` accepte des tailles fractionnaires ; `map`, `mget`, `mset` hors de 128×64 sont vides ; `fset` hors de 0 à 255 est ignoré ;
+- bibliothèque : `sub` avec positions négatives ou nulles et avec un troisième argument booléen suit le manuel ; `ord(s,i,n)` ; drapeaux de `tonum` ; `print` de nil écrit `[nil]` (booléens et tables ont aussi leur texte) ; le message d'un `assert` numérique est montré ; `atan2` est juste quand y vaut -32768 ; `srand` et `dset` ne rendent rien ; `memcpy` et `memset` ignorent les longueurs négatives ;
+- audio : même durée des notes, formes d'onde aux mêmes niveaux (0 à 6) et hauteurs, effets 1, 2, 3 et 5 identiques ; un motif dure 32 notes, le drapeau d'arrêt de la musique est respecté, le fondu de sortie dure le temps demandé, `stat(25)` et `stat(26)` comptent, `sfx(-1,-1)` arrête tout, le masque de `music` réserve les canaux, le phaser s'entend, l'arpège suit les cadences documentées.
+
+Empreintes réenregistrées dans `pico8_golden.json`, chaque changement attribué :
+
+- `random` (18 graines) : `sub` pour toutes sauf la graine 9, qui vient d'`atan2` ; avec l'ancien `sub` remis dans une copie du projet, les graines 2, 4, 7, 12, 16, 17, 18, 30, 32, 33, 37, 38 et 39 redonnent l'ancienne empreinte ;
+- `emit/seed2` et `seed4` : `sub` ; `emit/iteration` : `print(nil)` (identique avec `tostr(done)`) ;
+- `emit/mixed/effects`, `emit/audiostat`, `desync/audiostat` : audio (avec l'ancien `p8_audio.c`, l'écran d'`audiostat` redonne l'ancienne empreinte).
+
+Optimisations, chacune comparée à la version directe : `third()` sans division (exact sur toute la plage utile) et mélangeur spécialisé par forme d'onde, sans division 64 bits sur le chemin courant (identique sur 120 millions d'échantillons) ; remplissages par mots (`memset` de la bibliothèque C embarquée écrit octet par octet) ; tuiles en 32 bits (identiques sur 3 millions de tirages).
+
+META, `celeste`, mêmes options, `sg_menu_fast` à 1 pour ôter le plafond, aucune faute enregistrée :
+
+| Runtime | Flash (octets) | RAM statique | Titre | Jeu sans plafond | Jeu plafonné |
+| --- | --- | --- | --- | --- | --- |
+| ancien | 174 576 | 30 416 | 56,64 | 43,41 à 43,50 | 30,02 |
+| réécrit, avant optimisation | 174 592 | 30 544 | 53,82 | 40,29 | 30,02 |
+| mélangeur optimisé | 174 884 | 30 544 | 53,58 | 40,32 | 30,02 |
+| remplissage et tuiles | 175 032 | 30 544 | 56,78 | 45,70 | 29,97 |
+
+L'optimisation du mélangeur seule ne changeait rien : `p8_gfx_rect` commence par attendre la fin du DMA de l'écran, et le temps gagné ailleurs y passait en attente (33 à 39 % des échantillons du profil). La console garde le dernier firmware.
+
+Contrôles : `pico8_lib.py`, `emit`, `api`, `random` (40 graines) et `test_pico8_e2e.py` de m0boy (dont les firmwares Pokitto gcc et clang). Banc `bench_pico8` : 31,42 instructions x86 par opération Lua contre 30,92 en référence (+1,6 %), dans la tolérance ; la référence n'est pas relevée.
+
+<a id="f10"></a>
+## 2 janvier 2027 — F10, femto8 est retiré
+
+m0boy : `p8c.c` et `p8c_main.c` supprimés, plus de `FEMTO8_DIR` ni d'avis de licence femto8 ; `m0recomp` n'a que `p8n`. deepeel : plus de référence femto8 ou `p8c` dans les essais et les outils ; `pico8_vs_femto.py`, `pico8_profile.py`, `pico8_sites.py`, les témoins C et `pico8_f0.json` supprimés ; `tests/pico8_all.py` lance la suite. Le profil par site (`P8_PROFILE_SITES`) disparaît avec `p8c` : pour la vitesse, il reste le compte d'instructions (`pico8_cost.py`, `pico8_phases.py`) et le profil de la console.
+
+Incident : le disque Windows s'est rempli pendant ces essais (travaux d'un autre agent) ; seules mes sorties régénérables y ont été supprimées, et le travail a continué sous `/home/m/.cache/memscan-dr/pico`.
+

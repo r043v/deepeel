@@ -56,7 +56,7 @@ if(NOT BUILD_WINDOW_VULKAN)
   add_compile_definitions(DP_NO_WINDOW_VULKAN)
 endif()
 
-# --- the m0boy GB machine (FEMTO8_DIR-style dependency) --------------------
+# --- the m0boy GB machine (optional dependency) --------------------
 set(M0BOY_DIR "${PROJECT_SOURCE_DIR}/../m0boy" CACHE PATH
     "m0boy repository providing targets/meta/runtime (the GB machine)")
 set(DP_GBL_RUNTIME "${M0BOY_DIR}/targets/meta/runtime")

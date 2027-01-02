@@ -188,7 +188,7 @@ def main():
                 for gc in (False, True) if args.explore else (False,):
                     work = folder / f"b{seed}-{gc:d}"
                     work.mkdir()
-                    exe = build(work, project, None, args.lib, gc_stress=gc)
+                    exe = build(work, project, args.lib, gc_stress=gc)
                     trace = work / "run.dsy"
                     run = subprocess.run([exe, cart, trace, str(FRAMES), "", "0"], env=env, timeout=120,
                                          cwd=work, capture_output=True, text=True)

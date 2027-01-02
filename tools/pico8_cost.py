@@ -1,4 +1,4 @@
-"""Measure paired Linux instruction counts on retained F0c.1 and F0c.2 projects."""
+"""Measure Linux instruction counts on retained F0c.1 and F0c.2 projects."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import json
@@ -15,10 +15,10 @@ from pico8_compare import verify
 
 def measure(out, folder, cases, phases):
     binaries = {}
-    for mode in ("fast", "precise"):
+    for mode in ("fast",):
         dest = out / folder.name / mode
         dest.mkdir(parents=True)
-        binaries[mode] = build(dest, folder / mode / "game", None,
+        binaries[mode] = build(dest, folder / mode / "game",
                                ROOT / "build/desync/libdsy4.a", instructions=True, phases=phases)
     results = []
     for case, frames, inputs, hashes in cases:
@@ -81,7 +81,7 @@ def main():
         if not rows or any("error" in row for row in rows):
             parser.error(f"missing or failed corpus {root}")
         for row in rows:
-            if row.get("mode") in ("fast", "precise") and "sha256" in row:
+            if row.get("mode") == "fast" and "sha256" in row:
                 cases = jobs.setdefault(root / str(row["index"]), {})
                 key = row["case"], row["frames"], row["inputs"]
                 cases.setdefault(key, {})[row["mode"]] = row["sha256"]

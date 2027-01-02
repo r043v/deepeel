@@ -1,4 +1,4 @@
-"""Check the standalone PNG layer against Pillow and the F0 reader."""
+"""Check the standalone PNG layer against Pillow."""
 import io
 import os
 import random
@@ -9,7 +9,7 @@ import zlib
 from pathlib import Path
 
 from PIL import Image
-from pico8_reader import CONVERTER, M0, WORK, build, extract
+from pico8_reader import CONVERTER, M0, WORK
 
 
 def chunk(tag, data=b""):
@@ -40,11 +40,8 @@ def main():
         assert result.stdout == (unpack(data) if valid else b"")
         return result.stdout
 
-    oracle = build(out)
-    for i, path in enumerate(sorted((M0 / "roms/pico8").rglob("*.p8.png"))):
+    for path in sorted((M0 / "roms/pico8").rglob("*.p8.png")):
         payload = check(path.read_bytes(), True)
-        status, files = extract(oracle, path, out / str(i))
-        assert status == 0 and payload[:0x4300] == files["cart.bin"]
         print(path.name, payload[0x4300:0x4308].hex(), payload[0x8000])
 
     signature = b"\x89PNG\r\n\x1a\n"
@@ -60,8 +57,6 @@ def main():
     path = out / "plain.p8.png"
     Image.frombytes("RGBA", (160, 205), rgba).save(path)
     assert check(path.read_bytes(), True) == payload
-    status, files = extract(oracle, path, out / "plain")
-    assert status == 0 and files["cart.bin"] == memory and files["source.lua"] == source
 
     for f in range(5):
         raw = b"".join(bytes([(y + f) % 5]) + rng.randbytes(640) for y in range(205))

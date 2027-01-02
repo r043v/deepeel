@@ -1,4 +1,4 @@
-"""Reproduce the P01 host scenarios after building m0recomp and p8c."""
+"""Reproduce the P01 host scenarios after building m0recomp."""
 import hashlib
 import os
 from pathlib import Path
@@ -63,11 +63,11 @@ def main():
             result.check_returncode()
             return result.stdout
 
-    for repo in (ROOT, M0, ROOT.parent / "femto8"):
+    for repo in (ROOT, M0):
         run("git", "-C", repo, "rev-parse", "HEAD")
     for tool in ("cmake", "ninja", "cc", "clang"):
         run(tool, "--version")
-    run("sha256sum", GEN, GEN.parent / "p8c")
+    run("sha256sum", GEN)
     fixture = out / "mixed.p8"
     fixture.write_text(CART)
     real = M0 / "roms/pico8/Celeste"
