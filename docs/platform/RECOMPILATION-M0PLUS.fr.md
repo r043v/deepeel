@@ -14,7 +14,7 @@ les sources gm0 ([détail](#cartes-meta-et-pokitto-complétées-28-décembre-202
 usages externes restent : voir ce qui manque encore.
 
 **Prochaine action (2 janvier 2027) : étape 5**, suite. Le mode portage META existe et finit le TAS de Celeste
-(voir « Mode portage » en fin de page). Restent : comparer le son (`deepeel desync audible`), réduire le coût des
+(voir « Mode portage » en fin de page). Le son est comparé et sa dérive corrigée. Restent : réduire le coût des
 attentes (`m0_micros`), puis Pokitto et AKA. Les étapes 1 à 4 sont faites, avec les
 réserves notées à chacune. Cette page tient lieu de plan ; actualiser à chaque reprise la prochaine action, les
 révisions, commandes, résultats et écarts par carte.
@@ -439,6 +439,14 @@ Son (m0boy `ec261e35`) : la relecture du DAC restait en avance d'environ 116 éc
 première trame courue à 48 MHz), donc chaque trame finissait sur un niveau tenu. Sur 2 400 trames du TAS, la part
 figée passe de 22 % à 0,1 % ; les écritures du DAC, elles, étaient continues. La file audio PC reçoit aussi une
 marge de silence au départ et après un tarissement. Non comparé à la console à l'oreille.
+
+Comparaison au fidèle (m0boy `f7d76b98`) : `--capture` de `m0_headless` porte maintenant un domaine `audio`,
+lu par `deepeel desync audible faithful.dsy port.dsy --layout u8`. Sur 4 000 trames du TAS, le son du portage
+glissait de 16 trames alors que l'image restait calée : le temps avançant par sauts, 5 929 interruptions TC4 sur
+1 458 267 (0,41 %) se confondaient avec la suivante et le séquenceur ralentissait d'autant. En mode portage une
+échéance non servie reste due et se représente à l'acquittement (`keep_ticks`, testé par `test_samd21_board`).
+Le décalage est ensuite constant (3 à 4 trames d'avance, la phase de démarrage). `audible` reste hors tolérance
+sur ses fenêtres de 4 trames (spectre 0,67 au pire à décalage 3), le portage ne comptant pas les cycles.
 
 Écarts : un appel direct vers une page de flash réécrite repasse par l'interpréteur (exercé depuis le 2 janvier par
 `test_m0plus_e2e.py`, firmware synthétique, fidèle et portage égaux à `--interp`) ; pas de portage pour Pokitto, AKA ni le mode générique de deepeel ; `ctest` M0+/META relancés le 2 janvier :
