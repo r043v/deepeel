@@ -85,6 +85,8 @@
 #define CAMP_STOP_SECS         30       /* a stop waits this long for the children, then kills them */
 
 /* Native scout: the game recompiled during the campaign, playing from its snapshots. */
+#define CAMP_INFER_GAP_SECS    10       /* threshold variant of the static inference (DEEPEEL_INFER_NEW): never closer than this */
+#define CAMP_INFER_WITHIN_SECS 300      /* ...and never further when something new was observed */
 #define CAMP_SCOUT_AFTER       15       /* seconds of campaign before the first native build, once there is code */
 #define CAMP_SCOUT_REGROW    4096       /* bytes of code (and a quarter more than it was built from) that rebuild it... */
 #define CAMP_SCOUT_REGROW_SECS 120      /* ...at most this often */

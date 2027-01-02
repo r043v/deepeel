@@ -2423,6 +2423,14 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     const unsigned long infer_every = films_only ? 0 : interval ? strtoul(interval, NULL, 10) : 60;
     time_t last_infer = t_start;
     uint64_t last_observed = 0;
+    // Experiment (DEEPEEL_INFER_NEW=bytes[,seconds]): instead of the fixed delay, an inference is due once that many
+    // new observations were merged (at most every CAMP_INFER_GAP_SECS), and in any case after `seconds` when there is
+    // anything new.  What an inference publishes does not move the revision: it never calls for the next one.
+    unsigned long long infer_new = 0, infer_within = CAMP_INFER_WITHIN_SECS;
+    { const char *v = getenv("DEEPEEL_INFER_NEW"); if (v) sscanf(v, "%llu,%llu", &infer_new, &infer_within); }
+#define INFER_DUE(now) ((now) >= last_infer && (infer_new ? \
+        (un.revision - last_observed >= infer_new && (unsigned long)((now) - last_infer) >= CAMP_INFER_GAP_SECS) || \
+        (unsigned long long)((now) - last_infer) >= infer_within : (unsigned long)((now) - last_infer) >= infer_every))
     int map_dirty = 0;
 
     LiveMerge lm = { .tk = tk, .stk = &stk, .un = &un, .other = other, .mv = mv, .nm = nm };
@@ -2720,7 +2728,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             size_t rss = proc_rss(inference.pid);
             if (rss < inference_need) headroom += inference_need - rss;
         } else if (dp_trace_on() && infer_every && !g_stop && !stopping && un.n && un.revision != last_observed &&
-                   tnow >= last_infer && (unsigned long)(tnow - last_infer) >= infer_every) {
+                   INFER_DUE(tnow)) {
             // A due inference: what holds it, once per change of reason.  The launch below applies the same tests.
             const char *why = swap_grew ? "swap" : dfree <= LOCAL_MIN_FREE / 2 ? "disk" : io >= CAMP_IO_PAUSE ? "io" :
                               avail <= reserve + headroom + inference_need ? "memory" : running - paused >= cpu_cap ? "cpu" : NULL;
@@ -2735,7 +2743,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                    dfree > LOCAL_MIN_FREE / 2 && io < CAMP_IO_PAUSE &&
                    avail > reserve + headroom + inference_need &&
                    running - paused < cpu_cap && un.revision != last_observed) {
-            const int due = tnow >= last_infer && (unsigned long)(tnow - last_infer) >= infer_every;
+            const int due = INFER_DUE(tnow);
             const int draining = !running && stk.targets_enabled &&
                 !stack_next(&stk, 1, FORK_CAP, FILM_CAP, 0, 0, NULL);
             if (due || draining) {
