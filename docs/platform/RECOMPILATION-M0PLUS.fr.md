@@ -435,6 +435,12 @@ trames (18,75 G cycles) : `--interp` 237,0 s, fidèle 56,5 s (mêmes empreintes,
 Les deux traductions sont deux cibles : chaque exécutable n'en contient qu'une (`.exe` Windows en portage,
 dépouillé : 5,7 Mo contre 9,6 Mo avec les deux).
 
-Écarts : son non comparé ; les appels directs ignorent `m0_flash_dirty` ; pas de portage pour Pokitto, AKA ni le
-mode générique de deepeel ; `ctest` M0+/META relancés le 2 janvier : `meta_pc_target`, en échec à la
+Son (m0boy `ec261e35`) : la relecture du DAC restait en avance d'environ 116 échantillons (pas réglé à 70 MHz,
+première trame courue à 48 MHz), donc chaque trame finissait sur un niveau tenu. Sur 2 400 trames du TAS, la part
+figée passe de 22 % à 0,1 % ; les écritures du DAC, elles, étaient continues. La file audio PC reçoit aussi une
+marge de silence au départ et après un tarissement. Non comparé à la console à l'oreille.
+
+Écarts : un appel direct vers une page de flash réécrite repasse par l'interpréteur, cas qu'aucun test n'exerce ;
+pas de portage pour Pokitto, AKA ni le mode générique de deepeel ; `ctest` M0+/META relancés le 2 janvier :
+`meta_pc_target`, en échec à la
 compilation d'un projet SG-1000 (`SG_MSX` testé avec `defined`), est corrigé ; les dix passent.
