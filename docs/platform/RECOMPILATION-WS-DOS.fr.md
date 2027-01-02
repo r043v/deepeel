@@ -333,11 +333,99 @@ et `ws_interp_step` 1,40 %. Pas de boucle CPU dominante dans ce profil.
   `ws_port` stable à 21,11, `test_ws_random.py` réussi sur les six cartouches
   et `test_ws_e2e.py` réussi, fenêtre PC comprise.
 
-**Reprise après l’étape 7.** Traduire MOVS et STOS sans REP en portage,
-avec les deux largeurs, DF, remplacement du segment source et bouclage
-16 bits des index. Garder HLT comme attente. Vérifier la baisse des
-replis, le coût total du film, le banc et les deux flux desync. Contrôler
-en particulier le temps périphérique que faisait passer l’interpréteur.
+**Étape 8 — MOVS et STOS simples, 2 janvier 2027.** Étape 7 publiée
+(m0boy `21c76abf`, deepeel `2d0ea398`). En portage, les quatre formes
+sans REP partagent le corps natif des formes répétées, sans boucle ni
+modification de CX. Le mode fidèle et HLT restent inchangés.
+`test_ws_random.py` vérifie le code émis et compare la RAM à celle de
+l’interpréteur (DF, source CS, débordement SI, CX nul puis non nul).
+Six cartouches réussies, `test_ws_e2e.py` réussi avec fenêtre PC,
+banc `bench8` stable à 21,11 instructions hôte par instruction V30MZ.
+
+- Après résolution TASVideos et reconstruction de m0recomp, mêmes commandes
+  qu’à l’étape 6 avec `port8` (`bash $P/generate port8` puis depuis
+  `build/ws-opt6`, `bash run5 port8`). Replis `no_entry` de 479 480
+  à 78 306 (nombre de HLT attendu), 298 replis `shadow`. Les deux
+  timelines desync donnent 234 919 concordances et zéro orphelin.
+  Image finale `3d212151`, 78 306 trames, 12 450 656 pas.
+  Même perf stat sans captures, 104 993 215 472 instructions hôte
+  contre 105 339 890 294 (−0,33 % sur le film entier).
+- Écart résiduel entre portages 7 et 8. État final `e976c287ccd341bc`.
+  Rejouer les deux hôtes avec `--save-state portN.end`, puis
+  `../deepeel desync ingest portN.end portN.end.dsy --raw state:103520 --aligned --first 0`.
+  Copier `p8.drp.fields` (produit par `--frames 1 --trace p8.drp`)
+  vers chaque `portN.end.dsy.map`. Avec
+  `../deepeel desync port7.end.dsy port8.end.dsy --domain state --show 10`,
+  les huit octets différents sont exclusivement dans `audio.phase` et
+  `audio.index`. La synchronisation logique reste acquise. L’identité
+  sonore ne l’est pas.
+
+**Étape 9 — origine de l’écart audio, 2 janvier 2027.** Mêmes bases
+et modifications locales qu’à l’étape 8. Expériences dans `build/ws-opt6`
+uniquement. Le témoin 7 utilise les objets de port6 avec la vidéo de port7.
+
+- `bash short9 110` avec `sched9` (premiers 300 couples W/R de sched5
+  et marqueur initial, fin `E 300 12c`). Sur 99 trames complètes, desync
+  trouve les mêmes registres, états de fin de trame et événements ordonnés.
+  Premier écart audio à la trame 47 (numérotation DRP à partir de 1),
+  quatrième échantillon, gauche et droite. `bash causal9` neutralise dans
+  le témoin les avances vidéo des trois sites de transfert interprétés.
+  Cela seul laisse subsister cet écart.
+- `bash timed9` renseigne temporairement l’horodatage des événements par
+  `line * 256 + line_clock`. Premier décalage à la trame 7 sur le port
+  $90. Avec `../deepeel desync t6.9.dsy t8.9.dsy --domain events --from 47 --show 1`,
+  écriture $44 sur $8B à 37600 puis 37632. La traduction change le nombre
+  de retours au répartiteur qui décrémentent `ws_gen_fuel`. Son épuisement
+  avance les périphériques même sans comptage de cycles CPU.
+- `bash reset9` remet le budget à 4096 à chaque HLT des deux variantes.
+  Les 99 premières trames audio concordent. Sur le film entier, les deux
+  variantes h6/h8 passent `bash compare` (234 919 lectures et empreintes
+  chacune), image 3d212151. Il reste cinq octets différents en fin de jeu
+  dans l’état audio. `bash audio9` enregistre le FNV32 audio de chaque trame
+  complète. Premier écart à l’index 364 (365e trame).
+- `bash both9` combine côté témoin la remise à zéro du budget à HLT et
+  la neutralisation des avances vidéo des transferts. Réingérer les fichiers
+  a6, a8 et b6 avec `../deepeel desync ingest $m.raw $m.all.dsy --raw audio:4 --aligned --first 0`
+  (le 1 des scripts saute la première trame). Avec
+  `../deepeel desync timeline b6.all.dsy a8.all.dsy --domain audio`,
+  **78 306 empreintes concordantes**, aucun orphelin et même état final
+  365c15c85c0c6fd0. Ces témoins isolent deux effets du passage en natif.
+  Ils ne prouvent pas la fidélité audio au mode fidèle.
+
+**Étape 10 — stabilisation du temps en portage, 2 janvier 2027.**
+Bases m0boy `21c76abf`, deepeel `2d0ea398`, avec les changements de
+l’étape 8. Le budget de secours est renouvelé par `ws_gen_port_wait`
+(attente reconnue ou budget épuisé) et lors du sommeil effectif en HLT.
+En repli ordinaire faute d’entrée native, les MOVS et STOS sans REP
+n’avancent plus l’horloge vidéo. Aucun test d’adresse dans le moteur.
+Pas à pas, observateurs, ombres d’interruption et mode fidèle conservent
+leur traitement. Voir aussi la section « Mode --ws-port » de m0boy.
+
+- Même résolution TASVideos et construction qu’à l’étape 8, avec `port10`.
+  Depuis `build/ws-opt6`, le témoin `old10` reprend les répertoires host
+  et src de port6 avec ws_cpu.c, ws_gen.h et ws_video.c actuels. Il exécute
+  donc encore les transferts via le répartiteur. `bash run5 old10` puis
+  `bash run5 port10` donnent chacun 234 919 lectures et autant d’empreintes
+  RAM conformes au fidèle, sans orphelin. Replis no_entry de 479 480
+  à 78 306, 298 replis shadow dans les deux cas. Même image 3d212151,
+  même état 365c15c85c0c6fd0 et 12 450 656 pas.
+- `bash audio10` relie les deux exécutables avec un hôte temporaire
+  (`samples10.c`, trace DRP limitée au bloc audio pour tenir sur disque).
+  `../deepeel desync timeline old10.all.dsy port10.all.dsy --domain audio`
+  compare directement les échantillons des 78 306 trames complètes,
+  zéro écart, zéro orphelin. Empreinte globale 8ec89695. Ce contrôle
+  porte sur les deux portages, la référence fidèle reste celle des entrées
+  et de la RAM. Même perf stat sans captures, 105 093 695 186 instructions
+  hôte (+0,10 % face à l’étape 8).
+- Six cartouches de `test_ws_random.py` réussies. Nouvelle sonde
+  `tests/ws_port_wait.c` dans `test_ws_e2e.py` pour les transferts en RAM,
+  le sommeil, le budget épuisé et le pas à pas.
+  Suite de bout en bout réussie en mono et couleur, fenêtre PC comprise.
+
+**Reprise après l’étape 10.** Profiler `audio_run` sur port10, isoler le
+coût des voix actives et inactives. Vérifier tout raccourci contre la
+trace audio port10 et les deux timelines fidèles, puis mesurer le film
+entier et le banc ws_port.
 
 **Critère de sortie.** Sur les 78 461 trames, même suite d'états de RAM aux points de synchro choisis (image logique du
 jeu, pas numéro de trame) entre fidèle et portage, prouvée par `deepeel desync`. Toute divergence se traque avec
