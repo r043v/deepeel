@@ -422,10 +422,31 @@ leur traitement. Voir aussi la section « Mode --ws-port » de m0boy.
   le sommeil, le budget épuisé et le pas à pas.
   Suite de bout en bout réussie en mono et couleur, fenêtre PC comprise.
 
-**Reprise après l’étape 10.** Profiler `audio_run` sur port10, isoler le
-coût des voix actives et inactives. Vérifier tout raccourci contre la
-trace audio port10 et les deux timelines fidèles, puis mesurer le film
-entier et le banc ws_port.
+**Étape 11 — audio sans sortie, 2 janvier 2027.** m0boy `6bbe8b29`, base
+deepeel `54916ded`. Sur port10, `perf record -e instructions:u -c 2000000`
+attribue 7,15 % à `audio_run` et 54,37 % à `ws_render_line_rgb`. Premier
+essai sans balayage ni DMA écarté (105,19 milliards). Dans `ws_audio.c`,
+en l’absence de sortie et de verrouillage PCM, avancer les voix actives
+jusqu’au prochain balayage ou transfert DMA, en gardant la position modulo
+128. Au-delà de 65 535 horloges, conserver le découpage pour borner les
+additions de phase. Le chemin avec sortie continue de produire chaque échantillon.
+
+Dans `build/ws-opt6`, `bash test11` recompile uniquement le module audio et
+refait le lien avec port10. Sur 3199M sans sortie, `perf stat -e instructions:u`
+passe de 105 093 695 186 à 103 883 885 526 (−1,15 %). Mêmes empreintes
+finales `3d212151` et `365c15c85c0c6fd0`. Avec `--pad-reads port11.5.read
+--pad-ram port11.5.ram`, `bash compare port11.5` confirme 234 919 lectures
+et autant d’empreintes RAM identiques au fidèle, sans orphelin. Avec sortie,
+`bash audio11` confirme par desync 78 306 trames audio identiques à port10
+sans orphelin (`8ec89695`). Sonde locale `check11.c` sous Clang, 100 000 cas
+par configuration `WS_ENABLE_COLOR=0/1`, même état audio avec et sans sortie.
+Après reconstruction de m0recomp, le banc `tests/bench_platforms.py ws_port`
+reste à 21,11 instructions hôte par instruction V30MZ en natif (313,21 en interprété).
+
+**Reprise après l’étape 11.** Profiler le rendu de port11 par fonction et
+par ligne pour isoler le prochain coût de rendu des tuiles ou des sprites.
+Comparer les pixels avec `bash pixels` en adaptant les sources de référence,
+puis rejouer le film avec les deux timelines et mesurer les instructions.
 
 **Critère de sortie.** Sur les 78 461 trames, même suite d'états de RAM aux points de synchro choisis (image logique du
 jeu, pas numéro de trame) entre fidèle et portage, prouvée par `deepeel desync`. Toute divergence se traque avec
