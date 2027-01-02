@@ -636,3 +636,19 @@ Limite de comparaison : la machine réelle de deepeel ne prend IRQ0 que dans les
 1er janvier), jamais sur son chemin naturel. Un programme MZ/COM qui attend des ticks ne se compare donc que jusqu’au
 premier.
 
+
+## Film WonderSwan de référence — 2 janvier 2027, non synchrone
+
+Publication TASVideos 3199M (Rockman & Forte, jeu 1776), émulateur selon l’API : BizHawk 1.11.6, 78 461 trames.
+ROM hors dépôt (md5 `523004d48e9d606e1557c2c57af6790b`).
+
+```sh
+deepeel ws explore ROM --tas FILM.bk2 --tas-emu "BizHawk 1.11.6" --max-total 4000000000 \
+    --jobs 1 --queue-max 1 --tas-report --tas-summary --cov SORTIE.cov
+```
+
+La trame 78 461 est atteinte et le verdict de l’outil est `OK`, **mais les images montrent une désynchronisation**
+(sprites brouillés à la trame 9 807, écran de choix du personnage aux trames 19 615 et 29 422, fin au début d’un
+niveau). Le film n’est donc pas une référence validée et ne sert pas encore à comparer fidèle et portage
+(`deepeel native-replay` ne prend d’ailleurs pas la WonderSwan). Reste à faire : trouver la première divergence avec
+`deepeel desync` contre une capture BizHawk 1.11.6, et étendre le verdict pour qu’il ne dise plus `OK` dans ce cas.
