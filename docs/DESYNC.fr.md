@@ -32,6 +32,18 @@ pas la différence.
 Une référence externe (hook Lua, patch d'émulateur, petit outil) écrit un flux **DRP1** (`refpipe.h`, `dsy4/drp_out.h`) ;
 `deepeel desync ingest FLUX OUT.dsy --aligned` le convertit (le FLUX peut être un tube ou un fichier ordinaire).
 
+`--raw NOM:TAILLE` accepte à la place un dump sans en-tête : des trames de taille fixe d'un seul bloc, numérotées depuis 0
+(passer `--first 0`). C'est la sortie de `DEEPEEL_TAS_WRAM` (rejeu `explore --replay-only`, 8 Kio par trame) ou d'un script
+d'émulateur. Comparer ensuite avec la référence décalée de S trames :
+
+```sh
+deepeel desync ingest gens.bin gens.dsy --raw wram:8192 --first 0 --aligned
+deepeel desync ingest deepeel.bin deepeel.dsy --raw wram:8192 --first 0 --aligned
+deepeel desync timeline gens.dsy deepeel.dsy --domain wram --shift -2 --sustain 30 --min-diffs 300
+```
+
+La plus longue série de différences donne la trame de rupture (bruit de pile écarté par `--min-diffs`).
+
 ## Programmes recompilés : natif contre `--interp`
 
 Les jeux générés par m0boy sont des producteurs DRP1 : avec `DEEPEEL_REF_PIPE` (tube ou fichier ordinaire), l'hôte écrit

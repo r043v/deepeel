@@ -220,6 +220,13 @@ static int cap_next(Cap *c, Frame *fr) {
     if (r == 1 && fr->n != (unsigned)c->nwant) { fprintf(stderr, "%s: a requested domain is missing at frame %u\n", c->path, fr->frame); frame_free(fr); return -1; }
     return r;
 }
+// The next candidate record, renumbered into the reference's frames; the records a negative shift puts before frame 0 are skipped.
+static int cap_next_shifted(Cap *c, Frame *fr, long shift) {
+    int r;
+    while ((r = cap_next(c, fr)) > 0 && (int64_t)fr->frame + shift < 0) frame_free(fr);
+    if (r > 0) fr->frame += (uint32_t)shift;
+    return r;
+}
 static int cap_open(Cap *c, const char *path, const char **want, int nwant, int in_progress, int aligned_only) {
     if (!dsy_open(c, path, aligned_only)) return 0;
     c->want = want; c->nwant = nwant; c->in_progress = in_progress; c->check_order = 1;
@@ -557,7 +564,8 @@ int dp_desync_timeline(int argc, char **argv) {
         while (ra > 0 && a.frame < selected_frame) { frame_free(&a); ra = cap_next(&ca, &a); }
         while (rb > 0 && b.frame < candidate_frame) { frame_free(&b); rb = cap_next(&cb, &b); }
     }
-    if (rb > 0) b.frame += (uint32_t)shift;   // --shift S: candidate frame f pairs with reference frame f+S
+    if (rb > 0 && (int64_t)b.frame + shift < 0) { frame_free(&b); rb = cap_next_shifted(&cb, &b, shift); }
+    else if (rb > 0) b.frame += (uint32_t)shift;   // --shift S: candidate frame f pairs with reference frame f+S
     long compared = 0, skipped = 0, last_compared = 0, mism[32] = {0};
     long streak = 0, first_bad = -1, first_sust = -1, nruns = 0, runcap = 0; struct { long start, len; } *runs = NULL;
     while (ra > 0 && rb > 0) {
@@ -570,7 +578,7 @@ int dp_desync_timeline(int argc, char **argv) {
                 if (!l || !r || (uint32_t)extract >= l->len || (uint32_t)extract >= r->len) { fprintf(stderr, "desync timeline: --extract offset outside %s\n", domains[0]); return 2; }
                 printf("f%u: %02x %02x\n", a.frame, l->d[extract], r->d[extract]);
                 if (selected_frame) break;
-                frame_free(&a); frame_free(&b); ra = cap_next(&ca, &a); rb = cap_next(&cb, &b); if (rb > 0) b.frame += (uint32_t)shift;
+                frame_free(&a); frame_free(&b); ra = cap_next(&ca, &a); rb = cap_next_shifted(&cb, &b, shift);
                 continue;
             }
             for (int k = 0; k < nd; k++) {
@@ -599,9 +607,9 @@ int dp_desync_timeline(int argc, char **argv) {
                 if (sustain > 0 && streak == sustain && first_sust < 0) first_sust = a.frame - sustain + 1;
             } else streak = 0;
             if (selected_frame) break;
-            frame_free(&a); frame_free(&b); ra = cap_next(&ca, &a); rb = cap_next(&cb, &b); if (rb > 0) b.frame += (uint32_t)shift;
+            frame_free(&a); frame_free(&b); ra = cap_next(&ca, &a); rb = cap_next_shifted(&cb, &b, shift);
         } else if (a.frame < b.frame) { skipped++; streak = 0; frame_free(&a); ra = cap_next(&ca, &a); }
-        else { skipped++; streak = 0; frame_free(&b); rb = cap_next(&cb, &b); if (rb > 0) b.frame += (uint32_t)shift; }
+        else { skipped++; streak = 0; frame_free(&b); rb = cap_next_shifted(&cb, &b, shift); }
     }
     if (ra < 0 || rb < 0) return 2;
     if (selected_frame) {

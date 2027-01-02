@@ -1251,3 +1251,11 @@ correctif en place : 14 612 points identiques.
   ses crochets avant d'exister. Vérifié sur Sonic avec 14 explorateurs.
 - La couverture porte de nouveau le code que le Z80 exécute en RAM (perdu au retrait du moteur historique, 0.370.0) :
   une ligne v1 par variante, chemins naturels seulement. Sonic : 111 instructions à 500 M de pas.
+
+## 2027-01-02 — films Gens : attentes du Z80 coupées dans le profil Gens
+
+Depuis m0boy 0795cfbd, chaque accès du Z80 au bus 68000 ou au VDP coûte 3 états d'attente, y compris avec le profil de
+compatibilité Gens. Gens ne les compte pas : les films Streets of Rage se rompaient plus tôt contre Gens-rr 11c (1064M :
+trame 7004 au lieu de 13214 ; 130M : 12749 au lieu de 14109). Le profil pose désormais `DP_MD_GENS_Z80NOWAIT` ; le défaut
+(matériel) garde les 3 états. Les deux films retrouvent leur trame de rupture d'avant. Causes restantes de ces ruptures :
+non traitées.

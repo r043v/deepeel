@@ -74,6 +74,7 @@ static int wait_producer(Pipe *p, int *code) {   // 1 when it ended with `code`
 
 int dp_desync_ingest(int argc, char **argv) {
     const char *pipe_path = NULL, *out = NULL, *feed_path = NULL, *screen_as = NULL, *platform = NULL; long first = 1, last = 0; double timeout = 300; int aligned = 0, cmd = -1;
+    char raw_name[32] = ""; unsigned long raw_size = 0;   // --raw NAME:SIZE: headerless frames of one domain, numbered from 0
     for (int i = 0; i < argc; i++) {
         if (!strcmp(argv[i], "--")) { cmd = i + 1; break; }
         if (!strcmp(argv[i], "--first") && i + 1 < argc) first = atol(argv[++i]);
@@ -83,11 +84,17 @@ int dp_desync_ingest(int argc, char **argv) {
         else if (!strcmp(argv[i], "--screen-as") && i + 1 < argc) screen_as = argv[++i];
         else if (!strcmp(argv[i], "--timeout") && i + 1 < argc) timeout = atof(argv[++i]);
         else if (!strcmp(argv[i], "--aligned")) aligned = 1;
+        else if (!strcmp(argv[i], "--raw") && i + 1 < argc) {
+            const char *v = argv[++i], *c = strchr(v, ':'); char *end = NULL;
+            raw_size = c ? strtoul(c + 1, &end, 0) : 0;
+            if (!c || c == v || (size_t)(c - v) >= sizeof raw_name || !raw_size || raw_size > (1u << 30) || *end) { fprintf(stderr, "ingest: --raw is NAME:SIZE\n"); return 2; }
+            memcpy(raw_name, v, (size_t)(c - v)); raw_name[c - v] = 0;
+        }
         else if (!pipe_path) pipe_path = argv[i];
         else if (!out) out = argv[i];
         else { fprintf(stderr, "ingest: unexpected %s\n", argv[i]); return 2; }
     }
-    if (!pipe_path || !out) { fprintf(stderr, "usage: desync ingest PIPE OUT.dsy [--first N] [--last N] [--feed FEED] [--aligned] [--screen-as NAME] [--platform NAME] [--timeout S] [-- PRODUCER ARGS...]\n"); return 2; }
+    if (!pipe_path || !out) { fprintf(stderr, "usage: desync ingest PIPE OUT.dsy [--first N] [--last N] [--feed FEED] [--aligned] [--screen-as NAME] [--platform NAME] [--raw NAME:SIZE] [--timeout S] [-- PRODUCER ARGS...]\n"); return 2; }
 #ifdef _WIN32
     char endpoint[128];
     if (strncmp(pipe_path, "\\\\.\\pipe\\", 9)) {
@@ -131,6 +138,17 @@ int dp_desync_ingest(int argc, char **argv) {
     }
 
     int rc = 1; uint8_t *buf = NULL; size_t cap = 0; uint32_t *px = NULL, *tile = NULL; size_t pxcap = 0; long frame = 0; double t_first = 0;
+    if (raw_size) {   // a plain memory dump, one block per frame (an emulator script, a debug dump): no record header
+        if (!(buf = malloc(raw_size))) goto done;
+        const char *names[1] = { raw_name }; const uint8_t *data[1]; uint32_t lens[1] = { (uint32_t)raw_size };
+        for (uint32_t fr = 0;; fr++) {
+            int r = read_full(&p, buf, raw_size, 1);
+            if (r < 0) goto done;
+            if (r == 0 || (last && (long)fr > last)) { rc = last && (long)fr <= last; if (rc) fprintf(stderr, "ingest: the dump ended before frame %ld\n", last); goto done; }
+            data[0] = buf;
+            if (!nodsy && (long)fr >= first && !dp_dsy_frame(&w, fr, 1, names, data, lens)) { fprintf(stderr, "ingest: DSY write failed at frame %u\n", fr); goto done; }
+        }
+    }
     uint8_t head[4];
     if (read_full(&p, head, 4, 0) != 1 || memcmp(head, "DRP1", 4)) { fprintf(stderr, "ingest: no DRP1 header\n"); goto done; }
     for (;;) {

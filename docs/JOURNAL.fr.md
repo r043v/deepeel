@@ -3583,3 +3583,9 @@ autre compilateur refusé.
 - Sans GPU, la fenêtre affiche directement le canevas CPU.
 - Le zoom entier du canevas CPU ne décale plus d'une colonne (pas arrondi vers le haut).
 - Option de construction `BUILD_WINDOW_VULKAN`, test `live_gpu`.
+
+## 2027-01-02 — desync : dumps bruts et décalage négatif
+
+`desync ingest --raw NOM:TAILLE` lit un dump sans en-tête (trames de taille fixe, voir `DESYNC.fr.md`). `desync timeline
+--shift -N` ne trouvait plus aucune paire quand le candidat commençait à la trame 0 (débordement non signé) : les trames
+sans vis-à-vis sont maintenant sautées. Les deux manques sont venus du jugement d'un film Mega Drive contre Gens.
