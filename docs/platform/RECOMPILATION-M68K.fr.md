@@ -41,10 +41,8 @@ trame de pile, SR, PC, 44 cycles et RTE selon le [manuel Motorola](https://www.n
 Le test ne couvre ni l’arbitrage ni la chronologie du bus.
 
 Fait (m0boy `3260f30e`) : ordre des trames synchrones corrigé (PC bas, SR, PC haut), 21 352 écarts éliminés.
-Fait (m0boy `fa9d2d63`, `31febf10`) : MOVE.L et MOVEM.L vers -(An), 147 et 157 écarts éliminés, formes MD et Neo Geo validées.
-Fait : unaires, ADD, SUB, AND, OR, EOR, EORI, ADDX et SUBX longs en mémoire. Avec `5f97f37f`, les 30 850 écarts
-d’ordre sont éliminés et toute régression hors vecteur 3 fait échouer `m68k_vectors_test`.
-Fait : BRA/Bcc, BSR, DBcc, JMP, JSR, RTS, RTR et RTE (`43180179`). Les 8 026 lectures d’instruction fautives concordent.
+Fait (m0boy `fa9d2d63` à `43180179`) : écritures longues vers -(An) et en mémoire, branchements et retours ; les
+30 850 écarts d’ordre et les 8 026 lectures d’instruction fautives sont réglés, `m68k_vectors_test` garde le tout.
 Vecteur 3 terminé sur SingleStepTests (m0boy `16d81b3a`), 317 500/317 500 conformes, ordre compris. Formes MD et Neo Geo validées sur 362 040 exécutions chacune.
 M3 BizHawk 2.9.1, Ristar JP 5863M. Ancienne capture ristar5, D3 en avance à 165. Rejeu ristar6, premier écart WRAM $FDF6 à 158. Coûts vérifiés de $0C97C8 à la boucle $46CC incluse.
 GPGX 3420 (m0boy `73959cca`) reporte les fractions aux lignes, V-int et trames. Sept trames NTSC validées. HV, VBlank et FIFO H32 testés sur sept phases (`771184da`).
@@ -71,8 +69,7 @@ Fait le 29 décembre : purge des manettes `$C18462`, attentes `$C1870C` et `$C18
 lancement 1/2 (`$C112D2`, `dispatch_call` et sa table de sept entrées, `$C11396`),
 lancement 2/2 (m0boy `f1a750b1`, `bios_launch_return`, test `neogeo_launch`). Le chemin hors scénario
 vers `$C11612` est testé jusqu’à l’appel seulement.
-Menu et transfert au jeu (m0boy `b97cfc94`, $C111EA et $C11286) convertis en C, 230 octets retirés. Crédits (m0boy `77fffc42`) : 166 octets retirés, appels et retours de SYSTEM_IO vérifiés dans `neogeo_credits`.
-Blocs masqués des crédits (m0boy `b7915268`) retirés. Les six tableaux totalisaient 274 octets.
+Menu, transfert au jeu et crédits convertis en C (m0boy `b97cfc94`, `77fffc42`, `b7915268`), test `neogeo_credits`.
 Les sorties des dix domaines restent identiques sur les 519 trames de Top Hunter.
 
 ## Règles techniques
