@@ -443,10 +443,27 @@ par configuration `WS_ENABLE_COLOR=0/1`, même état audio avec et sans sortie.
 Après reconstruction de m0recomp, le banc `tests/bench_platforms.py ws_port`
 reste à 21,11 instructions hôte par instruction V30MZ en natif (313,21 en interprété).
 
-**Reprise après l’étape 11.** Profiler le rendu de port11 par fonction et
-par ligne pour isoler le prochain coût de rendu des tuiles ou des sprites.
-Comparer les pixels avec `bash pixels` en adaptant les sources de référence,
-puis rejouer le film avec les deux timelines et mesurer les instructions.
+**Étape 12 — décodage des plans vidéo, 2 janvier 2027.** Bases m0boy
+`6bbe8b29` et deepeel `08fb5480`. Sur port11, `perf record -e instructions:u
+-c 2000000` attribue 55,64 % à `ws_render_line_rgb`. Dans `build/ws-opt6`,
+`perf annotate -i prof12 --stdio ws_render_line_rgb` montre les constantes
+de `spread8` dans la boucle chaude. Sur les cibles 64 bits, `ws_video.c`
+précalcule à la compilation les 256 expansions possibles (2 Kio en lecture
+seule). Le chemin 32 bits reste inchangé.
+
+`bash pixels12` compare 100 000 lignes RGB aléatoires à port10 sous Clang
+et GCC, sans écart. `bash test12` recompile la vidéo et refait le lien avec
+les objets port10 et l’audio port11. Sur 3199M sans sortie audio, le total
+`instructions:u` passe de 103 883 885 526 à 99 419 189 186 (−4,30 %).
+Les empreintes finales restent `3d212151` et `365c15c85c0c6fd0`.
+Avec `--pad-reads port12.5.read --pad-ram port12.5.ram`, `bash compare port12.5`
+confirme par desync 234 919 lectures et autant d’empreintes RAM identiques
+au fidèle, sans orphelin.
+
+**Reprise après l’étape 12.** Profiler port12 avec `perf annotate` et
+mesurer le coût du retournement horizontal des tuiles. Tester une inversion
+unique sur 64 bits avant la séparation des deux moitiés. Refaire le contrôle
+RGB et les deux timelines sur le film.
 
 **Critère de sortie.** Sur les 78 461 trames, même suite d'états de RAM aux points de synchro choisis (image logique du
 jeu, pas numéro de trame) entre fidèle et portage, prouvée par `deepeel desync`. Toute divergence se traque avec
