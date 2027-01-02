@@ -90,6 +90,7 @@ def check(platform, root):
     print(f"{platform}: {len(found)} new instruction(s) reported by the native replay")
 
 
-for name in sys.argv[2:] or ["nes", "gb"]:
-    with tempfile.TemporaryDirectory(prefix="native_film_") as tmp:
-        check(name, pathlib.Path(tmp))
+if __name__ == "__main__":   # campaign_timelines.py takes the cartridge and its movie from here
+    for name in sys.argv[2:] or ["nes", "gb"]:
+        with tempfile.TemporaryDirectory(prefix="native_film_") as tmp:
+            check(name, pathlib.Path(tmp))

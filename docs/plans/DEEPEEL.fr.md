@@ -202,7 +202,7 @@ Introduire chaque variante derrière une option, avec graine stable, limites, co
 - [ ] Tracer révision d’entrée et de sortie, temps d’attente, motifs de refus, durée CPU, pic RSS et nouvelles cibles effectivement exploitées. (Évènements `inference` de la trace depuis le 2027-01-01 : révision d'entrée et de sortie, durée, CPU, pic RSS, octets ajoutés ; motifs de refus et durée d'attente d'une inférence due ajoutés le même jour ; cibles exploitées : évènement `target` (octet visé, restes du secteur avant et après, `used`) ; reste la comparaison.) Comparer le délai fixe à un seuil de nouvelles observations avec délai maximal et passage de vidange. Ne pas relancer sur les seuls résultats de l’inférence précédente.
 - [ ] Pour EARLY, comparer la règle actuelle à 1 000 trames suivies d’un plateau, avec progression indépendante de l’écran et délai de secours explicite. Pour LATE et FILMS, mesurer durée du build, coût des états, vitesse réelle et gain marginal. Conserver la politique actuelle comme témoin.
 - [x] Estimer l’amortissement par le temps instrumenté économisé sur le travail restant moins compilation et échanges. Tester le build en arrière-plan avec conservation du dernier binaire valide, signature ROM/profil/options/révision, publication atomique et reprise instrumentée sur erreur. Ne jamais laisser un build empêcher la fin de campagne. (2027-01-01 : le dernier binaire valide est conservé. La copie `<sortie>/scout.good`, publiée par renommage hors de l’arbre que chaque reconstruction vide, sert aux scouts ; auparavant une reconstruction ratée ou arrêtée ne laissait aucun binaire. Essayé sur Game Boy. Restent : signature ROM/profil/options/révision et estimation de l’amortissement.) (0.632.0, même jour : binaire signé et réutilisé à la reprise, refus motivés ; estimation affichée et tracée, sans changer la politique — test `scout_reuse`.)
-- [ ] Sortie — chronologies testées avec films absents, terminés ou interrompus, écran absent, échec de compilation, scout sec, nouvelles découvertes et arrêt pendant export. Respecter les [deux](../RECOMPILATION-MODELE-SATURN.fr.md) [modèles](../RECOMPILATION-PORTAGE.fr.md) et les étapes propres à chaque plateforme. (2027-01-01, essais Game Boy sans film : échec de construction forcé — la campagne continue en instrumenté et se termine, code 0 ; arrêt à la limite de temps pendant une reconstruction — terminée proprement. Scout sec : retour aux tirages instrumentés après 8 passes, observé. Test `campaign_timelines` (Game Boy) : sans film ni écran, échec de compilation, arrêt pendant l’export puis reprise. Restent à couvrir par un test : films terminés ou interrompus, scout sec, nouvelles découvertes.)
+- [x] Sortie — chronologies testées avec films absents, terminés ou interrompus, écran absent, échec de compilation, scout sec, nouvelles découvertes et arrêt pendant export. Respecter les [deux](../RECOMPILATION-MODELE-SATURN.fr.md) [modèles](../RECOMPILATION-PORTAGE.fr.md) et les étapes propres à chaque plateforme. (2027-01-01, essais Game Boy sans film : échec de construction forcé — la campagne continue en instrumenté et se termine, code 0 ; arrêt à la limite de temps pendant une reconstruction — terminée proprement. Scout sec : retour aux tirages instrumentés après 8 passes, observé. Test `campaign_timelines` (Game Boy) : sans film ni écran, échec de compilation, arrêt pendant l’export puis reprise. 2027-01-02 : films terminés et interrompus, scout sec et nouvelles découvertes couverts, voir le relevé « chronologies » en fin de plan.)
 
 ## Manques relevés à la relecture (28 décembre 2026)
 
@@ -480,3 +480,18 @@ clic sur la carte et sur le bouton Play, dessin de Play avec et sans image. Camp
 
 Écarts : pilote factice seulement, donc le rendu sur un vrai affichage n’a pas été regardé ; `vectrex_bridge` non
 construit dans ce répertoire ; `campaign_fixtures` non relancé.
+
+### 2027-01-02 — chronologies : films terminés ou interrompus, scout sec, nouvelles découvertes
+
+`tests/campaign_timelines.py` (Game Boy, cartouches et films générés, sans écran, base TASVideos factice) observe
+maintenant : un build natif refait sur du code nouveau (`DEEPEEL_SCOUT_REGROW="octets,secondes"`, contrôle de test) ;
+un film terminé, inscrit `ok` dans `movies.txt`, puis le scout sec après 8 passes ; un film de 3 000 000 trames coupé
+par `--time`, annoncé interrompu, puis rejoué à la reprise du même dossier. Les trois tests `campaign_accounting`,
+`campaign_timelines` et `scout_reuse` passent (environ 7 min).
+
+Deux défauts trouvés et corrigés dans `auto.c` : les passes natives coupées par l'arrêt de la campagne comptaient
+comme sèches (d'où un « 8 passes sans code nouveau » faux) ; à la reprise, le build natif réutilisé, prêt avant tout
+lancement, prenait les créneaux avant les films en attente, et le film interrompu n'était pas rejoué en instrumenté.
+Les passes natives laissent désormais libres les créneaux que les films en attente peuvent occuper.
+
+Non couvert : les mêmes chronologies sur une autre plateforme que la Game Boy.

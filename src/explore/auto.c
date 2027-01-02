@@ -2498,6 +2498,8 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                 if (t->film) {
                     note("native scout %s %s after %ld s, +%zu bytes of code, %d snapshots\n", bad ? "stopped in" : "played",
                          mv[t->movie].path, (long)(time(NULL) - t->t0), t->gain, t->collected);
+                } else if (stopping || g_stop) {
+                    note("native scout stopped with the campaign (%s)\n", t->dir);   // cut short: says nothing of what it finds
                 } else {
                     // a pass killed at its deadline is one dry pass among the others
                     if (bad) note("native scout interrupted or failed (see %s/log.txt)\n", t->dir);
@@ -2720,8 +2722,13 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                 // A slot of its own: the instrumented workers hold theirs for minutes, and a ready scout runs what they
                 // would take hours to reach.
                 // The first one has that slot; the others take every free one but CAMP_SCOUT_SPARE, which stay
-                // interpreted: they see what the game reads.
-                const int scouts_max = (long)cap - CAMP_SCOUT_SPARE > 1 ? (int)(cap - CAMP_SCOUT_SPARE) : 1;
+                // interpreted: they see what the game reads.  A film still waiting keeps a slot too: a build reused at
+                // a restart is ready before anything runs, and would hold the films back behind the attract.
+                long spare = 0;
+                for (size_t i = 0; i < stk.nt; i++) spare += is_film(&tk[i]) && !tk[i].pid && !tk[i].done;
+                if (spare > FILM_CAP - run_kind[K_MOVIE]) spare = FILM_CAP - run_kind[K_MOVIE];
+                if (spare < CAMP_SCOUT_SPARE) spare = CAMP_SCOUT_SPARE;
+                const int scouts_max = (long)cap - spare > 1 ? (int)(cap - spare) : 1;
                 while (scout.dry < CAMP_SCOUT_DRY && (!run_kind[K_SCOUT] || (room > 0 && run_kind[K_SCOUT] < scouts_max)) && avail > reserve + headroom &&
                        scout_start(&stk, tk, &scout, exe, rom, base, outdir, NULL, 0)) {
                     running++; run_kind[K_SCOUT]++; if (room > 0) room--;
@@ -3021,8 +3028,11 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             const unsigned scout_after = after ? (unsigned)atoi(after) : CAMP_SCOUT_AFTER;
             // The first build takes whatever has been found by then; later ones follow what the coverage gained.
             const int first = !scout.state && un.n && code && clock_now - t_start >= (time_t)scout_after;
-            const size_t regrow = scout.built_code / 4 > CAMP_SCOUT_REGROW ? scout.built_code / 4 : CAMP_SCOUT_REGROW;
-            const int grown = scout.state == 2 && code >= scout.built_code + regrow && clock_now - scout.built_t >= CAMP_SCOUT_REGROW_SECS;
+            size_t regrow = scout.built_code / 4 > CAMP_SCOUT_REGROW ? scout.built_code / 4 : CAMP_SCOUT_REGROW;
+            unsigned regrow_secs = CAMP_SCOUT_REGROW_SECS;
+            const char *regrow_env = getenv("DEEPEEL_SCOUT_REGROW");   // test control: "bytes,seconds" for a rebuild on a fixture
+            if (regrow_env) { unsigned long long bytes; unsigned secs; if (sscanf(regrow_env, "%llu,%u", &bytes, &secs) == 2 && bytes) regrow = (size_t)bytes, regrow_secs = secs; }
+            const int grown = scout.state == 2 && code >= scout.built_code + regrow && clock_now - scout.built_t >= (time_t)regrow_secs;
             if ((first || grown) && inference.pid <= 0 && !g_stop && !stopping) {
                 saver_wait(1); save_all(&un, cb, other, mv, nm, outdir);
                 if (scout_direct(plat)) {

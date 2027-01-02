@@ -3596,3 +3596,9 @@ sans vis-à-vis sont maintenant sautées. Les deux manques sont venus du jugemen
 capture`) : la conversion exigeait une capture brute marquée « alignée », que l'ingestion ne marque pas. La conversion lit
 désormais la capture brute sans cette exigence et écrit la référence alignée, comme auparavant. Essayé sur Ristar (film
 BizHawk TASVideos 3204M, 1500 trames).
+
+## 2027-01-02 — campagne : films en attente à la reprise, passes natives coupées
+
+- à la reprise d'un dossier, le build natif réutilisé prenait les créneaux avant les films en attente, qui n'étaient
+  pas rejoués en instrumenté ; les passes natives leur laissent désormais la place ;
+- une passe native coupée par l'arrêt de la campagne ne compte plus comme sèche.
