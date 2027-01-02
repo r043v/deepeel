@@ -625,6 +625,14 @@ desync, qui doit savoir comparer par points logiques sans règle propre à ce je
 **Vérifications de non-régression.** `test_ws_e2e.py` et `test_ws_random.py` (m0boy), natif fidèle égal à
 l'interpréteur sur le film, banc `ws_port` de référence 26,44.
 
+**Contrôle avec les sources intégrées — 2 janvier 2027.** m0boy `e4f6c61a`, `m0recomp` reconstruit, projets
+fidèle et `--ws-port` régénérés depuis le même relevé, hôtes compilés sans LTO. Film 3199M entier : 78 461 trames en
+interprété et en fidèle, même image et même état ; le portage, rejoué avec le relevé de manette **portant le repère
+IRQ** (étape 5), concorde sur les 234 919 lectures et les 234 919 empreintes RAM (`desync timeline` : aucun écart,
+aucun orphelin ; `cmp` identique). Le critère de sortie est atteint. Avec un relevé d’avant l’étape 5, sans repère,
+les lectures 1 à 3 diffèrent encore. Prochaine action : aucune pour la synchronisation ; l’optimisation continue
+sur profil.
+
 ## Décision de départ
 
 Consolider WonderSwan en premier. Le meilleur point de départ pour DOS réel
