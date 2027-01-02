@@ -1592,6 +1592,73 @@ def com_program(outer):
     return code
 
 
+def com_rep_program(outer):
+    """COM: REP STOSW then REP MOVSW over 1000 words per outer lap, then INT 20h."""
+    body = bytes.fromhex("b9e803" "bf0020" "f3ab"            # mov cx,1000; mov di,0x2000; rep stosw
+                         "b9e803" "be0020" "bf0040" "f3a5")  # mov cx,1000; mov si/di; rep movsw
+    code = bytes([0xBA, outer & 255, outer >> 8])            # mov dx,outer
+    code += body + bytes([0x4A, 0x75, (-(len(body) + 3)) & 255, 0xCD, 0x20])
+    return code
+
+
+def bench_dos_rep(args):
+    work = pathlib.Path(args.work) / "dos_rep"
+    work.mkdir(parents=True, exist_ok=True)
+    O1, O2 = 500, 1000
+    per_lap = 2007  # 5 moves, 2 x 1000 iterations, dec, jnz
+    vals = {}
+    for outer in (O1, O2):
+        prog = work / f"rep{outer}.com"
+        prog.write_bytes(com_rep_program(outer))
+        cov = work / f"rep{outer}.cov"
+        run(args.deepeel, "dos", "explore", prog, "--cov", cov)
+        exe = build_project(args.m0recomp, "dos", "desktop", prog, work / f"p{outer}", cov)
+        vals[outer] = {}
+        for mode in ("native", "interp"):
+            cmd = [exe, "--steps", str(outer * per_lap + 100)] + (["--interp"] if mode == "interp" else [])
+            out = run(*cmd)
+            if "status=1" not in out:
+                raise RuntimeError(f"COM REP fixture did not terminate: {out}")
+            vals[outer][mode] = perf_instructions(cmd)
+    guest = (O2 - O1) * per_lap
+    return {"native": (vals[O2]["native"] - vals[O1]["native"]) / guest,
+            "interp": (vals[O2]["interp"] - vals[O1]["interp"]) / guest,
+            "guest_delta": guest,
+            "fixture": "DOS COM synthetic REP STOSW/MOVSW, one guest instruction per iteration, deepeel explore coverage"}
+
+
+def com_call_program(outer):
+    """COM: 1000 laps of CALL / ADD / RET / DEC / JNZ per outer lap, the callee not contiguous."""
+    loop = bytes.fromhex("e80a00" "49" "75fa" "4a" "75f4" "cd20" "9090" "01d8" "c3")
+    return bytes([0xBA, outer & 255, outer >> 8, 0xB9, 0xE8, 0x03]) + loop
+
+
+def bench_dos_call(args):
+    work = pathlib.Path(args.work) / "dos_call"
+    work.mkdir(parents=True, exist_ok=True)
+    O1, O2 = 500, 1000
+    per_lap = 1000 * 5 + 3  # mov cx, 1000 laps, dec dx, jnz
+    vals = {}
+    for outer in (O1, O2):
+        prog = work / f"call{outer}.com"
+        prog.write_bytes(com_call_program(outer))
+        cov = work / f"call{outer}.cov"
+        run(args.deepeel, "dos", "explore", prog, "--cov", cov)
+        exe = build_project(args.m0recomp, "dos", "desktop", prog, work / f"p{outer}", cov)
+        vals[outer] = {}
+        for mode in ("native", "interp"):
+            cmd = [exe, "--steps", str(outer * per_lap + 100)] + (["--interp"] if mode == "interp" else [])
+            out = run(*cmd)
+            if "status=1" not in out:
+                raise RuntimeError(f"COM CALL fixture did not terminate: {out}")
+            vals[outer][mode] = perf_instructions(cmd)
+    guest = (O2 - O1) * per_lap
+    return {"native": (vals[O2]["native"] - vals[O1]["native"]) / guest,
+            "interp": (vals[O2]["interp"] - vals[O1]["interp"]) / guest,
+            "guest_delta": guest,
+            "fixture": "DOS COM synthetic CALL/ADD/RET/DEC/JNZ loop, callee not contiguous, deepeel explore coverage"}
+
+
 def bench_dos_com(args):
     work = pathlib.Path(args.work) / "dos_com"
     work.mkdir(parents=True, exist_ok=True)
@@ -2064,6 +2131,8 @@ PLATFORMS = {
     "ws": bench_ws,
     "ws_port": lambda a: bench_ws(a, True),
     "dos_com": bench_dos_com,
+    "dos_rep": bench_dos_rep,
+    "dos_call": bench_dos_call,
     "dos": bench_dos,
     "meta": lambda a: bench_m0plus(a, "meta"),
     "pokitto": lambda a: bench_m0plus(a, "pokitto"),

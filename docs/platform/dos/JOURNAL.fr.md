@@ -69,3 +69,10 @@ La machine DOS sert l'EMS et le XMS en mode réel et IRQ0 en mode protégé (run
 commande vide en `80h`/`81h`. Détails et vérification : [RECOMPILATION-WS-DOS](../RECOMPILATION-WS-DOS.fr.md).
 Ajouts du même jour : sortie console (`02h`, `09h`, `40h`), `INT 10h` des modes 3 et 13h en mode réel, EMS/XMS réservés
 aux images compactées.
+
+## 02/01/2027 : optimisations communes avec WonderSwan
+
+- Régions formées par appels et boucles (plafond 128), `CALL`/`RET` proches et itérations `REP` restant dans la
+  fonction C ; utilitaires x86 communs avec WonderSwan. `dos_call` : 181,20 puis 34,69 instructions hôte par
+  instruction invitée ; `dos_rep` : 379,75 puis 65,15. Détail :
+  [RECOMPILATION-WS-DOS.fr.md](../RECOMPILATION-WS-DOS.fr.md).

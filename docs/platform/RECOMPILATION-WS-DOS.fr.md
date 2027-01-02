@@ -5,6 +5,81 @@ deepeel `8ede6f2e` et m0boy `a801a6f2` (répertoire voisin `../m0boy`).
 À chaque reprise, actualiser les révisions, la dernière preuve et la prochaine
 action. L'ordre proposé ici est interne au chantier WS/DOS.
 
+## Mise en commun des deux traducteurs x86 — 2 janvier 2027
+
+Les deux traducteurs de m0boy (`recompiler/src/system/{dos,wonderswan}/emitter.cpp`) partagent le décodeur
+`recompiler/src/cpu/x86` et l'analyse des attentes `pattern_loop`. Inventaire des différences, ce qui a été porté ou
+mis en commun, et ce qui reste (bases m0boy `90c2ecff`, memscan `8e12b312`).
+
+| Point | WonderSwan (V30MZ) | DOS (386, réel et plat) | Meilleur | Suite |
+|---|---|---|---|---|
+| Parité, extension de signe, conditions | code propre | code propre, trois copies de la parité | `__builtin_parity` | commun : `x86_gen.h`, `x86::cond_flags` |
+| Lecture RAM 16 bits groupée | portage seulement | lectures groupées | groupée | aussi en fidèle WS |
+| Drapeaux | vivacité statique par bloc | enregistrements paresseux, matérialisés à la demande | non mesuré | à comparer |
+| Règles d'ALU, décalages, multiplications | V30MZ | 386 | sémantiques différentes | non partagées, volontairement |
+| Accès mémoire | banques, ports de la cartouche | segments, limites, segments plats | propre à la machine | reste à part |
+| Chaînes | interprétées en fidèle, boucles C en portage | toutes formes traduites | selon le mode | voir « Reste » |
+| `REP` dans la région | oui en portage | une itération par sortie de région | WS | porté vers DOS |
+| Formation des régions | appels et boucles, 512 | tranches contiguës, 128 | WS | commun : `x86_regions.h` (DOS reste à 128) |
+| `CALL`/`RET` proches dans la région | oui | toujours par le répartiteur | WS | porté vers DOS |
+| Attentes | analyse commune, période en cycles | analyse commune, saut de ticks jusqu'à l'évènement d'horloge | propre au temps de la machine | rien |
+| Budget et interruptions | contrôle en tête de bloc (fidèle) ; évènements aux attentes (portage) | `limit_` et `ip_` à chaque instruction | WS | à porter, voir « Reste » |
+| Code modifié ou en RAM | ROM seulement, le reste interprété | garde d'octets par suite d'instructions | propre à la machine | rien |
+| Répartiteur | table de hachage, 4 octets de ROM vérifiés | recherche dichotomique, garde par instruction | non mesuré | à comparer |
+| Mode portage | `--ws-port`, sans cycles | absent | WS | voir « Reste » |
+| Tests | CPU, bout en bout, aléatoire fidèle et portage | CPU, bout en bout, aléatoire plat et réel, programmes réels | complémentaires | `REP` ajouté à l'aléatoire plat |
+
+### Commits m0boy
+
+- `a1763edb` : `x86_gen.h` et `x86::cond_flags` communs, lecture groupée en fidèle WS ;
+- `37ed544d` : côté DOS, une itération `REP` reste dans la région (saut à l'étiquette de l'instruction, qui reteste
+  `limit_` et les octets traduits) ;
+- `361c6564` : `x86_regions.h` commun ; `CALL` relatif et `RET` proche locaux côté DOS.
+
+### Mesures
+
+Instructions hôte par instruction invitée, `tests/bench_platforms.py` (`dos_rep` et `dos_call` sont nouveaux).
+Observations de l'outil sur programmes synthétiques.
+
+| Banc | Avant | Après | Interprété |
+|---|---:|---:|---:|
+| `ws` (fidèle) | 52,67 | 47,56 | 313,24 |
+| `ws_port` | 21,11 | 21,11 | 313,21 |
+| `dos` (LE plat) | 26,30 | 25,80 | 384,63 |
+| `dos_com` | 29,46 | 29,46 | 358,77 |
+| `dos_rep` (par itération) | 379,75 | 65,15 | 535,57 |
+| `dos_call` | 181,20 | 34,69 | 356,87 |
+
+Compilation d'un programme DOS synthétique de 4 081 instructions (`-O3`, sans LTO, un processus, machine partagée) :
+329,8 s avec les tranches contiguës de 128, 417,6 s avec le regroupement à 512, 347,5 s avec le regroupement à 128 ;
+pointe de 1 450 Mo dans les deux premiers cas. Le plafond DOS reste donc à 128.
+
+### Preuve WonderSwan (3199M)
+
+Publication résolue comme à l'étape 1. Après la formation des régions commune, `ws_gen.c` engendré avec la couverture
+du film est identique à l'octet près à celui d'avant, en fidèle comme en portage. Avec tous les changements, le rejeu
+(procédure de l'étape 5, `bash run5 faithful` puis `bash run5 port`, Clang sans LTO) donne 234 919 lectures et autant
+d'empreintes RAM, sans orphelin ni écart selon `deepeel desync` : 78 461 trames en fidèle (image `3d212151`, état
+`c20d94dc3eeba10c`), 78 306 en portage (état `365c15c85c0c6fd0`).
+
+Vérifications m0boy : `ctest` `patterns`, `x86_decoder`, `dos_x86_test`, `wonderswan_cpu`, `dos_end_to_end`,
+`dos_random` ; `test_ws_e2e.py`, `test_ws_random.py`, `test_dos_real.py`, `test_dos_real_random.py`.
+
+### Reste
+
+- **Budget par bloc côté DOS.** Chaque instruction écrit `ip_` et teste `limit_`. Un contrôle en tête de bloc,
+  comme côté WS, demande un chemin de reprise pour les arrêts au pas près, dont dépendent les tests contre
+  l'interpréteur et la capture pour `desync`. Gain non mesuré.
+- **Chaînes en WS fidèle.** L'interpréteur y sert d'oracle, avec ses cycles et ses interruptions par itération ;
+  les traduire demande de reproduire ce calendrier. Non fait.
+- **Boucles C pour `REP` côté DOS.** Les 65 instructions hôte par itération viennent des contrôles de segment, du bus
+  et de l'horloge à chaque tour. Une copie en bloc doit borner sa longueur à la tranche et à l'évènement d'horloge.
+- **Mode portage DOS.** Absent : c'est un chantier à part (temps, évènements, hôte).
+- **Drapeaux et répartiteur.** Vivacité statique contre enregistrements paresseux, hachage contre dichotomie : aucune
+  mesure ne départage les deux.
+- **Adresses effectives 16 bits.** Le calcul se ressemble, mais les registres et les segments par défaut sont écrits
+  différemment dans chaque émetteur ; le gain serait de quelques lignes.
+
 ## Prochaine action WS : optimiser le portage en préservant le rejeu de 3199M — 2 janvier 2027
 
 **État** (bases m0boy `ad671480`, memscan `8f9ec334`). Le film se rejoue en mode fidèle, interprété comme natif
