@@ -116,7 +116,7 @@ Lecture de code sur m0boy `a801a6f2`, sans essai.
 | Périphériques DOS | EMS et XMS absents du runtime (le son passe par le pilote STK). Interruptions matérielles détournées par le programme. | `INT 9` livré ; `INT 8`/`INT 1Ch` livrés en mode réel depuis le 1er janvier 2027 (« Timer DOS » ci-dessous), en mode protégé (LE) depuis le 2 janvier, comme l’EMS et le XMS du mode réel (« EMS, XMS et timer LE » ci-dessous). Restent dehors : les canaux PIT 1 et 2, les lectures des ports `$40`-`$43`, EMS et XMS en mode protégé. |
 | Déterminisme WS | Un `state_hash` non reproductible a été soupçonné sur `wonderswan_end_to_end`. Non revérifié ici. | À l'étape 1 : relancer le test en série (cent fois) avant de s'appuyer sur les empreintes ; corriger avec `deepeel desync` s'il diverge. **Fait** : cause trouvée et corrigée, voir les résultats. |
 | Aléatoire | `wonderswan_random` et `dos_random` existent. L'étape 2 ne dit pas de s'y appuyer. | Étendre ces deux tests aux cas listés (préfixes, alias CS:IP, REP interrompu, banques), sans en créer de parallèles. |
-| Films TAS | Aucune étape ne rejoue un film. | À l’étape 3 : un film WS de référence en fidèle et en port, sans adaptation, métadonnées par l’API TASVideos. **Fidèle fait** (« Film WonderSwan de référence ») ; port à traiter. Pour DOS, vérifier ce que deepeel sait rejouer et l’écrire. |
+| Films TAS | Aucune étape ne rejoue un film. | À l’étape 3 : un film WS de référence en fidèle et en port, sans adaptation, métadonnées par l’API TASVideos. **Fidèle fait** (« Film WonderSwan de référence ») ; le port ne le rejoue pas (« Étape 3 »). Pour DOS, vérifier ce que deepeel sait rejouer et l’écrire. |
 | Vidéo | WS a un backend Vulkan (`wonderswan_vulkan`), DOS n'en a pas. | Garder le test WS vert ; pour DOS, qui dessine au CPU, afficher le tampon par le shader commun à l'étape 5. |
 | Conventions | Les six points de [CONVENTIONS-PLATEFORMES](../CONVENTIONS-PLATEFORMES.fr.md) ne sont pas repris pour le DOS réel ni pour le port WS. | Chaque lot nomme son test pour (a), (b), (c) et (e), ou justifie. |
 
@@ -608,8 +608,13 @@ et la reprise d’un état sauvé en pleine attente, sur les deux modèles WS. I
 natif fidèle ; un réveil d’écart au plus, constant de 5 à 160 trames (l’amorçage du portage ne compte aucun cycle).
 Aucun défaut du portage trouvé. Le coût hôte à travail égal reste celui de `--ws-port` publié dans la doc WS de m0boy
 (26,44 instructions hôte par instruction invitée contre 47,30 en fidèle, banc sans attentes).
-Reste de l’étape : la formation de fonctions C plus larges (registres locaux, appels directs prouvés) à partir des
-replis chauds d’un vrai jeu ; non commencée.
+**Fonctions C plus larges** (même jour) : sur un vrai jeu, les replis interprétés sont négligeables (environ
+6 instructions par trame) ; le coût venait des `CALL` proches coupés entre deux régions. Les régions sont désormais
+formées d’après les appels et les boucles : 26 % d’entrées de région en moins, 1,5 % d’instructions hôte en moins
+(la vidéo fait 60 % du temps de ce jeu), natif fidèle égal à l’interpréteur sur les 78 461 trames du film. Chiffres :
+doc WS de m0boy, « Formation des régions ». **Limite :** le film de référence ne se rejoue pas en port, qui ne compte
+pas les cycles : les trames en retard disparaissent et les entrées données par trame se décalent. Le rejeu en port
+demanderait des entrées calées sur les lectures de la manette, ce qui n’est pas fait.
 
 ## EMS, XMS et timer LE — 2 janvier 2027
 
