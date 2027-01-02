@@ -1353,6 +1353,7 @@ static int cmd_snes(int argc, char **argv) {
     const int session_screen = cfg.live_frame && (tas || cfg.random_runs || cfg.play_frames ||
                                                    (!cfg.no_start_attract && cfg.attract_frames));
     const int draw_steps = session_screen || cfg.watch_every || cfg.tas_summary || cfg.save_frames ||
+                           (cfg.snap_first && cfg.attract_frames) ||   // --snap-first judges the picture
                            (tas && (cfg.flight_dir || getenv("DEEPEEL_FLIGHT_DIR") || dp_fb_ref_configured()));
     DpMachine *machine = dp_machine_snes(cfg.rom_image, (uint32_t)cfg.rom_image_size,
                                         &movie, boundary, wram_fill,

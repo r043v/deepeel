@@ -3628,3 +3628,13 @@ Après une perte de périphérique, SDL 3.4 (sous sdl2-compat) refait le périph
 `SDL_RENDER_DEVICE_RESET` ; détruire ensuite les anciennes textures avec des dessins en attente plantait la fenêtre.
 Elle refait désormais tout son moteur de rendu avant le dessin suivant. Nouveau test `live_vulkan` (Xvfb, lavapipe,
 couche de validation, couche d'essai `tests/vk_probe`) : mesures et manques dans `docs/plans/DEEPEEL.fr.md`.
+
+## 2027-01-02 — Campagne sans fenêtre : `start.state` n'était pas écrit
+
+Sans fenêtre (`DEEPEEL_NO_WINDOW` ou pas d'affichage), l'attract ne demandait pas à la machine de dessiner : l'image
+restait unie, « l'image montre quelque chose » échouait toujours et `start.state` n'était jamais écrit. Les runs
+aléatoires depuis la mise sous tension attendaient alors jusqu'à 120 s. `--snap-first` demande désormais le dessin
+(`core.c`, et `deepeel.c` pour la SNES). Observation sur une ROM SNES de 2 Mo, campagne de 100 s sans fenêtre :
+145 573 octets observés avant, 231 404 après (un passage de chaque, machine chargée). Les comparaisons de campagnes
+sans fenêtre faites avant cette date mesuraient donc une campagne bridée au début.
+

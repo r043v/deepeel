@@ -113,6 +113,8 @@ def main():
         assert code == 0 and "native scout ready" in text and "deepeel auto: finished" in text, text[-3000:]
         full = observed(text)
         assert full > 0
+        # with no window too, the attract draws enough to leave the state the random runs start from
+        assert (work / "plain" / "start.state").exists(), text[-3000:]
 
         indirect(work / "jump.gb")
         again = dict(env, DEEPEEL_SCOUT_AFTER="0", DEEPEEL_SCOUT_REGROW="1,0", DEEPEEL_NO_LIVE_MERGE="1")
