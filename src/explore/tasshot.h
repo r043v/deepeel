@@ -7,6 +7,7 @@ typedef struct {
     const char *name, *emu, *profile, *rom;   // movie file, source emulator (TASVideos API), compatibility profile applied, ROM name
     uint32_t frames; uint64_t end; int stalled; uint64_t stall_frame, new_bytes;
     const uint8_t *flags; size_t rom_size;   // this replay's own ROM coverage (kernel flag bytes, one per compact ROM index)
+    uint32_t lost_frames; const char *lost_names;   // movie inputs the machine never received (dpmovie.h)
 } DpTasSummary;
 void dp_tasshot_capture(uint64_t frame, const char *tag, const uint32_t *argb, int w, int h);
 int dp_tasshot_finish(const char *png, const DpTasSummary *s);

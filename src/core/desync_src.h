@@ -1,5 +1,6 @@
 // desync_src.h: reference producers for the platforms the SNES/GB drivers do not cover.  One executable, no scripts:
 //   desync bizhawk-reference SYSTEM ROM MOVIE OUT.dsy [--frames N] [--from-frame N] [--core NAME]   (md nes pce sms ngp, mono)
+//   desync cygne-reference EMULATOR ROM MOVIE OUT.dsy [--frames N] [--from-frame N]               (ws)
 //   desync lr-reference CORE.so ROM MOVIE OUT.dsy [--frames N] [--from-frame N]                     (any libretro core)
 //   desync lr-feed CORE.so ROM MOVIE FEED [--frames N]                                               (screen tile for the watch)
 // The two first write the per-frame DSY4 stream `desync run` compares with m0boy's; the third publishes frames on a
@@ -10,6 +11,9 @@
 #include <sys/types.h>
 int dp_desync_bizhawk_reference(int argc, char **argv);
 int dp_desync_lr_reference(int argc, char **argv);
+// WonderSwan: the Cygne core of the recording BizHawk release, compiled from its tag (desync_cygne.c)
+int dp_desync_cygne_reference(int argc, char **argv);
+char *dp_cygne_prepare(const char *emulator);   // its cygne_ref, built on first use; NULL with du_err set
 int dp_desync_lr_feed(int argc, char **argv);
 // BizHawk plumbing shared with the watch: finds bizhawk_dsy.exe and the BizHawk tree, checks mono, unpacks the core's
 // waterbox image (`wbx` may be NULL).  Returns 1, or 0 with du_err set.

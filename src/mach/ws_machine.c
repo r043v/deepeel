@@ -95,6 +95,8 @@ static int64_t ws_rom_index(DpMachine *m, uint32_t a) {
 }
 
 static int ws_run(DpMachine *m) { return dp_ws_step(ws_of(m)); }
+static int ws_runs_instruction(DpMachine *m) { return dp_ws_executes(ws_of(m)); }
+static uint32_t ws_trace_clock(DpMachine *m) { return dp_ws_trace_clock(ws_of(m)); }
 
 static uint32_t ws_pc(DpMachine *m) { return dp_ws_pc(ws_of(m)); }
 static void ws_set_pc(DpMachine *m, uint32_t pc) { dp_ws_set_pc(ws_of(m), pc); }
@@ -298,6 +300,8 @@ DpMachine *dp_machine_ws(void) {
     m->bank_window = 0;           // the 64 KiB segments have no 16 KiB window
     m->run = ws_run;
     m->pc = ws_pc;
+    m->executes = ws_runs_instruction;
+    m->trace_clock = ws_trace_clock;
     m->set_pc = ws_set_pc;
     m->invert_condition = ws_invert;
     m->cut_pc = ws_cut_pc;

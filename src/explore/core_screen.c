@@ -121,7 +121,7 @@ void pc_trace_row(Shared *sh, DpMachine *m, uint32_t pc) {
     }
     uint64_t f = m->frame(m) + 1;
     g_bus_frame = f; g_bus_f = sh->pc_bus && f >= sh->pc_first && f <= sh->pc_last ? sh->pcf : NULL;
-    if (f >= sh->pc_first && f <= sh->pc_last) fprintf(sh->pcf, "%llu\t0\tcpu\t%u\t0\t%06x\t0\t0\t0\t0\t0\t0\t0\t0\t0\t-\n", (unsigned long long)f, m->name && !strcmp(m->name, "pce") && dp_pce_trace_clock ? dp_pce_trace_clock() : 0u, pc & 0xffffff);
+    if (f >= sh->pc_first && f <= sh->pc_last) fprintf(sh->pcf, "%llu\t0\tcpu\t%u\t0\t%06x\t0\t0\t0\t0\t0\t0\t0\t0\t0\t-\n", (unsigned long long)f, m->trace_clock ? m->trace_clock(m) : m->name && !strcmp(m->name, "pce") && dp_pce_trace_clock ? dp_pce_trace_clock() : 0u, pc & 0xffffff);
     else if (f > sh->pc_last) { g_bus_f = NULL; fclose(sh->pcf); sh->pcf = NULL; sh->pc_state = 2; }
 }
 

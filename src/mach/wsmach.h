@@ -24,11 +24,15 @@ typedef struct DpWs {
     unsigned audio_cap, audio_head, audio_tail;
     unsigned audio_frames_total;
     unsigned watch_on;
+    uint16_t *picture;             // lines drawn during the frame (NULL until a picture is asked for)
+    uint64_t picture_frame[WS_HEIGHT];   // frame counter + 1 when each line was drawn, 0 never
 } DpWs;
 
 DpWs *dp_ws_open(const uint8_t *data, size_t size);
 void dp_ws_close(DpWs *d);
 int dp_ws_step(DpWs *d);
+uint32_t dp_ws_trace_clock(const DpWs *d);   // CPU clocks since the movie frame began
+int dp_ws_executes(const DpWs *d);   // 0: the next step only enters an interrupt or waits in HLT
 uint32_t dp_ws_pc(DpWs *d);
 void dp_ws_set_pc(DpWs *d, uint32_t pc);
 uint8_t dp_ws_peek(DpWs *d, uint32_t addr);

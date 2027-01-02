@@ -48,6 +48,7 @@ int dp_desync_gambatte_reference(int argc, char **argv);
 int dp_desync_bizhawk_reference(int argc, char **argv);
 int dp_desync_fceux_reference(int argc, char **argv);
 int dp_desync_lr_reference(int argc, char **argv);
+int dp_desync_cygne_reference(int argc, char **argv);
 int dp_desync_lr_feed(int argc, char **argv);
 int dp_desync_ingest(int argc, char **argv);
 
@@ -456,6 +457,7 @@ int main(int argc, char **argv) {
     if (!strcmp(argv[2], "gambatte-reference")) return dp_desync_gambatte_reference(argc - 3, argv + 3);
     if (!strcmp(argv[2], "fceux-reference")) return dp_desync_fceux_reference(argc - 3, argv + 3);
     if (!strcmp(argv[2], "bizhawk-reference")) return dp_desync_bizhawk_reference(argc - 3, argv + 3);
+    if (!strcmp(argv[2], "cygne-reference")) return dp_desync_cygne_reference(argc - 3, argv + 3);
     if (!strcmp(argv[2], "lr-reference")) return dp_desync_lr_reference(argc - 3, argv + 3);
     if (!strcmp(argv[2], "lr-feed")) return dp_desync_lr_feed(argc - 3, argv + 3);
     if (!strcmp(argv[2], "masks")) return cmd_masks(argc - 3, argv + 3);

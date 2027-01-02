@@ -362,6 +362,7 @@ add_library(deepeel_core STATIC
   src/core/dsy_capture.c
   src/core/desync_watch.c
   src/core/desync_src.c
+  src/core/desync_cygne.c
   src/core/zfile.c
   src/core/dppng.c
   src/core/dpmasks.c

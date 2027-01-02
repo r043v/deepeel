@@ -120,6 +120,8 @@ int dp_tas_open(const DpTasRequest *rq, DpCoreConfig *cfg, DpMovie *movie, char 
     cfg->tas_masks32 = movie->masks;
     cfg->tas_frames = movie->frames;
     cfg->tas_timeline_frames = movie->timeline_frames;
+    cfg->tas_lost_frames = movie->lost_frames;
+    cfg->tas_lost_names = movie->lost_names;
     return 1;
 }
 

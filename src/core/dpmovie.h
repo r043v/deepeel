@@ -23,6 +23,10 @@ typedef struct {
     /* Neo Geo: MAME BIOS short name the movie was made with ("euro" default);
      * the TASVideos API rule still applies before a replay runs. */
     char neogeo_bios[32];
+    /* BK2 buttons the loader did not turn into machine input: how many frames lost one, and which columns.
+     * A replay with any is not the movie (dp_movie_load finds this the same way for every console). */
+    uint32_t lost_frames;
+    char lost_names[128];
 } DpMovie;
 #define DP_MOVIE_RESET (1u << 13)
 #define DP_MOVIE_RESET_DELAY_SHIFT 14

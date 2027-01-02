@@ -321,7 +321,8 @@ enum {
     DP_IN_C = 1 << 8,        // Mega Drive C
     DP_IN_X = 1 << 9, DP_IN_Y = 1 << 10, DP_IN_Z = 1 << 11, DP_IN_MODE = 1 << 12,   // Mega Drive six-button
     DP_IN_TEST = 1 << 14,    // service/test switch (Neo Geo "Service Mode")
-    DP_IN_PORT2 = 16         // shift of the second port
+    DP_IN_PORT2 = 16,        // shift of the second port
+    DP_IN_BOTH_PADS = 1u << 31  // WonderSwan movie word: both button sets are in it, DP_IN_TEST says which way Rotate left it
 };
 
 struct DpDsyWriter;
@@ -436,6 +437,10 @@ struct DpMachine {
     // program counter access for the generic explorer (core.c): the forced
     // side of a conditional is taken by moving pc on a restored state
     uint32_t (*pc)(struct DpMachine *);
+    /* Optional: 0 when the next step runs no instruction (CPU halted, interrupt entry): the pc trace gets no row. */
+    int (*executes)(struct DpMachine *);
+    /* Optional: the `cpu_clock` column of the pc trace, comparable with the reference's own (NULL: 0). */
+    uint32_t (*trace_clock)(struct DpMachine *);
     void (*set_pc)(struct DpMachine *, uint32_t pc);
     // Invert the flag tested by a conditional instruction before executing
     // it. Returns 0 when that condition cannot be inverted by this backend.

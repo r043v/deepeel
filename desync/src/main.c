@@ -9,7 +9,7 @@
 #include <sys/stat.h>
 
 static const char *const g_relay[] = { "run", "watch", "masks", "gb-boot", "saturn-video", "lr-feed", "lr-reference", "snes-reference",
-                                       "gambatte-reference", "fceux-reference", "bizhawk-reference" };
+                                       "gambatte-reference", "fceux-reference", "bizhawk-reference", "cygne-reference" };
 
 static int relay(int argc, char **argv) {
     const char *env = getenv("DEEPEEL");

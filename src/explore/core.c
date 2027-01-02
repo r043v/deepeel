@@ -280,7 +280,8 @@ static void core_tas_finish(const DpCoreConfig *cfg, Shared *sh, DpMachine *m, u
     }
     if (cfg->tas_summary && dp_tasshot_finish) {
         core_tas_shot(cfg, m, f, interrupted ? "stop" : "end");
-        DpTasSummary ts = { cfg->tas_name, cfg->tas_emu, cfg->tas_profile, cfg->tas_rom, cfg->tas_frames, f, stalled_at ? 1 : 0, stalled_at, cov, sh->out->flags, sh->out->rom_size };
+        DpTasSummary ts = { cfg->tas_name, cfg->tas_emu, cfg->tas_profile, cfg->tas_rom, cfg->tas_frames, f, stalled_at ? 1 : 0, stalled_at, cov, sh->out->flags, sh->out->rom_size,
+                            cfg->tas_lost_frames, cfg->tas_lost_names };
         dp_tasshot_finish(cfg->tas_summary, &ts);
     }
 }
@@ -1474,7 +1475,7 @@ void run_path(Worker *w, Pending *p) {
             if (!pre && (pre = dp_state_alloc(sh->sbytes))) m->save(m, pre);
             if (!pre) { cond = 0; stack_cond = 0; }
         }
-        if (tas && !tas_shift && sh->pc_state != 2) pc_trace_row(sh, m, pc);
+        if (tas && !tas_shift && sh->pc_state != 2 && (!m->executes || m->executes(m))) pc_trace_row(sh, m, pc);
         if (w->cobs.snapshot && w->cobs.snapshot->reads)
             w->cobs.snapshot_reader = pc_rom;
         if (evidence.lab) {

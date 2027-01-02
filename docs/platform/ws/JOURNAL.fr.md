@@ -92,3 +92,20 @@ Vérifié contre `stsws`, corrigé dans m0boy (`targets/wonderswan/runtime`, par
 - `ws_pc` recharge et sauvegarde l'EEPROM de cartouche, et l'EEPROM interne (`.ieeprom`) quand un jeu l'a écrite.
 
 Reste : les ports impairs `$BB`/`$BD` en bus ouvert sur mono, car la largeur d'un accès n'arrive pas au bus.
+
+## 2 janvier 2027 — film TASVideos 3199M synchrone (BizHawk 1.11.6)
+
+- Le chargeur ignorait `Rotate` et la deuxième manette (celle que le jeu lit quand la console est tenue à la verticale).
+- Les versions de BizHawk avant 2.5 ont un autre cœur vidéo Cygne : le timer VBlank avance au retour à la ligne 0, une
+  écriture du port `$A2` recharge un timer au front d'activation, le nombre de lignes ne change pas (port `$16` sans
+  effet). m0boy le reproduit avec `bizhawk_legacy` ; deepeel le choisit par le profil de compatibilité
+  (`DP_WS_LEGACY_CYGNE=1`, `DP_WS_EDGE_LINES=0`), intégré au binaire. `emu=BizHawk 2.1` capturait aussi `2.10` : les
+  versions 2.10 et 2.11 ont leur propre bloc.
+- Référence produite par `desync cygne-reference` depuis les sources 1.11.6 (voir [DESYNC.fr.md](../../DESYNC.fr.md)).
+- Écarts de temps restants, trouvés un à un avec `desync first --loops --drift` et corrigés dans m0boy (révision
+  683575c7, sous `bizhawk_timing`) : entrée d'interruption à 32 cycles ; pas d'ombre d'interruption ; port `$18` sans
+  effet sur la ligne ; coûts de `CMP mem,imm8`, `XCHG`, `IRET`, `RETF imm` et `NOT`/`NEG` ; le prologue d'un `REP`
+  est compté sur la tranche choisie avant lui ; les lignes de touches sont mémorisées à l'écriture du port `$B5`.
+- La trace de référence compte le dépassement de la tranche précédente dans l'horodatage du début de trame (le cœur
+  remet son compteur à zéro à chaque trame).
+- L'image enregistrée par deepeel est désormais dessinée ligne par ligne pendant la trame, comme le cœur de référence.

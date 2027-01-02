@@ -393,7 +393,29 @@ static const PadColumn ws_pad[] = {   // the standard WonderSwan pad: X1 left, X
     // the other four directions, when the log names them (dp_ws_set_input's bits)
     { { "X2", "P1 X2" }, DP_IN_SELECT, 1 }, { { "X4", "P1 X4" }, DP_IN_Y, 1 },
     { { "Y2", "P1 Y2" }, DP_IN_X, 1 }, { { "Y4", "P1 Y4" }, DP_IN_Z, 1 },
+    // BizHawk's second set, read instead of the first while the console is turned on its side, and the turn itself
+    { { "P2 Y1" }, DP_IN_UP << DP_IN_PORT2, 1 }, { { "P2 Y3" }, DP_IN_DOWN << DP_IN_PORT2, 1 },
+    { { "P2 X1" }, DP_IN_LEFT << DP_IN_PORT2, 1 }, { { "P2 X3" }, DP_IN_RIGHT << DP_IN_PORT2, 1 },
+    { { "P2 A" }, DP_IN_B1 << DP_IN_PORT2, 1 }, { { "P2 B" }, DP_IN_B2 << DP_IN_PORT2, 1 },
+    { { "P2 Start" }, DP_IN_START << DP_IN_PORT2, 1 }, { { "P2 X2" }, DP_IN_SELECT << DP_IN_PORT2, 1 },
+    { { "P2 X4" }, DP_IN_Y << DP_IN_PORT2, 1 }, { { "P2 Y2" }, DP_IN_X << DP_IN_PORT2, 1 },
+    { { "P2 Y4" }, DP_IN_Z << DP_IN_PORT2, 1 },
+    { { "Rotate" }, DP_IN_MODE, 1 },
 };
+
+// A WonderSwan movie word carries both sets; each press of Rotate toggles which one the machine reads.
+// A movie that never uses the second set nor Rotate keeps plain one-pad words.
+static void ws_rotation(DpMovie *m) {
+    uint32_t turned = 0, held = 0, used = 0;
+    for (uint32_t f = 0; f < m->frames; f++) used |= m->masks[f];
+    if (!(used & (DP_IN_MODE | 0x7FFF0000u))) return;
+    for (uint32_t f = 0; f < m->frames; f++) {
+        const uint32_t now = m->masks[f] & DP_IN_MODE;
+        if (now && !held) turned ^= DP_IN_TEST;
+        held = now;
+        m->masks[f] |= DP_IN_BOTH_PADS | turned;
+    }
+}
 
 static const PadColumn gba_pad[] = {
     { { "Up", "P1 Up" }, DP_IN_UP }, { { "Down", "P1 Down" }, DP_IN_DOWN },
@@ -411,7 +433,8 @@ static int pad_movie_load(const PadColumn *pad, unsigned npad, const char *path,
         free(d);
         return 0;
     }
-    int key[16], ok = 1;
+    int key[32], ok = 1;
+    if (npad > 32) { dp_bz_free(&bz); free(d); return 0; }
     for (unsigned i = 0; i < npad && ok; i++) {
         key[i] = -1;
         for (unsigned k = 0; k < 3 && key[i] < 0 && pad[i].name[k]; k++) key[i] = dp_bz_find(&bz, pad[i].name[k]);
@@ -489,8 +512,81 @@ static int gba_movie_load(const char *path, DpMovie *out, char *err, size_t errs
     return vbm ? ok : pad_movie_load(gba_pad, sizeof gba_pad / sizeof *gba_pad, path, out, err, errsz);
 }
 
+// Two frames on which the movie holds different buttons must give the machine different input: when they do not, the
+// loader lost a button (an unmapped column, a second pad, a console switch).  Judged on the masks alone, so it covers
+// every console's loader without knowing its layout.
+typedef struct { uint32_t mask, pad, count; const uint64_t *bits; unsigned words; } LostRow;
+static int lost_compare(const void *a, const void *b) {
+    const LostRow *x = a, *y = b;
+    if (x->mask != y->mask) return x->mask < y->mask ? -1 : 1;
+    if (x->pad != y->pad) return x->pad < y->pad ? -1 : 1;
+    for (unsigned w = 0; w < x->words; w++) if (x->bits[w] != y->bits[w]) return x->bits[w] < y->bits[w] ? -1 : 1;
+    return 0;
+}
+
+static void movie_lost_inputs(const char *path, DpMovie *out) {
+    size_t n = 0;
+    uint8_t *d = du_read_file(path, &n);
+    DpBzMovie bz; memset(&bz, 0, sizeof bz);
+    char err[128];
+    if (!d || !dp_bz_load(d, n, &bz, err, sizeof err)) { free(d); return; }   // not a BizHawk movie
+    LostRow *row = NULL;
+    uint64_t *lost = NULL;
+    // only a log that has one line per mask can be compared frame by frame
+    if (out->masks && bz.words && bz.nframes == out->frames && (row = malloc((size_t)bz.nframes * sizeof *row + 1)) &&
+        (lost = calloc(bz.words, sizeof *lost))) {
+        for (uint32_t f = 0; f < bz.nframes; f++)
+            row[f] = (LostRow){out->masks[f], out->saturn_pads ? out->saturn_pads[f].buttons : 0, 1,
+                               bz.bits + (size_t)f * bz.words, bz.words};
+        qsort(row, bz.nframes, sizeof *row, lost_compare);
+        for (uint32_t at = 0, end; at < bz.nframes; at = end) {
+            // among the frames that give one machine input, the most frequent button set is the one it stands for
+            uint32_t best = at, best_count = 0;
+            for (end = at; end < bz.nframes && row[end].mask == row[at].mask && row[end].pad == row[at].pad;) {
+                uint32_t next = end + 1;
+                while (next < bz.nframes && !lost_compare(&row[end], &row[next])) next++;
+                if (next - end > best_count) { best = end; best_count = next - end; }
+                end = next;
+            }
+            for (uint32_t i = at; i < end; i++) {
+                uint64_t differs = 0;
+                for (unsigned w = 0; w < bz.words; w++) {
+                    const uint64_t x = row[i].bits[w] ^ row[best].bits[w];
+                    lost[w] |= x;
+                    differs |= x;
+                }
+                if (differs) out->lost_frames++;
+            }
+        }
+        size_t used = 0;
+        for (unsigned k = 0; k < bz.nkeys && out->lost_frames; k++) {
+            const DpBzKey *key = &bz.keys[k];
+            if (key->axis || !(lost[key->slot / 64] >> (key->slot % 64) & 1)) continue;
+            const int w = snprintf(out->lost_names + used, sizeof out->lost_names - used, "%s%s", used ? ", " : "", key->name);
+            if (w < 0 || (size_t)w >= sizeof out->lost_names - used) break;
+            used += (size_t)w;
+        }
+    }
+    free(row);
+    free(lost);
+    dp_bz_free(&bz);
+    free(d);
+}
+
+static int movie_load(const char *plat, const char *path, DpMovie *out, char *err, size_t errsz);
+
 int dp_movie_load(const char *plat, const char *path, DpMovie *out, char *err, size_t errsz) {
     memset(out, 0, sizeof *out);
+    if (!movie_load(plat, path, out, err, errsz)) return 0;
+    if (!strcmp(plat, "ws")) ws_rotation(out);
+    movie_lost_inputs(path, out);
+    if (out->lost_frames)
+        fprintf(stderr, "deepeel: WARNING: movie inputs not replayed on %u frames (columns %s): this replay is desynchronized\n",
+                out->lost_frames, out->lost_names);
+    return 1;
+}
+
+static int movie_load(const char *plat, const char *path, DpMovie *out, char *err, size_t errsz) {
     int ok = 0;
     if (!strcmp(plat, "snes")) return dp_movie_snes_load(path, out, err, errsz);
     if (!strcmp(plat, "ngp")) return pad_movie_load(ngp_pad, sizeof ngp_pad / sizeof *ngp_pad, path, out, err, errsz);

@@ -4,6 +4,7 @@
 
 const DpPlatInfo dp_info_ws = {
     .id = "ws",
+    .timing = 1,   // instruction trace on both sides (the Cygne driver and the core's pc trace)
     .movie_platforms = " WSWAN WS ",
     .cli = { "ws", "explore" },
     .systems = "WSWAN",

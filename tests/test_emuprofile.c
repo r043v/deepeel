@@ -32,5 +32,13 @@ int main(void) {
     CHECK_MSG(dp_emu_profile_apply("md", "BizHawk 2.9.1", 0) > 0, "MD BizHawk profile found");
     CHECK_MSG(getenv("DP_MD_GPGX_BUS") && !strcmp(getenv("DP_MD_GPGX_BUS"), "1"), "GPGX bus enabled");
     CHECK_MSG(!getenv("DP_MD_CLOWN_CLOCK"), "no global clock override");
+    const char *const old_cygne[] = { "BizHawk 1.11.6", "BizHawk 2.1.1", "BizHawk 2.4" };
+    const char *const new_cygne[] = { "BizHawk 2.8", "BizHawk 2.10", "BizHawk 2.11" };
+    for (int i = 0; i < 3; i++) {
+        unsetenv("DP_WS_LEGACY_CYGNE"); unsetenv("DP_WS_EDGE_LINES");
+        CHECK_MSG(dp_emu_profile_apply("ws", old_cygne[i], 0) > 0 && getenv("DP_WS_LEGACY_CYGNE"), "Cygne before 2.5");
+        unsetenv("DP_WS_LEGACY_CYGNE"); unsetenv("DP_WS_EDGE_LINES");
+        CHECK_MSG(dp_emu_profile_apply("ws", new_cygne[i], 0) > 0 && !getenv("DP_WS_LEGACY_CYGNE"), "current Cygne");
+    }
     TEST_DONE("test_emuprofile");
 }

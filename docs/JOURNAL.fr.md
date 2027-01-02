@@ -3597,6 +3597,18 @@ capture`) : la conversion exigeait une capture brute marquée « alignée », qu
 désormais la capture brute sans cette exigence et écrit la référence alignée, comme auparavant. Essayé sur Ristar (film
 BizHawk TASVideos 3204M, 1500 trames).
 
+## 2027-01-02 — verdict de rejeu : entrées perdues et fin non vérifiée
+
+Un film WonderSwan se rejouait jusqu'à la dernière trame avec le verdict `OK` alors que le chargeur ignorait les
+colonnes `Rotate` et deuxième manette : le jeu restait bloqué. Deux changements communs à toutes les plateformes :
+
+- le chargeur de film compte les boutons tenus par le film qui n'atteignent aucun bit de la machine ; le rejeu le dit
+  (`WARNING: movie inputs not replayed`) et le résumé affiche `DESYNC: INPUTS NOT REPLAYED` ;
+- un rejeu qui atteint la fin sans comparaison à une référence n'affiche plus `OK` mais `END REACHED, SYNC NOT VERIFIED`.
+
+Outil ajouté pendant la même recherche : `desync first --loops` (différence hors des boucles d'attente), voir
+[DESYNC.fr.md](DESYNC.fr.md).
+
 ## 2027-01-02 — campagne : films en attente à la reprise, passes natives coupées
 
 - à la reprise d'un dossier, le build natif réutilisé prenait les créneaux avant les films en attente, qui n'étaient

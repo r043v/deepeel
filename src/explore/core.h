@@ -186,6 +186,7 @@ typedef struct DpCoreConfig {
     unsigned live_frame_ms;   // --live-frame-ms N: minimum wall-clock gap between two screen publications (default 500)
     const char *pad_file;     // --pad-file FILE: a hands-on session: the pad mask (uint32, DP_IN_* bits) the supervisor's player window writes there is read every frame; the run is paced to the machine's real speed and never ends on stagnation
     const char *live_frame;   // --live-frame FILE: the unshifted movie replay writes its screen there (w,h,frame,total + ARGB) about twice a second, for the supervisor's live window
+    uint32_t tas_lost_frames; const char *tas_lost_names;   // movie inputs the loader could not feed (dpmovie.h)
     const char *tas_summary;  // --tas-summary FILE.png: one picture (<=1920x1080) of the movie replay: key screens, identity, verdict
     const char *tas_name, *tas_emu, *tas_profile, *tas_rom;   // --tas-name/--tas-emu/--tas-profile: what the summary prints (emu: TASVideos API)
     const char *tas_report;   // --tas-report FILE: one line "frames=.. end=.. stalled=0|1 stall_frame=.. last_new=.. new_bytes=.." written when the unshifted replay ends

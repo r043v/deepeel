@@ -116,7 +116,7 @@ Lecture de code sur m0boy `a801a6f2`, sans essai.
 | Périphériques DOS | EMS et XMS absents du runtime (le son passe par le pilote STK). Interruptions matérielles détournées par le programme. | `INT 9` livré ; `INT 8`/`INT 1Ch` livrés en mode réel depuis le 1er janvier 2027 (« Timer DOS » ci-dessous), en mode protégé (LE) depuis le 2 janvier, comme l’EMS et le XMS du mode réel (« EMS, XMS et timer LE » ci-dessous). Restent dehors : les canaux PIT 1 et 2, les lectures des ports `$40`-`$43`, EMS et XMS en mode protégé. |
 | Déterminisme WS | Un `state_hash` non reproductible a été soupçonné sur `wonderswan_end_to_end`. Non revérifié ici. | À l'étape 1 : relancer le test en série (cent fois) avant de s'appuyer sur les empreintes ; corriger avec `deepeel desync` s'il diverge. **Fait** : cause trouvée et corrigée, voir les résultats. |
 | Aléatoire | `wonderswan_random` et `dos_random` existent. L'étape 2 ne dit pas de s'y appuyer. | Étendre ces deux tests aux cas listés (préfixes, alias CS:IP, REP interrompu, banques), sans en créer de parallèles. |
-| Films TAS | Aucune étape ne rejoue un film. | À l'étape 3 : un film WS de référence en fidèle et en port, sans adaptation, métadonnées par l'API TASVideos. Pour DOS, vérifier ce que deepeel sait rejouer et l'écrire. |
+| Films TAS | Aucune étape ne rejoue un film. | À l’étape 3 : un film WS de référence en fidèle et en port, sans adaptation, métadonnées par l’API TASVideos. **Fidèle fait** (« Film WonderSwan de référence ») ; port à traiter. Pour DOS, vérifier ce que deepeel sait rejouer et l’écrire. |
 | Vidéo | WS a un backend Vulkan (`wonderswan_vulkan`), DOS n'en a pas. | Garder le test WS vert ; pour DOS, qui dessine au CPU, afficher le tampon par le shader commun à l'étape 5. |
 | Conventions | Les six points de [CONVENTIONS-PLATEFORMES](../CONVENTIONS-PLATEFORMES.fr.md) ne sont pas repris pour le DOS réel ni pour le port WS. | Chaque lot nomme son test pour (a), (b), (c) et (e), ou justifie. |
 
@@ -637,18 +637,18 @@ Limite de comparaison : la machine réelle de deepeel ne prend IRQ0 que dans les
 premier.
 
 
-## Film WonderSwan de référence — 2 janvier 2027, non synchrone
+## Film WonderSwan de référence — 2 janvier 2027, synchrone
 
 Publication TASVideos 3199M (Rockman & Forte, jeu 1776), émulateur selon l’API : BizHawk 1.11.6, 78 461 trames.
-ROM hors dépôt (md5 `523004d48e9d606e1557c2c57af6790b`).
+ROM hors dépôt (md5 `523004d48e9d606e1557c2c57af6790b`). La référence est le cœur Cygne de la version exacte,
+construit par `desync cygne-reference`.
 
 ```sh
-deepeel ws explore ROM --tas FILM.bk2 --tas-emu "BizHawk 1.11.6" --max-total 4000000000 \
-    --jobs 1 --queue-max 1 --tas-report --tas-summary --cov SORTIE.cov
+deepeel desync run --platform ws --rom ROM --movie FILM.bk2 --frames 78461 --screen-every 20 --out SORTIE
 ```
 
-La trame 78 461 est atteinte et le verdict de l’outil est `OK`, **mais les images montrent une désynchronisation**
-(sprites brouillés à la trame 9 807, écran de choix du personnage aux trames 19 615 et 29 422, fin au début d’un
-niveau). Le film n’est donc pas une référence validée et ne sert pas encore à comparer fidèle et portage
-(`deepeel native-replay` ne prend d’ailleurs pas la WonderSwan). Reste à faire : trouver la première divergence avec
-`deepeel desync` contre une capture BizHawk 1.11.6, et étendre le verdict pour qu’il ne dise plus `OK` dans ce cas.
+RAM de travail identique sur les 78 461 trames (mode fidèle, runtime m0boy 683575c7, profil « BizHawk 1. »). Images : 3 923
+comparées, aucune à 5 % de pixels différents ou plus (moyenne 0,046 %, maximum 3,43 %).
+Causes trouvées et corrigées : [journal WS](ws/JOURNAL.fr.md). Le verdict `OK` trompeur est remplacé par des verdicts
+génériques ([journal commun](../JOURNAL.fr.md)). Le portage ne compte pas les cycles : le rejeu de ce film en mode
+rapide reste à traiter à part.

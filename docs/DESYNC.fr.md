@@ -390,6 +390,27 @@ frontière de trame entre les deux côtés et pas encore une cause établie. Le 
 la RAM) ne s'aligne pas non plus : la boucle n'en est pas au même point à la frontière de trame.
 Les cœurs sans `ITraceable` (NGP, TurboNyma) et libretro n'ont pas de trace.
 
+**WonderSwan, BizHawk avant 2.5** (`desync cygne-reference ROM FILM OUT.dsy`) : le cœur Cygne de ces versions n'est pas
+celui des versions actuelles. Le pilote [`cygne_ref`](../tools/cygne_ref/cygne_ref.cpp) est construit à la première
+utilisation depuis les sources de la version exacte (checkout BizHawk `DEEPEEL_BIZHAWK_SRC`, défaut `~/dev/BizHawk` ;
+sortie sous `DEEPEEL_CYGNE_DIR`, défaut `~/.cache/deepeel`) et choisi automatiquement par `desync run` pour un film
+BizHawk. Il rejoue toutes les colonnes du film (deuxième manette et `Rotate` comprises), écrit `wram`, `sram` et l'image
+(redressée quand la console est tenue à la verticale) et produit les traces `cpu` et `write` (`--timing-trace`,
+`--timing-watch all`).
+
+Un émulateur qui n'abrège pas les attentes exécute leurs boucles un nombre de fois différent du candidat, ou coupe la
+trame à un autre tour de boucle : `desync first --loops REF.tsv CAND.tsv --unit cpu --unit write` replie les blocs
+répétés, saute les tours déjà exécutés et ne signale que la première différence de code ou de valeur écrite hors des
+boucles d'attente. Avec `--drift N`, il affiche aussi les `N` premiers endroits où l'écart d'horloge entre les deux
+traces change hors des boucles repliées (d'au moins `--drift-min` cycles, 2 par défaut) : un coût d'instruction,
+de tranche ou d'interruption faux apparaît à sa première occurrence, bien avant que les valeurs divergent. La
+WonderSwan fournit pour cela la colonne de cycles dans la trame, des deux côtés.
+
+**Entrées du film perdues.** Quel que soit le mode (rejeu, résumé, campagne), un bouton tenu par le film que la machine
+n'a jamais reçu (colonne inconnue, manette non branchée) déclenche `WARNING: movie inputs not replayed` et le verdict
+`DESYNC: INPUTS NOT REPLAYED`. Un rejeu qui atteint la dernière trame sans référence n'affiche plus `OK` mais
+`END REACHED, SYNC NOT VERIFIED` : atteindre la fin ne prouve pas la synchronisation.
+
 Limites : pas de reprise native, de lot ni de profil de compatibilité pour ces plateformes (cela suppose une
 instrumentation propre à chaque cœur de référence).
 

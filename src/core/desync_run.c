@@ -461,6 +461,18 @@ static int generic_source(const Args *a, const char *stream, const char *emulato
         }
         return 1;
     }
+    if (!lr && streq(a->platform, "ws") && strcasestr(emulator, "bizhawk")) {   // Cygne of that very release (desync cygne-reference)
+        char *bin = dp_cygne_prepare(emulator); if (!bin) return 0;
+        { const char *L_[] = { a->deepeel, "desync", "cygne-reference", emulator, a->rom, movie, stream }; for (size_t q_ = 0; q_ < sizeof L_ / sizeof *L_; q_++) sv_add(&s->command, L_[q_]); }
+        s->binary = fingerprint(bin); free(bin);
+        sv_add(&s->command, "--frames"); sv_addf(&s->command, "%ld", a->frames);
+        sv_add(&s->command, "--from-frame"); sv_addf(&s->command, "%ld", a->from_frame);
+        if (a->timing_trace && stream) { char *t = du_with_suffix(stream, ".timing.tsv"); sv_set(&s->settings, "DEEPEEL_DSY_TIMING_TRACE", t); free(t); timing_watch_env(a, &s->settings);
+            sv_setf(&s->settings, "DEEPEEL_DSY_FROM", "%ld", a->from_frame); }
+        screen_env(a, stream, &s->settings);
+        sv_add(&s->caps, "frame");
+        return 1;
+    }
     if (!lr && !(strcasestr(emulator, "bizhawk") && dp_bizhawk_core_of(a->platform, &core, &wbx)))
         FAIL("no bundled %s reference driver for %s (give --reference CORE.so for a libretro core)", a->platform, emulator);
     if (lr) {

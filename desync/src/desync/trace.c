@@ -79,6 +79,77 @@ static void show_ev(const char *tag, const Ev *e) {
     if (!e) printf("  %s: (end of events)\n", tag);
     else printf("  %s: f%ld line %ld clk %ld %s %06x = %s\n", tag, e->frame, e->line, e->clock, e->unit, e->addr, e->value);
 }
+// --loops: two machines leave a wait loop after a different number of turns, and their traces then differ at the first
+// poll without anything being wrong.  Repeated blocks (period up to LOOP_MAX) are folded to one turn, and a difference
+// made only of addresses already run just before it is stepped over.  What remains is code one side alone ran.
+enum { LOOP_MAX = 16, LOOP_SKIP = 64, LOOP_MATCH = 8, LOOP_NEAR = 1024, LOOP_LATE = 4 };
+// bus events keep their value: a loop that counts in memory is not folded, and a different value is a difference
+static int same_addr(const Ev *x, const Ev *y) { return x->addr == y->addr && !strcmp(x->unit, y->unit) && (x->unit[0] == 'c' || !strcmp(x->value, y->value)); }
+static void fold_loops(Evs *t) {
+    size_t n = 0;
+    for (size_t i = 0; i < t->n; i++) {
+        t->e[n++] = t->e[i];
+        for (size_t p = 1; p <= LOOP_MAX && n >= 2 * p; p++) {
+            size_t k = 0;
+            while (k < p && same_addr(&t->e[n - 1 - k], &t->e[n - 1 - k - p])) k++;
+            if (k == p) { n -= p; p = 0; }
+        }
+    }
+    t->n = n;
+}
+// every skipped event of `from` was already run among the events before `at` in `t`
+static int loop_only(const Evs *from, size_t i, size_t skip, const Evs *t, size_t at) {
+    // a short slip (an interrupt taken an instruction later) may have run last long ago
+    const size_t lo = skip > LOOP_LATE && at > LOOP_NEAR ? at - LOOP_NEAR : 0;
+    for (size_t k = i; k < i + skip; k++) {
+        size_t q = at + LOOP_MAX < t->n ? at + LOOP_MAX : t->n;
+        while (q > lo && !same_addr(&from->e[k], &t->e[q - 1])) q--;
+        if (q == lo) return 0;
+    }
+    return 1;
+}
+// --drift with --loops: also print the matched events where the clock offset between the two sides changes, so a re-run
+// string instruction or a wait loop does not stop the scan.
+static long delta_of(const Ev *x, const Ev *y);
+static int loop_compare(const Evs *a, const Evs *b, long context, long drift, long drift_min) {
+    size_t i = 0, j = 0, steps = 0;
+    long lastd = 0, shown = 0; int have = 0;
+    while (i < a->n && j < b->n) {
+        if (same_addr(&a->e[i], &b->e[j])) {
+            if (drift && shown < drift) {
+                const long d = delta_of(&a->e[i], &b->e[j]);
+                if (have && labs(d - lastd) >= drift_min) {
+                    printf("offset %+ld -> %+ld (%+ld) after event %zu / %zu:\n", lastd, d, d - lastd, i - 1, j - 1);
+                    show_ev("ref   ", &a->e[i - 1]); show_ev("cand  ", &b->e[j - 1]); shown++;
+                }
+                lastd = d; have = 1;
+            }
+            i++; j++; continue;
+        }
+        int found = 0;
+        for (size_t total = 1; total <= LOOP_SKIP && !found; total++)
+            for (size_t di = 0; di <= total && !found; di++) {
+                size_t dj = total - di, k = 0;
+                if (i + di > a->n || j + dj > b->n) continue;
+                while (k < LOOP_MATCH && i + di + k < a->n && j + dj + k < b->n && same_addr(&a->e[i + di + k], &b->e[j + dj + k])) k++;
+                if (k < LOOP_MATCH && i + di + k < a->n && j + dj + k < b->n) continue;
+                if ((i || j) && (!loop_only(a, i, di, b, j) || !loop_only(b, j, dj, a, i))) continue;   // the captures start at different points
+                i += di; j += dj; found = 1; steps++;
+            }
+        if (found) continue;
+        printf("first difference outside wait loops: reference event %zu, candidate event %zu (%zu loop phase differences before)\n", i, j, steps);
+        for (size_t k = i > (size_t)context ? i - (size_t)context : 0; k < i; k++) show_ev("both  ", &a->e[k]);
+        for (size_t k = 0; k <= (size_t)context; k++) {
+            if (i + k < a->n) show_ev("ref   ", &a->e[i + k]);
+            if (j + k < b->n) show_ev("cand  ", &b->e[j + k]);
+        }
+        return 1;
+    }
+    printf("same code outside wait loops (%zu loop phase differences; %zu reference and %zu candidate events left at the end)\n",
+           steps, a->n - i, b->n - j);
+    return 0;
+}
+
 static int same(const Ev *x, const Ev *y) { return !strcmp(x->unit, y->unit) && x->addr == y->addr && !strcmp(x->value, y->value); }
 static long delta_of(const Ev *x, const Ev *y) { return (y->frame - x->frame) * 262 * 1364 + (y->line - x->line) * 1364 + y->clock - x->clock; }
 
@@ -129,7 +200,7 @@ static int final_words(const Evs *a, const Evs *b, long context) {
 
 int dp_desync_first(int argc, char **argv) {
     const char *ref = NULL, *cand = NULL;
-    int kinds = 0; long first = 1, last = 0xffffffffL, tol = -1, context = 3, drift = 0, drift_min = 2; int common = 0, finalw = 0;
+    int kinds = 0; long first = 1, last = 0xffffffffL, tol = -1, context = 3, drift = 0, drift_min = 2; int common = 0, finalw = 0, loops = 0;
     for (int i = 0; i < argc; i++) {
         const char *a = argv[i];
         if (!strcmp(a, "--unit") && i + 1 < argc) { int b = unit_bit(argv[++i]); if (!b) { fprintf(stderr, "desync first: --unit write|read|cpu\n"); return 2; } kinds |= b; }
@@ -138,6 +209,7 @@ int dp_desync_first(int argc, char **argv) {
         else if (!strcmp(a, "--time-tolerance") && i + 1 < argc) tol = atol(argv[++i]);
         else if (!strcmp(a, "--common-only")) common = 1;
         else if (!strcmp(a, "--final-words")) finalw = 1;
+        else if (!strcmp(a, "--loops")) loops = 1;
         else if (!strcmp(a, "--addr-range") && i + 1 < argc) { if (sscanf(argv[++i], "%x:%x", &g_alo, &g_ahi) != 2) { fprintf(stderr, "desync first: --addr-range LO:HI (hex)\n"); return 2; } }
         else if (!strcmp(a, "--context") && i + 1 < argc) context = atol(argv[++i]);
         else if (!strcmp(a, "--drift") && i + 1 < argc) drift = atol(argv[++i]);
@@ -146,10 +218,15 @@ int dp_desync_first(int argc, char **argv) {
         else if (a[0] != '-' && !cand) cand = a;
         else { fprintf(stderr, "desync first: unknown option %s\n", a); return 2; }
     }
-    if (!ref || !cand) { fprintf(stderr, "usage: desync first REF.tsv CAND.tsv [--unit write|read|cpu]... [--first-frame N] [--last-frame N] [--time-tolerance N] [--common-only] [--addr-range LO:HI] [--final-words] [--context N] [--drift N] [--drift-min N]\n"); return 2; }
+    if (!ref || !cand) { fprintf(stderr, "usage: desync first REF.tsv CAND.tsv [--unit write|read|cpu]... [--first-frame N] [--last-frame N] [--time-tolerance N] [--common-only] [--addr-range LO:HI] [--final-words] [--loops] [--context N] [--drift N] [--drift-min N]\n"); return 2; }
     if (!kinds) kinds = 1;
     Evs a = {0}, b = {0};
     if (!load_ev(ref, kinds, first, last, &a) || !load_ev(cand, kinds, first, last, &b)) return 2;
+    if (loops) {
+        fold_loops(&a); fold_loops(&b);
+        printf("%zu reference / %zu candidate events with wait loops folded\n", a.n, b.n);
+        int rc = loop_compare(&a, &b, context, drift, drift_min); free(a.e); free(b.e); return rc;
+    }
     if (finalw) { int rc = final_words(&a, &b, context); return rc; }
     if (common) {
         uint32_t *sa = malloc((a.n + 1) * sizeof *sa), *sb = malloc((b.n + 1) * sizeof *sb);

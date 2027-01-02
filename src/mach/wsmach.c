@@ -76,6 +76,10 @@ DpWs *dp_ws_open(const uint8_t *data, size_t size) {
         return NULL;
     }
     d->ws.bizhawk_timing = true;
+    {   // DP_WS_LEGACY_CYGNE=1: the core of BizHawk releases before 2.5 (compat profile)
+        const char *legacy = getenv("DP_WS_LEGACY_CYGNE");
+        d->ws.bizhawk_legacy = legacy && atoi(legacy);
+    }
     d->ws.line = WS_HEIGHT + 1;
     memcpy(d->ws.ram + 0x75ac, "A_C1n_c1", 8);
     ws_boot_bizhawk(&d->ws);
@@ -107,15 +111,39 @@ void dp_ws_close(DpWs *d) {
     free(d->rom_copy);
     free(d->sram);
     free(d->audio);
+    free(d->picture);
     free(d);
 }
 
 // ---- execution ----------------------------------------------------------------
 
-int dp_ws_step(DpWs *d) {
-    return ws_step_with_video(&d->ws, NULL, d) == WS_STEP_OK;
+// Lines drawn as the video reaches them, so that mid-frame register changes show in the picture;
+// armed by the first dp_ws_render, as exploration has no use for it.
+static void sink_line(void *ctx, const Ws *ws, unsigned line) {
+    DpWs *d = ctx;
+    ws_render_line_rgb(ws, line, d->picture + line * WS_WIDTH);
+    d->picture_frame[line] = ws->frames + 1;
 }
 
+int dp_ws_step(DpWs *d) {
+    return ws_step_with_video(&d->ws, d->picture ? sink_line : NULL, d) == WS_STEP_OK;
+}
+
+uint32_t dp_ws_trace_clock(const DpWs *d) {   // a frame is counted when line 144 ends: line 145 is its first
+    const Ws *ws = &d->ws;
+    const unsigned lines = ws->display[0x16] < WS_HEIGHT ? WS_HEIGHT + 1u : ws->display[0x16] + 1u;
+    const unsigned count = ws_legacy_cygne(ws) ? 159u : lines;
+    return ((ws->line + count - (WS_HEIGHT + 1u)) % count) * 256u + ws->line_clock;
+}
+
+int dp_ws_executes(const DpWs *d) {   // the interrupt tests of the runtime's step, in its order
+    const Ws *ws = &d->ws;
+    const int pending = (ws->irq_pending & ws->irq_enable) != 0;
+    const int irq_shadow = ws->irq_shadow && !ws->bizhawk_timing, stack_shadow = ws->stack_shadow && !ws->bizhawk_timing;
+    if (ws->nmi_pending && !stack_shadow) return 0;
+    if (pending && !irq_shadow && !stack_shadow && (ws->flags & 0x200)) return 0;
+    return !ws->halted || pending;
+}
 uint32_t dp_ws_pc(DpWs *d) { return ws_address(d->ws.cs, d->ws.ip); }
 
 void dp_ws_set_pc(DpWs *d, uint32_t pc) {
@@ -164,6 +192,7 @@ void dp_ws_load(DpWs *d, const uint8_t *buf) {
 #undef SIZE
 #undef SAVE
 #undef RESTORE
+    memset(d->picture_frame, 0, sizeof d->picture_frame);   // the drawn lines belong to the left timeline
 }
 
 #define FNV_AT(h, at, n) { const uint8_t *q = (const uint8_t *)&d->ws + (at); \
@@ -283,6 +312,13 @@ int dp_ws_get_regs(DpWs *d, DpRegState *out) {
 
 void dp_ws_set_input(DpWs *d, uint32_t mask) {
     uint16_t keys = 0;
+    // A movie word (BizHawk Cygne): the console starts turned when the cartridge header asks for the vertical layout,
+    // Rotate toggles it, and a turned console reads the second set of buttons.
+    if (mask & DP_IN_BOTH_PADS) {
+        const WsRom *rom = &d->ws.rom;
+        const unsigned vertical = rom->size >= 4 && (rom->read(rom->context, rom->size - 4) & 1);
+        if (vertical ^ !!(mask & DP_IN_TEST)) mask >>= DP_IN_PORT2;
+    }
     // the runtime's key word (Cygne layout, active-low reads): X1 0x010,
     // X2 0x020, X3 0x040, X4 0x080, Y1 0x100, Y2 0x200, Y3 0x400, Y4 0x800,
     // Start 0x002, A 0x004, B 0x008
@@ -313,14 +349,17 @@ uint64_t dp_ws_frame(DpWs *d) {
 int dp_ws_render(DpWs *d, uint32_t *argb, unsigned cap, int *w, int *h) {
     if (cap < (unsigned)(WS_LINEAR_W * WS_LINEAR_H)) return 0;
     for (unsigned line = 0; line < WS_LINEAR_H; line++) {
-        uint16_t row[WS_WIDTH];
-        ws_render_line_rgb(&d->ws, line, row);
+        uint16_t end[WS_WIDTH];
+        const uint16_t *row = end;
+        if (d->picture && d->picture_frame[line] == d->ws.frames) row = d->picture + line * WS_WIDTH;
+        else ws_render_line_rgb(&d->ws, line, end);   // not drawn this frame: from the present state
         for (unsigned x = 0; x < WS_LINEAR_W; x++) {
             unsigned r = (row[x] >> 8) & 15, g = (row[x] >> 4) & 15, b = row[x] & 15;
             argb[line * WS_LINEAR_W + x] = 0xFF000000u | (r * 17 << 16) | (g * 17 << 8) | b * 17;
         }
     }
     *w = WS_LINEAR_W; *h = WS_LINEAR_H;
+    if (!d->picture) d->picture = calloc(WS_LINEAR_W * WS_LINEAR_H, sizeof *d->picture);
     return 1;
 }
 

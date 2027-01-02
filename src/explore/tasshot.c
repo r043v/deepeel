@@ -34,11 +34,16 @@ int dp_tasshot_finish(const char *path, const DpTasSummary *s) {
                  !memcmp(shots[nshots - 1].px, shots[nshots - 2].px, (size_t)shots[nshots - 1].w * shots[nshots - 1].h * 4);
     int blank = nshots && distinct(shots[nshots - 1].px, shots[nshots - 1].w * shots[nshots - 1].h) < 3;
     if (!nshots) { verdict = "NOT JUDGED: NO SCREEN"; why = "this machine exposes no screen to capture"; vc = 0xffe0b030u; }
+    else if (s->lost_frames) {
+        static char lost[220];
+        snprintf(lost, sizeof lost, "%u frames hold a button the machine never received (%s)", s->lost_frames, s->lost_names);
+        verdict = "DESYNC: INPUTS NOT REPLAYED"; why = lost; vc = 0xffe05050u;
+    }
     else if (s->stalled) { verdict = "DESYNC / STAGNATION"; why = "no new ROM byte for the stall window: the movie is desynced or idle"; vc = 0xffe05050u; }
     else if (s->end < s->frames) { verdict = "REPLAY CUT SHORT"; why = "the replay ended before the movie's last frame"; vc = 0xffe05050u; }
     else if (blank) { verdict = "SUSPECT: BLANK FINAL SCREEN"; why = "the movie reached its end but the last screen shows almost nothing"; vc = 0xffe0b030u; }
     else if (frozen) { verdict = "SUSPECT: FROZEN SCREEN"; why = "the last two key screens are identical (movie may be idle at the end, or stuck)"; vc = 0xffe0b030u; }
-    else { verdict = "OK"; why = "reached the last frame, screens change, ROM coverage kept growing; sync against the source emulator is not proven"; vc = 0xff40d060u; }
+    else { verdict = "END REACHED, SYNC NOT VERIFIED"; why = "screens change and ROM coverage kept growing, which a desynchronized replay also does: compare with `deepeel desync`"; vc = 0xffe0b030u; }
     char l[400];
     snprintf(l, sizeof l, "%s", s->name ? s->name : "movie"); dp_canvas_text(c, 12, 6, l, 2, 0xffffffffu);
     snprintf(l, sizeof l, "frames %u (replayed to %llu)  source emulator: %s  rom: %s", s->frames, (unsigned long long)s->end, s->emu && *s->emu ? s->emu : "unresolved (deepeel tasdb sync)", s->rom ? s->rom : "?");
