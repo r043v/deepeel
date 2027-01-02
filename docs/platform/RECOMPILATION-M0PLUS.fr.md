@@ -13,9 +13,11 @@ Pokitto (`lpc11u68.c`) ont écran, son, carte SD, mémoire non volatile et DMA, 
 les sources gm0 ([détail](#cartes-meta-et-pokitto-complétées-28-décembre-2026)). La visionneuse gm0 et les
 usages externes restent : voir ce qui manque encore.
 
-**Prochaine action (31 décembre) : étape 5**, le mode portage. Les étapes 1 à 4 sont faites, avec les réserves
-notées à chacune. Cette page tient lieu de plan ; actualiser à chaque reprise la prochaine action, les révisions,
-commandes, résultats et écarts par carte.
+**Prochaine action (2 janvier 2027) : étape 5**, suite. Le mode portage META existe et finit le TAS de Celeste
+(voir « Mode portage » en fin de page). Restent : comparer le son (`deepeel desync audible`), détecter un code réécrit
+en flash, réduire le coût des attentes (`m0_micros`), puis Pokitto et AKA. Les étapes 1 à 4 sont faites, avec les
+réserves notées à chacune. Cette page tient lieu de plan ; actualiser à chaque reprise la prochaine action, les
+révisions, commandes, résultats et écarts par carte.
 
 Suivre le [modèle fidèle](../RECOMPILATION-MODELE-SATURN.fr.md), conservé derrière une option,
 puis le [portage natif](../RECOMPILATION-PORTAGE.fr.md), cible finale. Respecter la
@@ -392,7 +394,40 @@ Performance sur ce banc, 600 trames (10 s de jeu), `perf stat -r 3`, Release san
 |---|---:|---:|---:|---:|
 | `--interp` | 78,32 G | 270 | 6,10 s | 1,6 × le temps réel |
 | fidèle (traduit) | 11,10 G | 38 | 1,44 s | 7 × le temps réel |
-| portage | — | — | — | n'existe pas encore |
+| portage | 2,56 G | — | 0,32 s | 31 × le temps réel |
 
 La ligne « fidèle » saute les attentes (30,7 M cycles sur 482 M). Avant la correction du 2 janvier (copie de toute
 la machine à chaque lecture d'ICSR) : 91,9 G et 28,1 G.
+
+### Mode portage (2 janvier 2027, m0boy `8b39d502`)
+
+Projet META sur PC, option `--port` : une fonction C par fonction du firmware, registres en locales, appels C
+directs, aucun comptage de cycles ; le temps avance aux accès matériels et aux attentes reconnues. Le code non
+couvert passe par l'interpréteur.
+
+```
+m0recomp firmware.bin --system meta --target pc --coverage F.cov -o P   # F.cov : m0_headless --interp --profile F
+cmake -S P -B B -DM0BOY_LTO=OFF && cmake --build B -j2 --target m0_headless m0_firmware_pc
+B/m0_headless --frames N [--port]
+```
+
+Preuve : cartouche de test `celeste_tas.p8` (film intégré, hors dépôt), 16 000 trames (267 s), couverture relevée
+sur les mêmes 16 000 trames. Fidèle : empreintes identiques à `--interp` (`run_hash=1ba232c7`). Portage : même fin de
+partie, sommet en 00:01:34 avec 0 mort (`run_hash=0f7b26ea`, différent par construction : particules et animations
+décalées). Machine chargée, durées indicatives :
+
+| Mode | Instructions hôte (16 000 trames) | Durée | Vitesse |
+|---|---:|---:|---:|
+| fidèle | 266,3 G | 37,6 s | 7 × |
+| portage | 76,4 G | 10,6 s | 25 × |
+
+Partie jouée au clavier scripté, 1 800 trames, couverture complète : `--interp` 236,0 G (33,6 s), fidèle 31,0 G
+(6,4 s), portage 7,9 G (1,6 s).
+
+Profil du portage sur le TAS : `fnv` (empreintes du banc) 11 %, `m0_micros` (attente de trame) 11 %, lectures
+machine lentes ensuite ; aucun interpréteur.
+
+Écarts : son non comparé ; les appels directs ignorent `m0_flash_dirty` ; pas de portage pour Pokitto, AKA ni le
+mode générique de deepeel ; ctest m0plus non relancés depuis le correctif `pop {pc}` du 2 janvier. Signalé par le
+propriétaire : la fenêtre a ramé sur machine chargée (charge 20 à 25 pour 16 cœurs) ; mesuré à environ 56 images
+par seconde au lieu de 59,7 avec le vrai son, cause non établie.
