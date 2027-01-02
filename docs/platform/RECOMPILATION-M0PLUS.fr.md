@@ -483,6 +483,10 @@ fidèle (3,34 s). Le compteur `fallback_budget` du portage comptait aussi les ad
 firmware n'est pas calé sur le temps réel. Sur 1 200 trames, 11 M instructions restent interprétées faute de
 couverture. Son et jouabilité non essayés.
 
+**Son comparé** (2 janvier 2027, même firmware et mêmes binaires, 2 400 trames, sans entrée, `--wav`, PCM 8 bits à
+22 050 Hz) : les niveaux par tranche de 4 s du portage suivent le fidèle à moins de 0,4 près ; les enveloppes par trame
+corrèlent à 0,983 avec deux trames d'avance pour le portage. Le son n'a pas été écouté ; jouabilité non essayée.
+
 **Couverture jouée** (2 janvier 2027) : `m0_native_pc --profile F.cov` (interpréteur, comme le banc META) écrit les
 instructions de flash exécutées ; `m0recomp … --coverage exploration.cov --coverage F.cov` les réunit. Sur 2 400
 trames : instructions inconnues du portage 32 M → 0, durée 4,86 s → 3,45 s ; le fidèle reste identique à `--interp`.
