@@ -1637,3 +1637,23 @@ Les six firmwares Celeste (rapide et précis de `p8c`, puis `p8n`, le projet pr�
 Flashé : `celeste` par `p8n` (219 140 octets, vérification réussie). L'écran titre puis le premier niveau (boutons envoyés par `meta-usb.py press`) se dessinent correctement ; `p8_frames` avance de 1214 images en 40,48 s sur le titre (29,99 images par seconde) puis de 912 en 30,40 s en jeu (30,00) ; aucune faute enregistrée.
 
 Écart au budget de F6 : `p8n` ajoute 6912 et 8264 octets de flash à `p8c` rapide sans gain justifié. Le pic de `Val`, le pic après collecte et le nombre de collectes ne sont pas mesurés. La taille revient à F6e.
+
+<a id="f6e"></a>
+## 2 janvier 2027 — F6e, lectures de champs hors ligne sur META
+
+Sur les 131 Ko de code que `p8n` génère pour `celeste`, environ 45 Ko sont la lecture de champ (`p8_gets_i`) recopiée à chacun de ses 638 sites. Sur Cortex-M0+, le code généré en fait désormais un appel ; `-DP8_INLINE_FIELDS` remet les copies. Le bureau ne change pas.
+
+Mesures sur META, Celeste en jeu sans plafond d'images (`sg_menu_fast` mis à 1 par `meta-usb.py write`, `p8_frames` lu à 20 s d'intervalle, firmware flashé à chaque fois, aucune faute) :
+
+| `celeste` | Flash (octets) | Images par seconde |
+| --- | --- | --- |
+| `p8c` rapide | 212 228 | 45,21 |
+| `p8n`, lectures recopiées | 219 140 | 45,40 |
+| `p8n`, recopiées dans les boucles seulement | 203 796 | 43,62 |
+| `p8n`, hors ligne (retenu) | 174 576 | 43,63 |
+
+`celeste_practice_mod` : 193 516 octets contre 229 616 pour `p8c` rapide (237 880 avant), RAM statique inchangée (30 416 et 30 608).
+
+Décision : hors ligne. La flash repasse 37,6 et 36,1 Ko sous `p8c` rapide ; le coût est de 3,5 % d'images par seconde sur `p8c` rapide, avec encore 45 % de marge sur les 30 images par seconde du jeu. Le tri par les boucles est abandonné : les lectures chaudes de Celeste sont dans les méthodes des objets, il perdait autant pour ne gagner que 15 Ko. La console garde le firmware `p8n` compact de `celeste`.
+
+Contrôle passé : scénario `semantics` et `celeste`, 0 différence sur bureau.
