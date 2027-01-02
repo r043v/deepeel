@@ -295,11 +295,49 @@ Les autres lectures gardent le chemin octet par octet, y compris au retour
   `test_ws_e2e.py build/bin/m0recomp` réussi, fenêtre PC comprise.
   `test_ws_random.py build/bin/m0recomp` réussi sur les six cartouches.
 
-**Reprise après l’étape 6.** Profiler le portage sur le film sans
+**Objectif de l’étape 7.** Profiler le portage sur le film sans
 empreintes, identifier les boucles et appels les plus coûteux avant le
 prochain shunt. Examiner les 479 480 passages sans entrée native et le
 coût des drapeaux aux sorties de blocs. Refaire le banc et les deux
 comparaisons desync après chaque lot.
+
+**Étape 7 — profil du film et rendu mono, 2 janvier 2027.** Bases
+m0boy `19969d39`, deepeel `f6ed381b` (étape 6 publiée). Depuis
+`build/ws-opt6`, mêmes options de rejeu que ci-dessus, sans empreintes,
+`perf record -c 1000003 -e instructions:u -o film.data` puis
+`perf report -i film.data --stdio --no-children`. Sur 120 417 échantillons,
+`ws_render_line_rgb` représente 58,74 %, `audio_run` 6,84 %, `capture_line`
+4,17 %, la première région native `r_8` 2,88 %, `ws_gen_lookup` 1,85 %
+et `ws_interp_step` 1,40 %. Pas de boucle CPU dominante dans ce profil.
+
+- Dans `targets/wonderswan/runtime/ws_video.c`, chemin SSSE3 commun aux
+  deux modes, déballage des huit nuances une fois par ligne, résolution
+  de quatre palettes par mélange SIMD et spécialisation de la boucle mono
+  par couche. Aucun saut de ligne ou de trame. Test temporaire `bash pixels`
+  avec Clang et GCC, 100 000 lignes RGB pseudo-aléatoires par compilateur
+  (tous modes vidéo, fenêtres et sprites), identiques à la version précédente.
+- Reliaison de l’hôte Clang sans LTO de l’étape 6 en remplaçant seulement
+  l’objet vidéo (`port7/build/proof_host`). Même commande perf stat,
+  **105 339 890 294** instructions hôte contre 120 418 901 856 (−12,52 %).
+  Rejeu avec `--pad-reads port7.read --pad-ram port7.ram` puis
+  `bash compare port7`. Les deux comparaisons desync donnent 234 919
+  concordances sans orphelin. Image `3d212151`, état portage
+  `29b96fa95649ee5d`, 78 306 trames complètes.
+- Sonde temporaire `probe.c` dans le répartiteur, compteur par adresse
+  linéaire avant chaque repli `WS_WHY_NO_ENTRY`. Les 479 480 passages
+  sont entièrement expliqués. Dans le segment 4000, MOVSB à 087B
+  (308 358) et 08DB (92 672), HLT à 0037 (78 306), STOSW à 2513 (144).
+  Ces quatre sites figurent dans `movie.cov`. L’émetteur réserve le
+  chemin natif des chaînes à celles avec répétition (`memory_rep`).
+- Mêmes commandes de test qu’à l’étape 6 avec le répertoire de banc `bench7`.
+  `ws_port` stable à 21,11, `test_ws_random.py` réussi sur les six cartouches
+  et `test_ws_e2e.py` réussi, fenêtre PC comprise.
+
+**Reprise après l’étape 7.** Traduire MOVS et STOS sans REP en portage,
+avec les deux largeurs, DF, remplacement du segment source et bouclage
+16 bits des index. Garder HLT comme attente. Vérifier la baisse des
+replis, le coût total du film, le banc et les deux flux desync. Contrôler
+en particulier le temps périphérique que faisait passer l’interpréteur.
 
 **Critère de sortie.** Sur les 78 461 trames, même suite d'états de RAM aux points de synchro choisis (image logique du
 jeu, pas numéro de trame) entre fidèle et portage, prouvée par `deepeel desync`. Toute divergence se traque avec
