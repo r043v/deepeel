@@ -515,10 +515,32 @@ Avec `--pad-reads port15.5.read --pad-ram port15.5.ram`, `bash compare port15.5`
 confirme par desync 234 919 lectures et autant d’empreintes RAM identiques
 au fidèle, sans orphelin.
 
-**Reprise après l’étape 15.** Compter les entrées de carte identiques
-consécutives dans la boucle monochrome. Si elles sont fréquentes, tester
-la réutilisation de la rangée précédente en conservant la composition
-sur le fond propre à chaque position. Refaire les sondes et les timelines.
+**Étape 16 — répétitions horizontales, 2 janvier 2027.** Bases m0boy
+`6554f071` et deepeel `5bc03766`. Dans `build/ws-opt6`, `bash testCount16`
+relève sur 3199M 302 905 104 répétitions parmi 609 753 600 entrées
+monochromes entières (49,68 %), dont 108 039 692 à palette opaque.
+
+Sans compteurs ni sortie audio, garder les indices décodés (`bash test16`)
+coûte 84,94 milliards d’instructions hôte. Deux boucles de parcours par
+séries (`test16b`, `test16c`) donnent 84,40 puis 83,70 milliards.
+Variante retenue, `bash test16d` recompile la vidéo et refait le lien avec
+port10 et l’audio port11. La boucle mémorise uniquement l’attribut précédent,
+copie les huit pixels opaques ou ignore une répétition vide. Une rangée
+visible à palette transparente invalide la mémorisation pour recomposer
+le fond suivant. Le total `instructions:u` passe de 84 666 693 899 à
+81 529 703 274 (−3,71 %), empreintes finales `3d212151` et `365c15c85c0c6fd0`.
+
+Sous GCC et Clang, les scripts locaux `pixels16d`, `edge16d`, `blank16d`
+et `repeat16d` confirment chacun 100 000 lignes RGB identiques à port15
+par compilateur, y compris les motifs répétés sur fonds variables.
+Avec `--pad-reads port16d.5.read --pad-ram port16d.5.ram`, `bash compare port16d.5`
+confirme par desync 234 919 lectures et autant d’empreintes RAM identiques
+au fidèle, sans orphelin.
+
+**Reprise après l’étape 16.** Reprofiler port16d sans compteurs et comparer
+le poids du rendu à celui de la capture de ligne. Reconstruire m0recomp
+et régénérer le projet complet pour contrôler les gains cumulés et les
+deux timelines avec les sources intégrées.
 
 **Critère de sortie.** Sur les 78 461 trames, même suite d'états de RAM aux points de synchro choisis (image logique du
 jeu, pas numéro de trame) entre fidèle et portage, prouvée par `deepeel desync`. Toute divergence se traque avec
