@@ -7,8 +7,8 @@ const DpPlatInfo dp_info_dos = {
     .cli = { "dos", "explore" },
     .exts = " .exe .com ",
     .infer_exts = " .exe .com ",
-    // m0boy has a DOS runtime but no x86 recompiler: no native system
-    .native_system = NULL,
+    .native_system = "dos",
+    .scout = DP_SCOUT_EARLY,
     .boot = 1,
     // static closure walks the relocated program through the machine view (the live loader knows the MZ/COM
     // addresses); speculative disassembly and guessing stay off

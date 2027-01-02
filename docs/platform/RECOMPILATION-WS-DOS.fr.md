@@ -576,3 +576,27 @@ ne connaît pas : le listing est alors omis.
 programme remplace l'un des deux et laisse les interruptions ouvertes, le noyau fait une fourche avec IRQ0 prise, comme
 pour les autres sources d'interruption ; le chemin naturel ne reçoit aucun tick et ne change pas. `core_dos` : un COM
 qui détourne `INT 1Ch` et attend un tick, dont le gestionnaire n'est couvert que par cette fourche.
+
+## Étape 1bis, DOS : natif en campagne — 2 janvier 2027
+
+Le profil DOS pose `.native_system = "dos"` et `.scout = DP_SCOUT_EARLY` : la campagne construit le programme
+traduit et le fait jouer comme éclaireur. La machine DOS de l’explorateur n’a ni trames ni manette, elle ne garde
+donc **aucun instantané** : l’éclaireur repart de la mise sous tension, avec d’autres touches à chaque passage
+(1 800 trames, une trame valant une trame VGA en instructions). Les codes clavier envoyés sont Espace, Ctrl, Y,
+Entrée et les flèches ; le programme doit avoir détourné `INT 9` (ou lire le clavier par les services). Les têtes
+interprétées reviennent en couverture v1, fusionnée dans `<programme>.partial.cov` par la construction suivante.
+
+Test `dos_scout` (`tests/dos_scout.py`, COM synthétique) : 11 têtes retirées de la couverture sont rapportées ; après
+reconstruction seule la tête de l’`IRET` (que le traducteur DOS laisse à l’interpréteur) revient. Non mesuré :
+l’apport sur un vrai programme.
+
+```sh
+ctest --test-dir build -j1 --output-on-failure -R '^dos_scout$'
+```
+
+## Étape 2, cas DOS manquants — 2 janvier 2027
+
+`test_dos_real.py` (m0boy) ajoute les deux cas de l’étape 2 que `dos_real_random` (préfixes, alias CS:IP, `REP`,
+`LOOP`, code réécrit) n’avait pas : un `REP MOVSW` coupé par IRQ0 (le gestionnaire relève un `CX` non nul au milieu
+du transfert) et une exécution qui dépasse la fin d’un segment de 64 Kio, entre deux instructions puis au milieu
+d’une. Natif égal à `--interp` (résumé et RAM) à onze budgets de pas ; aucun défaut trouvé.

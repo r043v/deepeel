@@ -317,8 +317,8 @@ static int cmd_native_replay(int argc, char **argv) {
     return rc;
 }
 
-// DOS has no x86 recompiler yet: its native chain is a host that embeds the same DOS machine the explorer runs.
-// The host and the program are packed together, so the release directory is a runnable native application.
+// The fallback of the DOS native chain, when the program cannot be recompiled: a host that embeds the same DOS machine
+// the explorer runs.  The host and the program are packed together, so the release directory is runnable.
 static const char *dos_host_path(void) {
     const char *env = getenv("DEEPEEL_DOS_HOST");
     if (env && *env) return env;
