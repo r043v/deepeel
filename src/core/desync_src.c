@@ -182,7 +182,7 @@ long dp_bizhawk_write_saturn_masks(const char *movie_path, const char *masks, lo
 // shift: oracle capture index = deepeel frame + shift (a deepeel frame before the first capture repeats the first, the power-on state)
 static uint32_t g_wram_cap;   // Game Boy (DMG): GBHawk exposes the 32 KiB CGB bank set, deepeel compares the 8 KiB DMG WRAM
 static int dsy_window(const char *in, const char *out, long from, long to, long shift) {
-    DsyReader r; if (!dsy_open(&r, in, 1)) FAILF("cannot open %s", in);
+    DsyReader r; if (!dsy_open(&r, in, 0)) FAILF("cannot open %s", in);
     DpDsyWriter w; if (!dp_dsy_open_ex(&w, out, 1, 1)) { dsy_close(&r); FAILF("cannot create %s", out); }
     long written = 0; int first = 1, rc;
     DsyRec rec;

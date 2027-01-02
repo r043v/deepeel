@@ -3589,3 +3589,10 @@ autre compilateur refusé.
 `desync ingest --raw NOM:TAILLE` lit un dump sans en-tête (trames de taille fixe, voir `DESYNC.fr.md`). `desync timeline
 --shift -N` ne trouvait plus aucune paire quand le candidat commençait à la trame 0 (débordement non signé) : les trames
 sans vis-à-vis sont maintenant sautées. Les deux manques sont venus du jugement d'un film Mega Drive contre Gens.
+
+## 2027-01-02 — `desync bizhawk-reference` : la fenêtre de référence s'écrit à nouveau
+
+`bizhawk-reference` capturait le film avec BizHawk puis échouait toujours à la dernière étape (`expected an aligned
+capture`) : la conversion exigeait une capture brute marquée « alignée », que l'ingestion ne marque pas. La conversion lit
+désormais la capture brute sans cette exigence et écrit la référence alignée, comme auparavant. Essayé sur Ristar (film
+BizHawk TASVideos 3204M, 1500 trames).
