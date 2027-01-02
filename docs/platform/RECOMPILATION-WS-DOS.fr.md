@@ -7,9 +7,9 @@ action. L'ordre proposé ici est interne au chantier WS/DOS.
 
 ## Prochaine action WS : rejouer le film 3199M en portage — 2 janvier 2027
 
-**État** (m0boy `302b3eb2`, memscan `edd071a7`). Le film se rejoue en mode fidèle, interprété comme natif
-(« Film WonderSwan de référence » et « Étape 3 » ci-dessous). Il ne se rejoue pas en `--ws-port`, et c'est le seul
-point ouvert de la synchro WS. La règle du propriétaire vaut pour le portage : le TAS doit se rejouer, film inchangé ;
+**État** (m0boy `fbdbd935`, memscan `b05001b0`). Le film se rejoue en mode fidèle, interprété comme natif
+(« Film WonderSwan de référence » et « Étape 5 » ci-dessous). En `--ws-port` avec le relevé fidèle, les entrées sont
+désormais synchrones. Le repère IRQ est intégré à l’hôte instrumenté (étape 5). Les 234 919 empreintes RAM concordent avec le nouveau relevé. La règle du propriétaire vaut pour le portage : le TAS doit se rejouer, film inchangé ;
 une désynchro est un défaut du mode.
 
 **Cause établie.** Le portage ne compte aucun cycle. Les trames en retard du jeu disparaissent, alors que le film donne
@@ -17,10 +17,249 @@ ses entrées par trame : elles se décalent.
 
 **Contrainte.** Le portage reste sans comptage de cycles ([modèle de portage](../RECOMPILATION-PORTAGE.fr.md)).
 
-**Piste non essayée.** Présenter les entrées au rythme des lectures de la manette (port `$B5`) : relever en mode fidèle
-quelle trame du film sert chaque lecture, ou chaque VBlank traité par le jeu, puis servir cette suite au portage. Le
-film reste la source ; le relevé est produit par la machine et ne se retouche pas à la main. À vérifier d'abord : le jeu
-lit-il la manette un nombre stable de fois par image logique, hors trames en retard ?
+**Étape 1 — cadence de la manette, 2 janvier 2027.** Publication confirmée par
+`build/deepeel tasdb emu "$D"/rom/*.ws 78461` avec `D=/run/media/m/Windows/nights/build/agent7-ws`.
+Sonde temporaire dans `/tmp/ws3199poll` sur l’interpréteur de m0boy (`ws_host.c` avec
+`ws_boot_bizhawk`, `bizhawk_legacy=true`, `WS_ENABLE_BIZHAWK_TIMING=1`). Entrées du BK2
+de `build/tasdb/movies/1776/3199M`, bascule P1/P2 sur front de Rotate. Relevé de
+`ws.frames + 1` et du sélecteur aux écritures et lectures de `$B5` dans `ws.c`.
+
+```sh
+cd /tmp/ws3199poll
+./latch "$D"/rom/*.ws both.pgm 78461 --color --bizhawk-timing --input keys >events
+python3 measure.py
+```
+
+Les deux passages fidèles (lectures seules puis écritures et lectures) donnent exactement
+les mêmes 234 919 lectures sur 78 461 trames. On observe 78 306 triplets `$40, $20, $10`
+puis une lecture `$40`. 78 083 triplets chevauchent deux trames. Le motif est stable,
+mais cela ne démontre pas qu’un triplet correspond à une image logique.
+
+**La trame à retenir est celle de l’écriture.** Le profil BizHawk mémorise les touches
+à la sélection de la rangée. Pour 77 357 lectures, la trame a changé depuis l’écriture.
+Dans 5 279 cas, utiliser les touches de la trame de lecture changerait les bits de la
+rangée sélectionnée. Sur 234 921 écritures, la première vient de l’amorçage et la dernière
+(`$20`) reste sans lecture à la fin du film (`4000:0261`). Il reste donc 234 920 écritures
+à servir, dernière comprise. Aucun essai en portage ni verdict RAM à cette étape.
+
+**Étape 2 — rejeu sur les accès manette, 2 janvier 2027.** Hôte de bureau instrumenté de
+m0boy, sources modifiées sur `302b3eb2`. Après l’amorçage, `--pad-record` consigne chaque
+écriture et lecture de `$B5` (opération, trame du film à partir de 1, sélecteur), puis les
+deux totaux. Le relevé ne contient aucune touche. `--pad-replay` lit les touches dans
+`--input` à la trame indiquée pour chaque écriture, avant la mémorisation de la rangée,
+y compris pour un port constant. Il vérifie l’ordre, les sélecteurs et la fin du relevé.
+Aucune hypothèse de triplet. Le plafond de trames du portage est un garde-fou. Le dernier
+accès termine la capture. L’hôte rend la main au retour du pas natif, qui peut dépasser
+cet accès. Comparer les points capturés, pas le PC final.
+
+Commandes depuis `/tmp/ws3199poll` (hôtes générés par `build/bin/m0recomp --system ws ROM
+--target desktop --output-prefix proof` avec `--interp`, puis `--coverage movie.cov` et,
+pour `fast`, `--ws-port`). Même fichier `keys` qu’à l’étape 1, une valeur hexadécimale
+par trame. `--legacy-cygne` correspond au profil BizHawk 1.11.6 vérifié via TASVideos.
+Les captures brutes commencent à l’indice 0 dans desync.
+
+```sh
+M0_COVERAGE="$PWD/movie.cov" interp/build/proof_host --frames 78461 --legacy-cygne --input keys
+interp/build/proof_host --frames 78461 --legacy-cygne --input keys --pad-record sched --pad-reads ref.read --pad-ram ref.ram
+faithful/build/proof_host --frames 78461 --legacy-cygne --input keys --pad-record native.sched --pad-reads faithful.read --pad-ram faithful.ram
+fast/build/proof_host --frames 80000 --legacy-cygne --input keys --pad-replay sched --pad-reads fast.read --pad-ram fast.ram
+for m in ref faithful fast; do
+  deepeel desync ingest "$m.read" "$m.read.dsy" --raw wram:1 --aligned --first 0
+  deepeel desync ingest "$m.ram" "$m.ram.dsy" --raw wram:8 --aligned --first 0
+done
+for m in faithful fast; do
+  deepeel desync timeline ref.read.dsy "$m.read.dsy" --domain wram
+  deepeel desync timeline ref.ram.dsy "$m.ram.dsy" --domain wram
+done
+```
+
+`--pad-reads` enregistre l’octet lu. `--pad-ram` écrit à chaque lecture l’empreinte FNV-1a
+64 bits de toute la RAM (64 Kio), en petit-boutiste. Pour localiser un écart, ajouter
+`--pad-dump N fichier` (numéro de lecture à partir de **1**) aux deux commandes et comparer
+les deux RAM complètes avec `desync ingest --raw wram:65536 --aligned --first 0` puis
+`desync timeline`.
+
+**Résultats.** memscan `b05001b0`, m0boy `302b3eb2` + modifications WS locales
+(HEAD passé à `e0f8ea8d` pendant les mesures, sans changement WS). Reconstruire
+`m0recomp` et `deepeel` avant l’essai. Les exécutables du 31 décembre sont obsolètes
+(échecs sur les tests WS, option `ingest --raw` absente). Hôtes Clang sans LTO,
+26 287 instructions traduites pour le portage. Observations de l’outil :
+
+- Interpréteur et natif fidèle : 78 461 trames, même relevé, mêmes empreintes finales
+  d’image `3d212151` et d’état `c20d94dc3eeba10c`.
+- Portage : 78 306 trames achevées, 63 régions visitées. Les 234 920 écritures et
+  234 919 lectures sont consommées dans l’ordre. Les 234 919 valeurs lues concordent.
+  Même empreinte d’image finale. Aucun cycle ajouté.
+- Empreintes RAM : 3 écarts aux lectures 1 à 3, puis 234 916 concordances jusqu’au
+  dernier point. Les captures intégrales des lectures 1 à 4 confirment deux octets
+  différents aux trois premières (`$0DF6` = `00/07`, `$0DF8` = `2E/38`, fidèle/portage)
+  et aucun à la quatrième. Aucun octet masqué.
+- `CC=clang python3 ../m0boy/tests/test_ws_e2e.py build/bin/m0recomp` et
+  `test_ws_random.py` passent (six cartouches aléatoires). Test de rejeu sur cartouche
+  synthétique avec sélecteur incorrect et relevé tronqué. Banc
+  `python3 tests/bench_platforms.py --m0recomp build/bin/m0recomp --deepeel build/deepeel ws_port`
+  à 26,33 instructions hôte par instruction invitée (référence 26,44).
+
+**Reprise après compactage — pause en fin d’étape 2.** Modifications non commitées dans
+ce plan et dans `../m0boy` (`targets/wonderswan/host/ws_gen_host.c`, `runtime/ws.c`,
+`runtime/ws.h`, `runtime/ws_gen.h`, `tests/ws_fixture.py`, `tests/test_ws_e2e.py` et
+`docs/platform/ws/RECOMPILATION.fr.md`). Autres chantiers en cours dans les deux dépôts.
+Les hôtes, `keys`, `sched`, `native.sched` et les captures sont dans `/tmp/ws3199poll`
+(temporaire). Depuis ce dossier, `bash compare fast`, `bash compare faithful`, puis
+`bash snapshot` rejouent les contrôles avec le nouveau `build/deepeel`. Lire les bilans
+de timeline. Les erreurs « Permission denied » en fin de `fast.log` et `faithful.log`
+correspondent à une tentative pendant l’édition de liens. Comparaisons relancées après
+construction, résultats ci-dessus confirmés. Fidèle contre interpréteur : zéro écart sur
+les 234 919 lectures et empreintes RAM, aucun point orphelin. Les relevés sont identiques.
+Le BK2 reste dans `build/tasdb/movies/1776/3199M`, la ROM dans `$D/rom` (étape 1).
+
+**Étape 3 — diagnostic de l’IRQ de démarrage, 2 janvier 2027.** memscan
+`b05001b0`, m0boy `e0f8ea8d` avec les changements WS de l’étape 2. Sonde temporaire
+sur des copies des deux projets générés. Dans `/tmp/ws3199poll`, lancer
+`bash probe.sh` (Clang -O0), puis `bash format probe`. La sonde relève les accès CPU
+à $0DF6–$0DF9 dans les chemins directs de ws_gen.h et sur le bus de ws.c, avec
+CS:IP compacté sur 32 bits et les lectures de manette comme repères. Pour les accès
+du bus, IP est la valeur courante, qui peut déjà pointer sur le retour.
+`format` met les champs en minuscules pour `deepeel desync trace-cmp --align 2`,
+compare les écritures en remontant depuis la lecture 3 puis les lectures en avant
+depuis la lecture 1. Le premier écart de PC observé ($00A8/$00A7 pour une écriture
+identique de $0098) ne suffit pas à expliquer les valeurs restantes.
+Avec `bash watch.sh` puis `bash format watch` (Clang -O2), `desync trace-cmp`
+confirme les mêmes traces qu’en -O0 (76 événements fidèles, 74 en portage).
+
+| Adresse | Dernière écriture avant lecture 1 (fidèle / portage) | Première utilisation après lecture 3 |
+|---|---|---|
+| $0DF6 | $4000:00DF, PUSH AX, $0000 / $0007 | $4000:0158, POP AX |
+| $0DF8 | entrée en interruption, IP $002E / $0038 | $4000:0159, IRET |
+
+Aucun accès CPU à ces mots entre les lectures 1 et 3. **Les deux valeurs sont
+utilisées** avant la lecture 4. Le désassemblage (`deepeel ws dis "$D"/rom/*.ws
+0x140000 28`, puis $1400DF et $140158) explique la différence. En profil Cygne,
+`ws_interp_step` teste les IRQ sans délai après STI ($002D). Le fidèle prend
+l’interruption avant MOV AL,1. Le portage atteint les sorties $14 et $00, charge
+AX avec 7 et exécute HLT ($0037) avant l’interruption. Le retour reprend donc
+à deux endroits différents. Les 17 événements surveillés à partir de la lecture
+de $0DF9 par IRET concordent (`desync trace-cmp faithful.endtrace fast.endtrace
+--align 2`). Cela ne prouve pas l’identité de toutes les instructions.
+
+`bash snapshot` reconfirme les écarts aux points 1–3 et l’égalité au point 4.
+`bash compare fast` sur les captures intégrales existantes retrouve 234 919 valeurs
+identiques et trois écarts d’empreinte RAM, zéro point orphelin. Aucun masque,
+aucun correctif du moteur à cette étape.
+
+**Reprise après compactage — pause en fin d’étape 3.** Prochaine étape vérifiable :
+relever la source IRQ, le masque, les requêtes en attente et la ligne vidéo au STI
+et à l’entrée du gestionnaire dans les deux modes. Identifier l’événement qui manque
+au portage avant STI et tester une règle générique sans cycles, sans forcer une IRQ
+à chaque STI. Refaire les quatre captures puis le film complet sans masque.
+
+**Étape 4 — première IRQ, 2 janvier 2027.** memscan `b05001b0`, m0boy
+`fbdbd935`. Essais temporaires sur les sources générées de l’étape 2, sans
+modification du moteur dans le dépôt. Publication 3199 reconfirmée avec la
+commande TASVideos de l’étape 1. Depuis `/tmp/ws3199poll`, `bash test.sh`
+recompile uniquement `ws_cpu.c` et relie les objets optimisés des deux hôtes.
+`bash irq.sh` reproduit le constat avec les hôtes de sonde. Avec
+`dp=/home/m/dev/memscan/build/deepeel` :
+
+```sh
+"$dp" desync trace-cmp test{faithful,fast}.trace --align 1
+for m in faithful fast; do
+  (echo 'I fffffffe boot=1'
+   grep source test$m.trace | head -1 | sed -E 's/I (........)/I ffffffff pc=\1/') >$m.entry
+done
+"$dp" desync trace-cmp {faithful,fast}.entry --align 1
+```
+
+Le marqueur commun de départ sert à aligner les traces. À la sortie de STI
+($4000:002E), masque $40 des deux côtés. Le fidèle a franchi le VBlank
+(trame interne 1, ligne $98, requête $40). Le portage est encore en trame 0,
+ligne $91, sans requête. À la première IRQ, même source 6 et requête $40.
+Le fidèle empile $002E à la ligne $98, le portage $0038 à la ligne $90.
+Dans `ws_video_clock`, l’arrivée à la ligne 144 déclenche le VBlank et le
+compteur Cygne avance en quittant cette ligne. La ligne seule ne date donc
+pas l’événement.
+
+`bash trial.sh` teste d’abord l’attente jusqu’à la trame 1 avec le masque
+observé. `bash guided.sh` extrait ensuite du premier relevé `irq_shadow` de
+`testfaithful.trace` la trame, le masque et les requêtes actives. Au premier
+`irq_shadow`, si le masque concorde et que le portage est en retard, il laisse
+`ws_gen_port_wait` avancer les périphériques jusqu’à une requête attendue ou
+la trame cible (512 appels maximum). Aucun cycle invité compté, aucune IRQ
+injectée. Le prototype compile ces paramètres dans une copie temporaire de
+`ws_cpu.c`. Le premier `irq_shadow` correspond ici à STI. Ce repère peut aussi
+provenir d’une autre instruction sur une autre cartouche.
+
+**Résultat des deux essais.** Les quatre premières captures de 65 536 octets
+concordent intégralement. Sur le film entier, `bash compare guided` confirme
+avec `desync timeline` 234 919 lectures identiques et 234 919 empreintes RAM
+identiques, zéro point orphelin, sans masque. 234 920 écritures, 78 306 trames
+achevées, image finale `3d212151`. L’état global final `29b96fa95649ee5d`
+reste distinct de celui du fidèle. La preuve porte sur les points de lecture.
+
+**Reprise après compactage — pause en fin d’étape 4.** Intégrer le repère
+initial au relevé optionnel dans m0boy, avec vérification du contexte CPU,
+du masque et de l’arrivée effective de la requête. Prévoir un diagnostic si
+l’attente bornée échoue. Garder le fonctionnement sans relevé inchangé.
+Tester sur fixture avec et sans requête, puis régénérer les hôtes et refaire
+les quatre captures et le film complet. Ne pas reprendre les constantes de
+`trial.sh`. Le relevé `sched` actuel ne contient pas encore ce repère.
+
+**Étape 5 — intégration du repère IRQ, 2 janvier 2027.** memscan `b05001b0`,
+m0boy `fbdbd935` avec modifications locales. Sous `WS_INSTRUMENT`, le premier
+`irq_shadow` observé dans `ws_interp_step` appelle la sonde de l’hôte avant
+la décision d’interruption. Le relevé inclut désormais `I 1 4000002e 40 40`
+pour 3199M (trame interne, CS:IP, masque, requêtes actives). L’hôte contrôle
+l’adresse, le masque et les requêtes. En portage, il attend au plus 512 événements
+avec `ws_gen_port_wait`, au plus jusqu’à la fin de la trame indiquée, et s’arrête
+à la première requête active. La minuterie HBlank de la fixture audio peut
+déclencher dans la même trame. Une requête différente fait échouer le rejeu
+avec le diagnostic `pad IRQ`. Pas d’IRQ injectée ni de cycles CPU ajoutés.
+Les anciens relevés W/R/E restent lisibles sans correction de démarrage.
+
+Fichiers m0boy de cette étape : `targets/wonderswan/runtime/{ws.h,ws_cpu.c}`,
+`targets/wonderswan/host/ws_gen_host.c`, `tests/test_ws_e2e.py` et
+`docs/platform/ws/RECOMPILATION.fr.md`. Depuis memscan, après vérification
+TASVideos de l’étape 1, avec les fichiers de l’étape 2 :
+
+```sh
+P=/tmp/ws3199poll
+CC=clang CMAKE_BUILD_PARALLEL_LEVEL=5 python3 ../m0boy/tests/test_ws_e2e.py build/bin/m0recomp "$P/e2e5"
+for m in faithful fast; do bash "$P/generate5" "$m"; done
+cd "$P"
+bash run5 faithful   # écrit sched5
+bash run5 fast       # relit sched5
+bash snapshot
+fast/build/proof_host --frames 78461 --interp --pad-record interp5.sched --input keys --legacy-cygne --pad-reads interp5.read --pad-ram interp5.ram
+bash compare interp5
+cmp sched5 interp5.sched
+```
+
+**Critère de rejeu atteint avec relevé.** Les deux modes fidèles produisent le
+même relevé octet pour octet et le même état final `c20d94dc3eeba10c` en
+78 461 trames. Le portage consomme 234 920 écritures et 234 919 lectures
+en 78 306 trames achevées. Pour chaque mode, `deepeel desync timeline`
+contre la référence de l’étape 2 donne 234 919 octets lus et autant
+d’empreintes RAM concordants, zéro point orphelin. Les quatre captures
+intégrales initiales concordent aussi. Même image finale `3d212151`.
+État global du portage `29b96fa95649ee5d`, distinct comme à l’étape 4.
+Les résultats ne prouvent pas l’identité de la RAM entre les lectures.
+
+Non-régression validée : `test_ws_e2e.py` (fenêtre PC incluse, anciens
+relevés, absence de requête, VBlank, minuterie et rejets pour masque,
+adresse ou requête incompatibles), `CC=clang python3 ../m0boy/tests/test_ws_random.py build/bin/m0recomp`
+(six cartouches) et banc `ws_port` de l’étape 2 à 26,33 contre 26,44.
+Le premier essai de fixture demandait à tort un VBlank seul sur la cartouche
+audio avec minuterie active. Le test positif VBlank utilise désormais la
+cartouche mono sans minuterie. Le cas audio vérifie le rejet de cette attente.
+
+**Reprise après compactage — pause en fin d’étape 5.** Intégration m0boy
+commise dans `ad671480`. Utiliser `sched5` pour 3199M, car `sched`
+ne contient pas le repère. Le film reste inchangé. Le rejeu dépend du relevé
+fidèle et des touches extraites dans `keys`. Prochaine action proposée :
+rendre la preuve reproductible depuis le BK2 et la ROM avec une commande
+de validation qui résout la publication via TASVideos, régénère les entrées
+et le relevé, puis vérifie les deux flux avec desync sans dépendre de
+`/tmp/ws3199poll`.
 
 **Critère de sortie.** Sur les 78 461 trames, même suite d'états de RAM aux points de synchro choisis (image logique du
 jeu, pas numéro de trame) entre fidèle et portage, prouvée par `deepeel desync`. Toute divergence se traque avec
