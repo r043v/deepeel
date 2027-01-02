@@ -375,3 +375,12 @@ inchangé). **2 janvier 2027 : cette étape n'est pas bloquée.** Des firmwares 
 portage PICO-8 construit avec PlatformIO (`firmware.elf` et `firmware.bin`, dont Celeste). Le compilateur
 `arm-none-eabi` est celui de PlatformIO (`~/.platformio/packages/`), absent du `PATH`.
 
+### Banc réel : Celeste PICO-8 sur META (2 janvier 2027)
+
+`firmware.bin` construit par le portage PICO-8, recompilé avec sa couverture (12 029 entrées). Le code traduit
+divergeait de `--interp` à partir de la trame 73. `M0BOY_SYNC_LOG=F M0BOY_SYNC_FRAMES=70-73` sur les deux
+exécutions puis `deepeel desync syncpoints` : au `pop {…, pc}` d'un retour d'interruption (`0x5EBE`), la chaîne
+traduite continuait et prenait l'IRQ suivante environ 1 650 cycles trop tard. Corrigé dans l'émetteur META.
+Après correction, 600 trames identiques (`run_hash=a6200844`), 28,05 G instructions hôte contre 91,9 G
+interprétées. Le saut des attentes représente 30,7 M cycles. La prochaine mesure de l'étape 5 se fait sur ce banc.
+
