@@ -1856,5 +1856,5 @@ rien sur Evening Train Ride. La fusion n'en évite qu'une partie et avait donné
 
 Restes du banc : `Desert Drift` (pic 456 Ko) et `Super Oval` (710 Ko) dépassent 32 Ko et tournent avec le tas du PC ;
 sur Desert Drift le marquage du ramasse-miettes prend 38 % des instructions. `cstore`, `export` et `serial` manquent
-(cartouches de test seulement) ; `pcall`, `__tac08__` ne sont pas du PICO-8 visé ; `mousetest` échoue à l'image 74,
-non examiné ; `test_tline.p8` a une ligne `__gff__` hors format.
+(cartouches de test seulement) ; `pcall`, `__tac08__` ne sont pas du PICO-8 visé ; `mousetest` appelle à l'image 74 l'extension `__tac08__`
+(échec attendu) ; `test_tline.p8` a une ligne `__gff__` hors format.
