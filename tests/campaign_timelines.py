@@ -23,13 +23,19 @@ from gb_campaign import cartridge  # noqa: E402
 DEEPEEL = str(Path(ARGS[1]).resolve())
 
 
+# A safety net only: the campaign ends by itself once its work is done and the scout build has returned.
+# It must stay far above the build time of a loaded host (a parallel ctest), or the run is cut before
+# "native scout ready".
+TIME_LIMIT = 600
+
+
 def campaign(work, out, env, stop_at=None, options=()):
     """Run one campaign; SIGINT it when `stop_at` appears in its log."""
     log = work / f"{out}.log"
-    command = [DEEPEEL, str(work / "c.gb"), "--out", str(work / out), "--time", "40", *options]
+    command = [DEEPEEL, str(work / "c.gb"), "--out", str(work / out), "--time", str(TIME_LIMIT), *options]
     with log.open("w") as sink:
         child = subprocess.Popen(command, stdout=sink, stderr=subprocess.STDOUT, cwd=work, env=env)
-        deadline = time.monotonic() + 400
+        deadline = time.monotonic() + TIME_LIMIT + 60
         while stop_at and child.poll() is None and time.monotonic() < deadline:
             if stop_at in log.read_text(errors="replace"):
                 child.send_signal(signal.SIGINT)
