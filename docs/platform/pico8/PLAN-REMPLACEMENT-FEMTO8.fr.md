@@ -174,6 +174,10 @@ Vérifier l’inventaire de provenance de l’audit et les projets régénérés
 
 Budgets F6 mesurés : nombre de collectes égal à F0, pics Val sous F0 ; dans Practice, pic après collecte 7 112 o et marge de pile 640 o restent moins bons que le mode fast de F0 (6 444 et 808), comme avant ce travail.
 
+Après le bilan ([détail](JOURNAL.fr.md)) : globales écrites une fois en ROM, records raccourcis. Restent, sans cartouche qui
+les réclame aujourd'hui : les boucles de rejet de `p8c` (à mesurer avant de porter) et les variables C dans les
+cartouches à coroutines pour les valeurs non vivantes à travers une suspension.
+
 ## Risques
 
 - **Sémantique des nombres** : pliage de constantes et littéraux doivent arrondir comme aujourd'hui.

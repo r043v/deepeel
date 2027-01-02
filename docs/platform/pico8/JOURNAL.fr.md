@@ -1787,3 +1787,37 @@ rester dans le chargeur (`2341:004d`) ; `bossac -p /dev/ttyACM0 -R` la relance, 
 
 Les nombres prouvés sont tenus en `fix32_t` dans des variables C quand tous leurs usages le permettent, jamais dans les
 fonctions d'une cartouche à reprise ; ailleurs (tables, globales, cases de cadre) une valeur reste sur 8 octets.
+
+## 2 janvier 2027 — RAM : records, formatage, globales en ROM
+
+m0boy `9c1368b0`, `ae218dae`, `d6f81e57`.
+
+- Un record tient `[forme][méthodes][types n][bourrage][valeurs n]` : 4 octets de moins par record.
+- `tostr` formate lui-même : le firmware ne lie plus `snprintf`, donc plus `malloc`.
+- Une globale vit en ROM quand toute la cartouche ne l'écrit qu'une fois, avec une fonction sans upvalue ou un
+  littéral, dans le corps principal, sur tout chemin, hors boucle, et avant tout ce qui pourrait la lire (lecture du
+  nom ou appel autre qu'une primitive directe ; `setmetatable` et `run` comptent comme des appels). Aucune quand la
+  cartouche manipule `_ENV`. Le test e2e vérifie les cas qui doivent rester en RAM.
+- Retirés du runtime : `p8_scan_p`, `p8_forprep`, `p8_loop_span`, `p8_pure_eq`, que seul l'ancien compilateur appelait.
+
+| mesure | avant | après |
+|---|---:|---:|
+| TAS, configuration console : pic du tas | 11 452 o | 10 644 o |
+| Practice Mod, 3 000 images : pic du tas | 6 364 o | 5 956 o |
+| Celeste META : RAM statique (`.data` + `.bss`) | 30 544 o | 30 112 o |
+| Celeste META : flash | 172 472 o | 168 756 o |
+
+Écrans identiques (TAS `fab274f2`, Practice `a6b35e91`), `ctest -R pico8` réussi. Celeste META flashée : environ
+30 images/s, aucune faute enregistrée.
+
+Écartés : fermetures de 12 octets (aucune fermeture sur le tas au pic de Celeste, et une taille unique d'allocation
+évite la fragmentation) ; nœuds de 8 octets (clé et valeur de 32 bits occupent déjà les 8, il faut encore les types et
+le chaînage ; 360 o de nœuds au pic).
+
+État des spécialisations de `p8c` dans `p8n` : enregistrements, méthodes et primitives en ligne présents ; filtres de
+boucle sans effet mesuré sur Celeste ([F6a](#f6a1)) ; fusion des lectures portée puis retirée ([F6a](#f6a4)) ;
+**boucles de rejet non portées et non mesurées séparément** ; profil par site non porté (outil de mesure).
+
+Les cartouches à `coresume` ou `flip` gardent des valeurs boxées : c'est un choix d'implémentation (l'instantané d'une
+coroutine ne contient pas les variables C), pas une impossibilité. Seules les valeurs vivantes à travers un point de
+suspension l'exigent. Le gain serait en vitesse et en flash, pas en RAM, la pile de valeurs étant de taille fixe.
