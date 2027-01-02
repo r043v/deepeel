@@ -57,6 +57,7 @@ int main(int argc, char **argv) {
         free(image);
         return 1;
     }
+    dp_dos_count_iterations(m); // steps then line up with the translated host's in deepeel desync
     uint64_t ran = 0;
     if (!capture_every) capture_every = 1;
     DpDsyWriter writer;

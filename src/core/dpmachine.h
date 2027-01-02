@@ -642,6 +642,8 @@ DpMachine *dp_machine_dos(const uint8_t *image, size_t size, int com, const char
                           const uint8_t *extender, size_t extender_size);
 void dp_dos_stop_report(DpMachine *m);
 int dp_dos_can_step(DpMachine *m);
+// Comparisons only: a REP takes one step per iteration (the explorer runs it in one).
+void dp_dos_count_iterations(DpMachine *m);
 DpMachine *dp_machine_ws(void);
 void dp_machine_ws_source(DpMachine *m, const uint8_t *data, size_t size);
 const struct DpPlatformHooks *dp_machine_ws_hooks(void);   /* pad + IRQ-source probes */

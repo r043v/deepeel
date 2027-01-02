@@ -15,6 +15,8 @@
 #include "ws.h"
 #include "dos_le.h"
 #include "dos_services.h"
+#include "dos_memext.h"
+#include "dos_console.h"
 
 // Compile the interpreter against a DOS bus, without the WonderSwan devices.
 #define ws_address dos_address
@@ -61,8 +63,9 @@ typedef struct {
     DosHandle handles[DOS_FILE_HANDLES];
     DosBlock blocks[DOS_BLOCKS];
     uint16_t dta_segment, dta_offset;
-    uint8_t stopped, has_extender;
+    uint8_t stopped, has_extender, video_mode;
     char program[13];
+    DosMemext memext;
     uint8_t ram[DOS_RAM];
     uint8_t overwritten[DOS_RAM / 8];
     uint32_t source[DOS_RAM];
@@ -87,6 +90,8 @@ typedef struct {
     char stop_program[128];
     int alternate_loop;
     size_t extender_size;
+    uint32_t pool_size;   // 0, or DOS_MEMEXT_POOL_SIZE: its bytes then their sources follow the extender
+    int rep_by_iteration; // one step per REP iteration, as the translated host counts
     uint16_t dsy_flags;   // the masked flags word the capture records
     DpKeep *keep;         // the machine's own snapshots, opened at the first one
     int keep_tried;
@@ -94,6 +99,8 @@ typedef struct {
 } Dos;
 
 static size_t dos_instance(size_t extender) { return (sizeof(Dos) + extender + DP_DIRTY_PAGE - 1) / DP_DIRTY_PAGE * DP_DIRTY_PAGE; }
+// the saved tail of the instance: the extender file, the EMS/XMS pool and the file offset of each pool byte
+static size_t dos_tail(const Dos *d) { return d->extender_size + d->pool_size * (1 + sizeof(uint32_t)); }
 static Dos *get_dos(const Ws *cpu) { return cpu->instruction_context; }
 static uint32_t dos_address(uint16_t seg, uint16_t off) {
     return (((uint32_t)seg << 4) + off) & (DOS_RAM - 1);
@@ -195,15 +202,17 @@ static int load_process(Dos *d) {
     }
     if (d->com) memcpy(ram + d->load_base, f, d->load_size);
     dos_services_timer_vectors(ram);
+    dos_memext_start(&d->state.memext, ram, d->pool_size);
     d->state.blocks[0] = (DosBlock){ DOS_PSP, end - DOS_PSP };
     d->state.dta_segment = DOS_PSP;
     d->state.dta_offset = 0x80;
+    d->state.video_mode = 3;
     psp[0] = 0xcd;
     psp[1] = 0x20;
     put16(psp + 2, end);
     // Empty environment with one executable path in the DOS 3+ trailer.
     put16(psp + 0x2c, DOS_PSP - 0x20);
-    put16(psp + 0x82, 0x000d);
+    psp[0x81] = 0x0d; // empty command tail: length 0 at 80h, then the CR
     uint8_t *env = ram + ((DOS_PSP - 0x20) << 4);
     put16(env + 2, 1);
     memcpy(env + 4, "C:\\", 3);
@@ -412,6 +421,60 @@ static uint8_t dos_parse_fcb(Dos *d, uint8_t options) {
     return status;
 }
 
+// A block copy of the EMS/XMS module, between the RAM and the pool: each byte keeps where it came from.
+static void dos_memext_move(void *context, uint32_t destination, uint32_t source, uint32_t size) {
+    Dos *d = context;
+    uint8_t *pool = d->extender + d->extender_size, *pool_sources = pool + d->pool_size;
+    const int backwards = destination > source;
+    for (uint32_t n = 0; n < size; n++) {
+        const uint32_t i = backwards ? size - 1 - n : n, from = source + i, to = destination + i;
+        uint8_t value;
+        uint32_t origin;
+        if (from < DOS_RAM) { value = dos_read(&d->cpu, from); origin = d->state.source[from]; }
+        else {
+            value = pool[from - DOS_MEMEXT_POOL];
+            memcpy(&origin, pool_sources + 4 * (size_t)(from - DOS_MEMEXT_POOL), 4);
+        }
+        if (to < DOS_RAM) { dos_write(&d->cpu, to, value); d->state.source[to] = origin; }
+        else {
+            pool[to - DOS_MEMEXT_POOL] = value;
+            memcpy(pool_sources + 4 * (size_t)(to - DOS_MEMEXT_POOL), &origin, 4);
+        }
+    }
+}
+
+static int dos_extended_memory(Dos *d, uint8_t vector) {
+    Ws *cpu = &d->cpu;
+    DosMemextRegs r = { cpu->reg[0], cpu->reg[3], cpu->reg[1], cpu->reg[2], cpu->reg[6], cpu->ds, cpu->es, cpu->cs };
+    const DosMemextHost host = { d->state.ram, dos_memext_move, d };
+    if (!dos_memext_interrupt(&d->state.memext, &host, vector, &r)) return 0;
+    cpu->reg[0] = r.ax; cpu->reg[3] = r.bx; cpu->reg[2] = r.dx; cpu->es = r.es;
+    return 1;
+}
+
+static uint8_t dos_console_read(void *context, uint32_t a) { return dos_read(context, a); }
+static void dos_console_write(void *context, uint32_t a, uint8_t v) { dos_write(context, a, v); }
+
+// INT 10h as the m0boy runtime serves it: set mode 3 or 13h (which clears the VGA window), get mode.
+static int dos_video_service(Dos *d) {
+    Ws *cpu = &d->cpu;
+    const uint16_t ax = cpu->reg[0];
+    if ((ax & 0xff7f) == 3) {
+        d->state.video_mode = 3;
+        const DosConsole screen = { dos_console_read, dos_console_write, cpu };
+        if (!(ax & 0x80)) dos_console_clear(&screen);
+    }
+    else if ((ax & 0xff7f) == 0x13) {
+        d->state.video_mode = 0x13;
+        if (!(ax & 0x80))
+            for (uint32_t i = 0; i < 64000; i++) dos_write(cpu, 0xa0000 + i, 0);
+    } else if ((ax >> 8) == 0x0f) {
+        cpu->reg[0] = (uint16_t)((d->state.video_mode == 0x13 ? 40 : 80) << 8 | d->state.video_mode);
+        cpu->reg[3] &= 0x00ff;
+    } else return 0;
+    return 1;
+}
+
 static int dos_service(Dos *d, uint8_t vector) {
     Ws *cpu = &d->cpu;
     uint16_t *ax = &cpu->reg[0], *bx = &cpu->reg[3];
@@ -419,7 +482,17 @@ static int dos_service(Dos *d, uint8_t vector) {
         d->state.stopped = 1;
         return 1;
     }
+    if (dos_extended_memory(d, vector)) return 1;
+    if (vector == 0x10) return dos_video_service(d);
     if (vector != 0x21) return 0;
+    const DosConsole screen = { dos_console_read, dos_console_write, cpu };
+    uint32_t result = *ax;
+    if (dos_console_call(&screen, d->state.video_mode == 3, *ax >> 8, *bx, cpu->reg[1],
+                         dos_address(cpu->ds, cpu->reg[2]), (uint8_t)cpu->reg[2], &result)) {
+        if (*ax >> 8 == 0x40) cpu->flags &= ~CF;
+        *ax = (uint16_t)result;
+        return 1;
+    }
     switch (*ax >> 8) {
         case 0x19: *ax &= 0xff00; *ax |= 2; return 1; // current drive C:
         case 0x1a:
@@ -537,12 +610,13 @@ static uint64_t dos_context(DpMachine *m) {
 }
 static uint64_t dos_state_hash(DpMachine *m) {
     Dos *d = m->impl;
-    return dos_hash(d->state.ram, sizeof d->state - offsetof(DosState, ram), dos_context(m));
+    const uint64_t h = dos_hash(d->state.ram, sizeof d->state - offsetof(DosState, ram), dos_context(m));
+    return d->pool_size ? dos_hash(d->extender + d->extender_size, d->pool_size, h) : h;
 }
 
 static uint32_t dos_state_bytes(DpMachine *m) {
     const Dos *d = m->impl;
-    return sizeof(DosState) + (d->hle ? sizeof d->x86 + sizeof d->services : DOS_CPU_STATE + d->extender_size);
+    return sizeof(DosState) + (d->hle ? sizeof d->x86 + sizeof d->services : DOS_CPU_STATE + dos_tail(d));
 }
 static void dos_save(DpMachine *m, uint8_t *buffer) {
     Dos *d = m->impl;
@@ -553,7 +627,7 @@ static void dos_save(DpMachine *m, uint8_t *buffer) {
         return;
     }
     memcpy(buffer + sizeof d->state, (uint8_t *)&d->cpu + offsetof(Ws, reg), DOS_CPU_STATE);
-    memcpy(buffer + sizeof d->state + DOS_CPU_STATE, d->extender, d->extender_size);
+    memcpy(buffer + sizeof d->state + DOS_CPU_STATE, d->extender, dos_tail(d));
 }
 static void dos_load(DpMachine *m, const uint8_t *buffer) {
     Dos *d = m->impl;
@@ -564,7 +638,7 @@ static void dos_load(DpMachine *m, const uint8_t *buffer) {
         return;
     }
     memcpy((uint8_t *)&d->cpu + offsetof(Ws, reg), buffer + sizeof d->state, DOS_CPU_STATE);
-    memcpy(d->extender, buffer + sizeof d->state + DOS_CPU_STATE, d->extender_size);
+    memcpy(d->extender, buffer + sizeof d->state + DOS_CPU_STATE, dos_tail(d));
     d->alternate_loop = 0;
 }
 // DpMachine.keep, rewind, load_over, written_over: the saved state is parts of this instance.
@@ -575,8 +649,8 @@ static DpKeep *dos_keeper(DpMachine *m) {
         const size_t x = offsetof(Dos, x86), sv = offsetof(Dos, services), st = offsetof(Dos, state);
         const DpKeepPart hle[] = { { st, sizeof d->state }, { x, sizeof d->x86 }, { sv, sizeof d->services } };
         const DpKeepPart ws[] = { { st, sizeof d->state }, { offsetof(Dos, cpu) + offsetof(Ws, reg), DOS_CPU_STATE },
-                                  { offsetof(Dos, extender), d->extender_size } };
-        if (!getenv("DEEPEEL_DOS_FULL_COPIES")) d->keep = dp_keep_open(d, dos_instance(d->extender_size), d->hle ? hle : ws, 3);
+                                  { offsetof(Dos, extender), dos_tail(d) } };
+        if (!getenv("DEEPEEL_DOS_FULL_COPIES")) d->keep = dp_keep_open(d, dos_instance(dos_tail(d)), d->hle ? hle : ws, 3);
     }
     return d->keep;
 }
@@ -645,8 +719,12 @@ static int dos_hle_run(DpMachine *m) {
     if (dos_x86_execute(&d->x86, &bus, NULL) == DOS_X86_OK) {
         // Keep ordinary REP runs together under the explorer's visit budget.
         // Long or faulting instructions resume at the next iteration.
-        for (unsigned i = 1; i < 65536 && d->x86.repeated; ++i)
+        // IRQ0 is taken where the native host takes it: after the instruction that reaches its time.
+        dos_services_timer(&bus, &d->x86);
+        for (unsigned i = 1; !d->rep_by_iteration && i < 65536 && d->x86.repeated; ++i) {
             if (dos_x86_execute(&d->x86, &bus, NULL) != DOS_X86_OK) break;
+            dos_services_timer(&bus, &d->x86);
+        }
         if (d->obs && d->obs->on_step) d->obs->on_step(d->user, pc, op, 0);
         return 1;
     }
@@ -886,6 +964,26 @@ static size_t dos_hle_static_roots(const uint8_t *rom, size_t n, uint32_t base, 
     return 1;
 }
 
+// The signature of a known DOS packer (UPX, LZEXE, PKLITE, EXEPACK): what such a program calls is not in its file.
+static int dos_is_packed(const uint8_t *image, size_t size) {
+    if (size >= 34 && (!memcmp(image + 28, "LZ09", 4) || !memcmp(image + 28, "LZ91", 4) ||
+                       !memcmp(image + 30, "PKLITE", 6))) return 1;
+    for (size_t i = 0; i + 4 <= size; i++)
+        if (!memcmp(image + i, "UPX!", 4) ||
+            (i + 26 <= size && !memcmp(image + i, "Packed file is corrupt", 22))) return 1;
+    return 0;
+}
+
+// A program that asks for expanded or extended memory names the EMS device, calls INT 67h or asks INT 2Fh 4300h.
+static int dos_wants_memext(const uint8_t *image, size_t size) {
+    if (dos_is_packed(image, size)) return 1;
+    for (size_t i = 0; i + 1 < size; i++)
+        if ((image[i] == 0xcd && image[i + 1] == 0x67) ||
+            (i + 5 <= size && !memcmp(image + i, "\xb8\x00\x43\xcd\x2f", 5)) ||
+            (i + 8 <= size && !memcmp(image + i, "EMMXXXX0", 8))) return 1;
+    return 0;
+}
+
 static DpMachine *dos_machine(const uint8_t *image, size_t size, int com, const char *name,
                               const uint8_t *extender, size_t extender_size, int hle) {
     // The branch decoder is shared. DOS owns its segment and service semantics.
@@ -894,14 +992,17 @@ static DpMachine *dos_machine(const uint8_t *image, size_t size, int com, const 
                                  .static_roots = dos_hle_static_roots };
     if (size >= UINT32_MAX || extender_size > DOS_RAM) return NULL;
     DpMachine *m = calloc(1, sizeof *m);
-    Dos *d = aligned_alloc(DP_DIRTY_PAGE, dos_instance(extender_size));   // whole pages: their writes are tracked
-    if (d) memset(d, 0, dos_instance(extender_size));
+    const uint32_t pool_size = !hle && dos_wants_memext(image, size) ? DOS_MEMEXT_POOL_SIZE : 0;
+    const size_t tail = extender_size + pool_size * (1 + sizeof(uint32_t));
+    Dos *d = aligned_alloc(DP_DIRTY_PAGE, dos_instance(tail));   // whole pages: their writes are tracked
+    if (d) memset(d, 0, dos_instance(tail));
     if (!m || !d) { free(m); free(d); return NULL; }
     d->image = image;
     d->stop_opcode = -1;
     d->size = size;
     d->com = com;
     d->extender_size = extender_size;
+    d->pool_size = pool_size;
     d->state.has_extender = extender_size != 0;
     if (extender_size) memcpy(d->extender, extender, extender_size);
     if (hle) {
@@ -927,6 +1028,8 @@ static DpMachine *dos_machine(const uint8_t *image, size_t size, int com, const 
             return NULL;
         }
         d->cpu.instruction_context = d;
+        const DosX86Bus clock = { .device = &d->services };
+        dos_services_timer(&clock, &d->x86); // the first period starts here, as in the native host
     } else if (!load_process(d)) { dos_close(m); return NULL; }
     m->name = hle ? "dos-hle" : "dos";
     m->isa = hle ? &isa32 : &isa;
@@ -982,6 +1085,12 @@ void dp_dos_stop_report(DpMachine *m) {
         fputc('\n', stderr);
     } else if (d->stop_opcode >= 0)
         fprintf(stderr, "deepeel: dos: unsupported opcode %02X at %05X\n", d->stop_opcode, d->stop_pc);
+}
+
+void dp_dos_count_iterations(DpMachine *m) {
+    Dos *d = m->impl;
+    d->rep_by_iteration = 1;
+    if (!d->hle) d->cpu.bizhawk_timing = false;
 }
 
 int dp_dos_can_step(DpMachine *m) {

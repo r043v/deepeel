@@ -113,7 +113,7 @@ Lecture de code sur m0boy `a801a6f2`, sans essai.
 | Mesure de départ | L'étape 3 parle de « coût hôte » sans référence. Elles existent : `bench_ws` 44,44 et `bench_dos` (LE) 19,29 instructions hôte par instruction invitée. Le portage WS et le DOS réel n'en ont pas. | Les relever à l'étape 1, les reporter à chaque lot ; ajouter un banc portage et un banc MZ/COM. |
 | **Fenêtre DOS à part** | Réglé : `targets/dos/host/dos_window.c` passe par `pc_frontend`. | **Fait**, états compris (« États DOS » ci-dessous). |
 | **Programmes DOS compactés** | LZEXE, PKLITE ou EXEPACK décompressent en RAM : le code exécuté n'est pas dans le fichier. | **Fait dans m0boy** (1er janvier 2027, « Code en RAM » ci-dessous). La publication les produit elle-même. Reste : aucun vrai programme LZEXE, PKLITE ou EXEPACK n'a été essayé. |
-| Périphériques DOS | EMS et XMS absents du runtime (le son passe par le pilote STK). Interruptions matérielles détournées par le programme. | `INT 9` livré ; `INT 8`/`INT 1Ch` livrés en mode réel depuis le 1er janvier 2027 (« Timer DOS » ci-dessous). Restent dehors : EMS, XMS, le timer en mode protégé (LE), les canaux PIT 1 et 2, les lectures des ports `$40`-`$43`. |
+| Périphériques DOS | EMS et XMS absents du runtime (le son passe par le pilote STK). Interruptions matérielles détournées par le programme. | `INT 9` livré ; `INT 8`/`INT 1Ch` livrés en mode réel depuis le 1er janvier 2027 (« Timer DOS » ci-dessous), en mode protégé (LE) depuis le 2 janvier, comme l’EMS et le XMS du mode réel (« EMS, XMS et timer LE » ci-dessous). Restent dehors : les canaux PIT 1 et 2, les lectures des ports `$40`-`$43`, EMS et XMS en mode protégé. |
 | Déterminisme WS | Un `state_hash` non reproductible a été soupçonné sur `wonderswan_end_to_end`. Non revérifié ici. | À l'étape 1 : relancer le test en série (cent fois) avant de s'appuyer sur les empreintes ; corriger avec `deepeel desync` s'il diverge. **Fait** : cause trouvée et corrigée, voir les résultats. |
 | Aléatoire | `wonderswan_random` et `dos_random` existent. L'étape 2 ne dit pas de s'y appuyer. | Étendre ces deux tests aux cas listés (préfixes, alias CS:IP, REP interrompu, banques), sans en créer de parallèles. |
 | Films TAS | Aucune étape ne rejoue un film. | À l'étape 3 : un film WS de référence en fidèle et en port, sans adaptation, métadonnées par l'API TASVideos. Pour DOS, vérifier ce que deepeel sait rejouer et l'écrire. |
@@ -610,3 +610,29 @@ Aucun défaut du portage trouvé. Le coût hôte à travail égal reste celui de
 (26,44 instructions hôte par instruction invitée contre 47,30 en fidèle, banc sans attentes).
 Reste de l’étape : la formation de fonctions C plus larges (registres locaux, appels directs prouvés) à partir des
 replis chauds d’un vrai jeu ; non commencée.
+
+## EMS, XMS et timer LE — 2 janvier 2027
+
+m0boy sert l’EMS et le XMS des programmes en mode réel (`dos_memext.c`, réserve de 2 Mio) et livre IRQ0 aux
+programmes LE. La machine DOS de deepeel les utilise : réserve sauvée avec l’instance et comptée dans l’empreinte
+(seulement si l’image porte un appel EMS ou XMS), provenance ROM conservée à travers les copies ; IRQ0 livrée entre
+deux instructions.
+
+`tests/dos_desync.py` compare par `deepeel desync` deepeel et le programme traduit : LE aléatoire, COM EMS/XMS et LE
+à timer, identiques à toutes les cadences. Deux écarts trouvés et corrigés en l’écrivant : l’hôte traduit capturait un
+programme réel avec les registres 32 bits (incomparables), et le PSP de deepeel avait le retour chariot de la ligne de
+commande vide en `82h` au lieu de `81h`.
+
+## Essai d’un programme compacté — 2 janvier 2027
+
+COM et EXE écrits pour l’essai puis compactés par UPX 5.2.0, hors dépôt. Traduit égal à interprété jusqu’à la fin, et
+`deepeel desync` identique contre deepeel jusqu’au premier tick (1 009 798 instructions, décompression comprise).
+Trouvés et corrigés : pas de sortie console (`INT 21h` `02h`, `09h`, `40h`) dans les deux machines ; deepeel sans
+`INT 10h` en mode réel ; deepeel sans EMS/XMS pour un programme compacté (une signature UPX, LZEXE, PKLITE ou EXEPACK
+réserve désormais la mémoire étendue ; un compacteur inconnu qui l’appellerait ne l’aurait pas) ; `dos_native_host`
+comptait un `REP` entier pour un pas, il compte maintenant chaque itération comme l’hôte traduit.
+
+Limite de comparaison : la machine réelle de deepeel ne prend IRQ0 que dans les fourches d’exploration (choix du
+1er janvier), jamais sur son chemin naturel. Un programme MZ/COM qui attend des ticks ne se compare donc que jusqu’au
+premier.
+

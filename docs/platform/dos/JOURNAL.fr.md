@@ -62,3 +62,10 @@ Vérifications : `tests/test_dos_real_random.py` (nouveau, CTest `dos_real_rando
 `--interp` sur des programmes COM aléatoires (16 graines sur 16 identiques) ; DAA/DAS/AAA/AAS comparés au
 processeur réel en mode 32 bits sur toutes les valeurs de AX et états CF/AF (0 divergence) ; `dos_end_to_end`,
 `dos_real`, `dos_random`, `x86_decoder` et `dos_window_state` passent.
+
+## EMS, XMS, timer LE et comparaison avec le natif (2 janvier 2027)
+
+La machine DOS sert l'EMS et le XMS en mode réel et IRQ0 en mode protégé (runtime m0boy) ; le PSP porte la ligne de
+commande vide en `80h`/`81h`. Détails et vérification : [RECOMPILATION-WS-DOS](../RECOMPILATION-WS-DOS.fr.md).
+Ajouts du même jour : sortie console (`02h`, `09h`, `40h`), `INT 10h` des modes 3 et 13h en mode réel, EMS/XMS réservés
+aux images compactées.
