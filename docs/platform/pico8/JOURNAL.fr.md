@@ -1762,3 +1762,28 @@ Les pics Val dépassaient F0 avant ce travail et repassent dessous. Restent au-d
 
 Non écrit : résumés interprocéduraux (paramètres, retours, champs, tuples, constantes, plages), booléens scalaires, forme des tables, suppression d'allocations sans échappement, appel direct des fonctions Lua, cadres de reprise par fonction (utile aux seules cartouches à coroutines ou `flip`). Rien de cela n'est impossible ; les plafonds ci-dessus bornent ce que les tests restants rapporteraient.
 
+
+## 2027-01-02 — PICO-8 : méthodes en ROM rétablies, TAS Celeste sur META
+
+m0boy `7551527d`. La chaîne F2–F10 écrivait une table `p8_methods` vide : les méthodes d'objet redevenaient des fermetures
+en RAM. Le relevé F6 « pic après collecte » ne le montrait pas sur Celeste ; le TAS entier, oui. La détection est
+réécrite sur la représentation intermédiaire (`find_methods`, `p8_emit.c`), l'exécution (`p8_tab_methods`) existait.
+Refusés : table ou méthode isolée, `self` réaffecté, fonction imbriquée qui le capture, autre capture que `self`,
+nom écrit ailleurs, appel entre la création de la table et la dernière méthode. Cas ajoutés à `pico8_native_end_to_end`.
+
+Rejeu du TAS (3 300 images, hôte `-m32 -DP8_HEAP_BYTES=32752`, `P8_STATS=1`), écran final `fab274f2` dans les trois cas :
+
+| | ancienne chaîne (p8c) | avant correctif | après |
+|---|---:|---:|---:|
+| pic du tas | 11 644 o | 16 072 o | 11 644 o |
+| fermetures / upvalues au pic | 0 / 0 | 189 / 27 | 0 / 0 |
+| collectes | 858 | 877 | 858 |
+
+Celeste META : RAM statique inchangée (30 544 o), flash 172 840 → 172 472 o.
+
+Console : le TAS (firmware d'avant correctif) atteint le sommet, `00:01:34`, 0 mort, sans faute enregistrée (écran relu
+par USB). La Celeste corrigée est flashée, environ 30 images/s, sans faute. Après `meta-usb.py flash`, la console peut
+rester dans le chargeur (`2341:004d`) ; `bossac -p /dev/ttyACM0 -R` la relance, même quand il répond « No device found ».
+
+Les nombres prouvés sont tenus en `fix32_t` dans des variables C quand tous leurs usages le permettent, jamais dans les
+fonctions d'une cartouche à reprise ; ailleurs (tables, globales, cases de cadre) une valeur reste sur 8 octets.
