@@ -1619,3 +1619,21 @@ Contrôle passé : comparaison ponctuelle de l'ancien et du nouveau sur 30 milli
 La FAQ de Lexaloffle (<https://www.lexaloffle.com/pico-8.php?page=faq>, lue ce jour) dit : « The palette and font are both available under a CC-0 license. » `p8_font.h` est désormais écrit par `m0boy/targets/pico8/tools/font.py` à partir de la planche officielle `/gfx/pico-8_font_022.png`, qui n'est pas mise dans le dépôt.
 
 Contrôle passé : la table produite est identique octet pour octet à l'ancienne (8192 octets, 0 différence) ; scénario `semantics` identique. Aucun flash.
+
+<a id="f6-meta"></a>
+## 2 janvier 2027 — F6, première mesure META de `p8n`
+
+Les six firmwares Celeste (rapide et précis de `p8c`, puis `p8n`, le projet précis dont `p8_gen.c`, `p8_cart.c` et `p8_gen_config.h` viennent de `p8n cart`) se compilent et se lient.
+
+| Cartouche | Générateur | Flash (octets) | RAM statique |
+| --- | --- | --- | --- |
+| `celeste` | `p8c` rapide | 212 228 | 30 416 |
+| `celeste` | `p8c` précis | 168 824 | 30 416 |
+| `celeste` | `p8n` | 219 140 | 30 416 |
+| `celeste_practice_mod` | `p8c` rapide | 229 616 | 30 608 |
+| `celeste_practice_mod` | `p8c` précis | 186 356 | 30 608 |
+| `celeste_practice_mod` | `p8n` | 237 880 | 30 608 |
+
+Flashé : `celeste` par `p8n` (219 140 octets, vérification réussie). L'écran titre puis le premier niveau (boutons envoyés par `meta-usb.py press`) se dessinent correctement ; `p8_frames` avance de 1214 images en 40,48 s sur le titre (29,99 images par seconde) puis de 912 en 30,40 s en jeu (30,00) ; aucune faute enregistrée.
+
+Écart au budget de F6 : `p8n` ajoute 6912 et 8264 octets de flash à `p8c` rapide sans gain justifié. Le pic de `Val`, le pic après collecte et le nombre de collectes ne sont pas mesurés. La taille revient à F6e.
