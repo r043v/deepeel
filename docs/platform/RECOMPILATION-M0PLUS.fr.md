@@ -14,8 +14,8 @@ les sources gm0 ([détail](#cartes-meta-et-pokitto-complétées-28-décembre-202
 usages externes restent : voir ce qui manque encore.
 
 **Prochaine action (2 janvier 2027) : étape 5**, suite. Le mode portage META existe et finit le TAS de Celeste
-(voir « Mode portage » en fin de page). Le son est comparé et sa dérive corrigée. Restent : réduire le coût des
-attentes (`m0_micros`), puis Pokitto et AKA. Les étapes 1 à 4 sont faites, avec les
+(voir « Mode portage » en fin de page). Le son est comparé et sa dérive corrigée. Le coût des attentes est réduit (ci-dessous).
+Restent Pokitto puis AKA. Les étapes 1 à 4 sont faites, avec les
 réserves notées à chacune. Cette page tient lieu de plan ; actualiser à chaque reprise la prochaine action, les
 révisions, commandes, résultats et écarts par carte.
 
@@ -447,6 +447,11 @@ glissait de 16 trames alors que l'image restait calée : le temps avançant par 
 échéance non servie reste due et se représente à l'acquittement (`keep_ticks`, testé par `test_samd21_board`).
 Le décalage est ensuite constant (3 à 4 trames d'avance, la phase de démarrage). `audible` reste hors tolérance
 sur ses fenêtres de 4 trames (spectre 0,67 au pire à décalage 3), le portage ne comptant pas les cycles.
+
+Attentes d'horloge : une lecture de SysTick/ICSR vaut 1 024 cycles au lieu de 512 (`M0_PORT_CLOCK`). Sur 4 000
+trames du TAS, 19,59 → 18,07 G instructions hôte (−8 %, empreintes du banc comprises) avec le même écart sonore ;
+2 048 donnait 17,19 G (−12 %) mais plus de gigue sur le son, écarté. Dans le profil, `fnv` (le banc) reste à 24 %,
+puis l'échéancier de la carte (`sync`) à 7 %.
 
 Écarts : un appel direct vers une page de flash réécrite repasse par l'interpréteur (exercé depuis le 2 janvier par
 `test_m0plus_e2e.py`, firmware synthétique, fidèle et portage égaux à `--interp`) ; pas de portage pour Pokitto, AKA ni le mode générique de deepeel ; `ctest` M0+/META relancés le 2 janvier :
