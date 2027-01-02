@@ -496,9 +496,29 @@ Avec `--pad-reads port14.5.read --pad-ram port14.5.ram`, `bash compare port14.5`
 confirme par desync 234 919 lectures et autant d’empreintes RAM identiques
 au fidèle, sans orphelin.
 
-**Reprise après l’étape 14.** Profiler port14. Mesurer la fréquence des
-tuiles transparentes vides et tester un saut avant expansion des deux plans
-si leur coût le justifie. Refaire les deux sondes RGB et les deux timelines.
+**Étape 15 — rangées transparentes, 2 janvier 2027.** Bases m0boy
+`36194d5a` et deepeel `f9ebbdf1`. Dans `build/ws-opt6`, `bash testCount`
+instrumente localement la boucle monochrome SIMD de port14 sur 3199M.
+Sur 609 753 600 rangées entières, 211 508 687 utilisent une palette où
+l’indice zéro est transparent et 206 560 870 sont entièrement transparentes
+(33,88 % du total). Pour ces palettes, `tile_row` teste les deux octets
+avant expansion et retournement. Les palettes opaques dessinent toujours
+la couleur zéro. Les sprites et la boucle générale gardent leur traitement.
+
+Sans compteurs, `bash test15` recompile la vidéo et refait le lien avec
+port10 et l’audio port11. Sans sortie audio, `instructions:u` passe de
+86 520 513 600 à 84 666 693 899 (−2,14 %), empreintes finales `3d212151`
+et `365c15c85c0c6fd0`. Sous GCC et Clang, `bash pixels15`, `bash edge15`
+et `bash blank15` donnent chacun 100 000 lignes RGB identiques à port14
+par compilateur (aléatoire, fenêtres, plans monochromes nuls).
+Avec `--pad-reads port15.5.read --pad-ram port15.5.ram`, `bash compare port15.5`
+confirme par desync 234 919 lectures et autant d’empreintes RAM identiques
+au fidèle, sans orphelin.
+
+**Reprise après l’étape 15.** Compter les entrées de carte identiques
+consécutives dans la boucle monochrome. Si elles sont fréquentes, tester
+la réutilisation de la rangée précédente en conservant la composition
+sur le fond propre à chaque position. Refaire les sondes et les timelines.
 
 **Critère de sortie.** Sur les 78 461 trames, même suite d'états de RAM aux points de synchro choisis (image logique du
 jeu, pas numéro de trame) entre fidèle et portage, prouvée par `deepeel desync`. Toute divergence se traque avec
