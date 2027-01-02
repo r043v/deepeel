@@ -730,3 +730,17 @@ RAM du SuperFX : 32 Kio, ou 64 Kio quand l'en-tête étendu le déclare (`$FFBD`
 timers (bit 0), écriture de la RAM audio (bit 1, SPC700 et S-DSP), marche des timers (bit 3) ; ignoré sous le profil
 snes9x. Restent non modélisés : bit 2 et états d'attente (bits 4 à 7). L'état sauvé garde sa taille (octet de
 remplissage). Essais : `snes_runtime_bus_interrupt` et `snes_runtime_port` passent ; aucune cartouche réelle essayée.
+
+## 2027-01-02 — portage : commande sonore perdue, Illusion of Time bloqué
+
+Avec la couverture du 65816, Illusion of Time restait sur un écran noir avant la trame 600 (attente de `$BBAA` en
+`$82:90B2`). Cause, établie en instrumentant une copie générée : le portage écrit `$FF` sur `$2140` 9 cycles avant
+que le pilote efface ses ports d'entrée par `$F1` ; la commande est perdue. En version saine, l'effacement précède
+l'écriture de 28 cycles. Correctif (m0boy, `snes_apu_sync_access`, portage seulement) : le SPC700 prend 72 horloges
+maître d'avance avant chaque écriture du CPU (36 suffisaient), sans cumul. Images identiques à l'interpréteur à la
+trame 1800 sur les trois jeux ; neuf tests `snes` verts ; chemin direct et chemin bus au même son.
+
+`desync audible` contre la référence fidèle reste `DIFFERENT` quand le 65816 est traduit, avec ou sans le
+correctif (mesuré avec une avance nulle) : l'écart précède ce changement et reste ouvert. L'essai abandonné du
+1er janvier (écran noir après `$F0` sur `$2140`, rafraîchissement DRAM payé d'avance) ressemble à la même course,
+sans avoir été revérifié.
