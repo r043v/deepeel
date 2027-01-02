@@ -11,7 +11,11 @@
 #define NES_PPU_WARMUP 1u
 static unsigned ppu_warmup(void) { const char *e = getenv("DP_NES_WARMUP"); return e && *e ? (unsigned)atoi(e) : NES_PPU_WARMUP; }   /* recorder boot phase (profiles/compat) */
 
-typedef struct { uint8_t v[16]; uint8_t shift, cnt; } DpNesMapRegs;
+typedef struct {
+    uint8_t v[16]; uint8_t shift, cnt;
+    /* MMC5: scanline IRQ and multiplier */
+    uint8_t irq_target, irq_enable, irq_pending, in_frame, scanline, mul_a, mul_b;
+} DpNesMapRegs;
 
 /* the runtime's one machine (like MdFull, one ROM live per process) */
 struct DpNesMach {
@@ -143,6 +147,12 @@ static void mirroring_apply(const DpNesMapRegs *r, int mapper) {
     if (mapper == 1) nes_ppu_set_mirroring(&machine.ppu, mmc1[r->v[0] & 3u]);
     else if (mapper == 7) nes_ppu_set_mirroring(&machine.ppu, 2u + ((r->v[0] >> 4) & 1u));
     else if (mapper == 4 && (r->v[15] & 2u)) nes_ppu_set_mirroring(&machine.ppu, r->v[15] & 1u ? 0u : 1u);
+    else if (mapper == 5 && r->v[15]) {   /* $5105: only the arrangements of the console's own two pages */
+        if (r->v[14] == 0x44u) nes_ppu_set_mirroring(&machine.ppu, 1u);
+        else if (r->v[14] == 0x50u) nes_ppu_set_mirroring(&machine.ppu, 0u);
+        else if (r->v[14] == 0x00u) nes_ppu_set_mirroring(&machine.ppu, 2u);
+        else if (r->v[14] == 0x55u) nes_ppu_set_mirroring(&machine.ppu, 3u);
+    }
 }
 
 static void mapper_apply(DpNesMach *d) {
@@ -174,6 +184,11 @@ static void regs_write(const DpNesMach *d, DpNesMapRegs *r, unsigned a, unsigned
         else if (a == 0x5101u) r->v[1] = (uint8_t)v;
         else if (a >= 0x5114u && a <= 0x5117u) r->v[2 + (a - 0x5114u)] = (uint8_t)v;
         else if (a >= 0x5120u && a <= 0x5127u) r->v[6 + (a - 0x5120u)] = (uint8_t)v;
+        else if (a == 0x5105u) { r->v[14] = (uint8_t)v; r->v[15] = 1; }
+        else if (a == 0x5203u) r->irq_target = (uint8_t)v;
+        else if (a == 0x5204u) r->irq_enable = (uint8_t)(v >> 7 & 1u);
+        else if (a == 0x5205u) r->mul_a = (uint8_t)v;
+        else if (a == 0x5206u) r->mul_b = (uint8_t)v;
         break;
     case 1:
         if (v & 0x80) { r->shift = 0x10; r->cnt = 0; r->v[0] |= 0x0C; break; }
@@ -205,12 +220,45 @@ static void regs_write(const DpNesMach *d, DpNesMapRegs *r, unsigned a, unsigned
     }
 }
 
+/* MMC5 /IRQ follows pending AND enable */
+static void mmc5_irq_update(const DpNesMapRegs *r) {
+    if (r->irq_pending && r->irq_enable) machine.cpu.irq_line |= NES_IRQ_MAPPER;
+    else machine.cpu.irq_line &= (uint8_t)~NES_IRQ_MAPPER;
+}
+
+/* MMC5 scanline detector, seen at line granularity: the end of `line` is the
+ * detection of the next one.  The first detected line is 0 and clears the
+ * pending flag, each following one counts; $5203 = 0 never matches.  Without
+ * rendering, or past line 239, the PPU stops reading and the frame ends. */
+static void mmc5_line(DpNesMapRegs *r, unsigned line) {
+    if (!(machine.ppu.mask & 0x18u) || (line >= 239u && line != 261u)) { r->in_frame = 0; return; }
+    if (!r->in_frame || line == 261u) { r->in_frame = 1; r->scanline = 0; r->irq_pending = 0; }
+    else if (++r->scanline == r->irq_target && r->irq_target) r->irq_pending = 1;
+    mmc5_irq_update(r);
+}
+
+static int t_cart_read(void *u, unsigned a) {
+    DpNesMach *d = u;
+    DpNesMapRegs *r = &d->rg;
+    if (d->mapper != 5) return -1;
+    if (a == 0x5204u) {   /* reading acknowledges */
+        const int v = r->irq_pending << 7 | r->in_frame << 6;
+        r->irq_pending = 0;
+        mmc5_irq_update(r);
+        return v;
+    }
+    if (a == 0x5205u) return (r->mul_a * r->mul_b) & 0xFF;
+    if (a == 0x5206u) return (r->mul_a * r->mul_b) >> 8;
+    return -1;
+}
+
 /* MMC3 IRQ counter, clocked once a rendered line (the A12 rise with sprites
  * at $1000), pre-render line included.  A spent or reloaded counter takes the
  * latch; reaching 0 raises the line while $E001 holds the gate open. */
 static void t_line(void *u, unsigned line) {
     DpNesMach *d = u;
     DpNesMapRegs *r = &d->rg;
+    if (d->mapper == 5) { mmc5_line(r, line); return; }
     if (d->mapper != 4 || (line >= 240u && line != 261u) || !(machine.ppu.mask & 0x18u)) return;
     if (r->v[13] || !r->v[11]) { r->v[11] = r->v[10]; r->v[13] = 0; }
     else r->v[11]--;
@@ -260,9 +308,10 @@ static void t_wr(void *u, unsigned a, unsigned v) {
     DpNesMach *d = u;
     if (ns_dbg() && a >= 0x4000u) fprintf(stderr, "WR %04x=%02x\n", a, v);
     if (d->h.on_write) d->h.on_write(d->h.user, a, v);
-    if (d->mapper == 5 && a >= 0x5100u && a < 0x5128u) {
+    if (d->mapper == 5 && a >= 0x5100u && a <= 0x5206u) {
         regs_write(d, &d->rg, a, v);
-        mapper_apply(d);
+        if (a == 0x5204u) mmc5_irq_update(&d->rg);
+        else if (a < 0x5200u) mapper_apply(d);
     } else if (a >= 0x8000u && BRIDGED(d->mapper)) {
         regs_write(d, &d->rg, a, v);
         mapper_apply(d);
@@ -271,6 +320,10 @@ static void t_wr(void *u, unsigned a, unsigned v) {
 
 static void t_interrupt(void *u, unsigned vector) {
     DpNesMach *d = u;
+    if (d->mapper == 5 && vector == 0xFFFAu) {   /* the NMI fetch resets the MMC5 detector */
+        d->rg.in_frame = d->rg.scanline = d->rg.irq_pending = 0;
+        mmc5_irq_update(&d->rg);
+    }
     if (d->h.on_interrupt) d->h.on_interrupt(d->h.user, vector);
 }
 
@@ -445,6 +498,7 @@ uint64_t dp_nesmach_run(DpNesMach *d, uint64_t max_steps) {
     nes_trace.wr = t_wr;
     nes_trace.line = t_line;
     nes_trace.interrupt = t_interrupt;
+    nes_trace.cart_read = t_cart_read;
     nes_trace.stop = 0;
     d->steps = 0;
     d->budget = max_steps;
@@ -469,6 +523,7 @@ void dp_nesmach_frame(DpNesMach *d) {
     nes_trace.wr = t_wr;
     nes_trace.line = t_line;
     nes_trace.interrupt = t_interrupt;
+    nes_trace.cart_read = t_cart_read;
     nes_trace.stop = 0;
     d->steps = 0;
     d->budget = UINT64_MAX;   /* the step hook stops on budget otherwise:
@@ -560,7 +615,7 @@ uint8_t dp_nesmach_read(const DpNesMach *d, unsigned addr) {
     if (addr >= 0x8000u)
         return machine.prg[(addr & 0x3FFFu) +
                            (addr >= 0xC000u ? machine.cpu.fixed_base : machine.cpu.bank_base)];
-    if (addr < 0x4020u) return 0;   /* a peek never touches the registers: reading $2002 or $4015 acknowledges flags */
+    if (addr < 0x4020u || (addr >= 0x5000u && addr < 0x6000u)) return 0;   /* a peek never touches the registers: reading $2002 or $4015 acknowledges flags */
     return nes_bus_read((uint16_t)addr);
 }
 

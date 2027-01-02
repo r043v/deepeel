@@ -787,3 +787,12 @@ Le runtime joue le DMC et lève son IRQ ; les octets sont lus à la fin de la li
 ou tout de suite après l'écriture de `$4015` (sans vol). Le niveau est relevé une fois par ligne pour le son : les
 écritures de `$4011` plus rapides qu'une par ligne (PCM) sont sous-échantillonnées. Somme écrêtée seulement aux
 crêtes avec DMC fort.
+
+## 2027-01-02 — MMC5 : IRQ de ligne, multiplieur, `$5105`
+
+Le pont MMC5 répond maintenant aux lectures de `$5204` (en attente, en trame ; la lecture acquitte) et de
+`$5205`/`$5206`, et lève l'IRQ à la ligne `$5203` (0 ne correspond jamais) ; la lecture du vecteur NMI remet le
+détecteur à zéro. La détection est faite en fin de ligne (le matériel lève l'IRQ au point 4). `$5105` n'applique
+que les dispositions à deux pages de la console (`$44`, `$50`, `$00`, `$55`) ; ExRAM et remplissage restent à
+faire. Le cœur m0boy gagne une lecture de carte `$5000-$5FFF` (`nes_trace.cart_read`, build tracé). Les campagnes
+sur des jeux MMC5 reçoivent désormais ces IRQ : leur couverture n'est pas comparable aux précédentes.

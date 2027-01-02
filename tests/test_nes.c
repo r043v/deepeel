@@ -312,6 +312,39 @@ static void test_mmc5(void) {
     free(rom);
 }
 
+// MMC5: $5203/$5204 scanline IRQ, its acknowledge, and the $5205/$5206 multiplier
+static void test_mmc5_irq(void) {
+    char err[256];
+    unsigned sz = 16 + 4 * 0x4000 + 0x2000;
+    uint8_t *rom = calloc(1, sz);
+    set_header(rom, 4, 1, 5);
+    // $E000: 200*3 into $10/$11, $5203 = 10, IRQ on, rendering on, CLI, JMP *
+    put(rom, 3, 0x2000, 0xA9, 0xC8, 0x8D, 0x05, 0x52, 0xA9, 0x03, 0x8D, 0x06, 0x52,
+                        0xAD, 0x05, 0x52, 0x85, 0x10, 0xAD, 0x06, 0x52, 0x85, 0x11,
+                        0xA9, 0x40, 0x8D, 0x17, 0x40,
+                        0x2C, 0x02, 0x20, 0x10, 0xFB, 0x2C, 0x02, 0x20, 0x10, 0xFB,
+                        0xA9, 0x0A, 0x8D, 0x03, 0x52, 0xA9, 0x80, 0x8D, 0x04, 0x52,
+                        0xA9, 0x08, 0x8D, 0x01, 0x20, 0x58, 0x4C, 0x33, 0xE0, -1);
+    // $E100: $12 = $5204 as read, $13 = $5204 read again, $14 counts
+    put(rom, 3, 0x2100, 0xAD, 0x04, 0x52, 0x85, 0x12, 0xAD, 0x04, 0x52, 0x85, 0x13, 0xE6, 0x14, 0x40, -1);
+    set_vector(rom, 3, 0xFFFC, 0xE000);
+    set_vector(rom, 3, 0xFFFE, 0xE100);
+    DpNesMach *m = dp_nesmach_open(rom, sz, -1, err, sizeof err);
+    CHECK(m, "MMC5 opens: %s", err);
+    if (m) {
+        dp_nesmach_reset(m);
+        for (unsigned i = 0; i < 5; i++) dp_nesmach_frame(m);
+        CHECK(dp_nesmach_read(m, 0x10) == 0x58 && dp_nesmach_read(m, 0x11) == 0x02, "MMC5: 200*3 = $0258");
+        CHECK(dp_nesmach_read(m, 0x14) >= 1 && dp_nesmach_read(m, 0x14) <= 5,
+              "MMC5: one scanline IRQ per frame (%u)", dp_nesmach_read(m, 0x14));
+        CHECK(dp_nesmach_read(m, 0x12) == 0xC0 && dp_nesmach_read(m, 0x13) == 0x40,
+              "MMC5: $5204 pending and in frame, then acknowledged (%02X %02X)",
+              dp_nesmach_read(m, 0x12), dp_nesmach_read(m, 0x13));
+        dp_nesmach_close(m);
+    }
+    free(rom);
+}
+
 // D13: a KIL (jam) on a natural path ends it; the bytes behind it are not followed
 
 // G1: --seed-vectors roots the NMI and IRQ targets as forced code
@@ -456,6 +489,7 @@ int main(void) {
     test_gxrom();
     test_mmc1_mmc3();
     test_mmc5();
+    test_mmc5_irq();
     test_snapshot();
     test_tas_load();
     test_tas_identity();
