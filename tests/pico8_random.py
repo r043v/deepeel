@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Random PICO-8 Lua programs, native build against femto8, screen by screen.
+"""Random PICO-8 Lua programs against their frozen captures.
 
 Every function prints what it computed, so a wrong value shows on screen and
 `deepeel desync` reports the frame. A failing seed keeps its cartridge:
@@ -17,6 +17,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 from pico8_baseline import CART, GEN  # noqa: E402
 from pico8_capture import build  # noqa: E402
+import pico8_golden  # noqa: E402
+from pico8_compare import verify  # noqa: E402
 
 FUNCTIONS, FRAMES = 18, 30
 VARS = ("a", "b", "c", "d")
@@ -58,7 +60,7 @@ class Program:
         if k == 3:
             return f"({x}{r.choice(('<<', '>>', '>>>', '<<>', '>><'))}{r.randint(0, 20)})"
         if k == 4:
-            # `~(...)` is refused by femto8's preprocessor (PICO-8 takes it): bnot() instead
+            # bnot() rather than `~(...)`: the frozen programs were drawn this way
             return f"{r.choice(('-', 'bnot'))}({x})"
         if k == 5:
             return f"{r.choice(('flr', 'ceil', 'abs', 'sgn', 'sqrt', 'sin', 'cos'))}({x})"
@@ -164,9 +166,10 @@ def main():
     parser.add_argument("--generator", type=Path, default=GEN)
     parser.add_argument("--deepeel", type=Path, default=ROOT / "build/deepeel")
     parser.add_argument("--lib", type=Path, default=ROOT / "build/desync/libdsy4.a")
-    parser.add_argument("--femto", type=Path, default=ROOT.parent / "femto8")
     parser.add_argument("--seed", type=int, default=1, help="first seed")
-    parser.add_argument("--count", type=int, default=5)
+    parser.add_argument("--count", type=int, default=40)
+    parser.add_argument("--explore", action="store_true",
+                        help="seeds without a frozen capture: compare forced collections with none")
     parser.add_argument("--keep", type=Path, help="copy failing cartridges here")
     args = parser.parse_args()
     env = {k: v for k, v in os.environ.items() if not k.startswith("DEEPEEL_DSY_")}
@@ -175,33 +178,31 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
         cart = folder / "random.p8"
-        reference = None
         for seed in range(args.seed, args.seed + args.count):
             cart.write_text(header + Program(seed).cart() + "__gfx__\n")
             project = folder / f"p{seed}"
             subprocess.run([args.generator, cart, "--target", "desktop", "-o", project], check=True,
                            stdout=subprocess.DEVNULL)
-            if reference is None:  # femto8 loads the cartridge when it runs: built once
-                (folder / "femto").mkdir()
-                reference = build(folder / "femto", project, args.femto, args.lib)
-            work = folder / f"b{seed}"
-            work.mkdir()
-            native = build(work, project, None, args.lib)
             traces = []
-            for name, exe in (("femto", reference), ("native", native)):
-                trace = work / f"{name}.dsy"
-                run = subprocess.run([exe, cart, trace, str(FRAMES), "", "0"], env=env, timeout=60, cwd=work,
-                                     capture_output=True, text=True)
-                if run.returncode:
-                    print(f"seed {seed}: {name} stopped: {(run.stderr or run.stdout)[-300:]}")
-                traces.append(trace)
-            result = subprocess.run([args.deepeel, "desync", *traces, "--window", "1"], env=env,
-                                    capture_output=True, text=True)
-            same = result.returncode == 0 and f"identical over {FRAMES} frame(s)" in result.stdout
-            print(f"seed {seed}: {'identical' if same else 'DIFFERENT'}", flush=True)
-            if not same:
+            try:
+                for gc in (False, True) if args.explore else (False,):
+                    work = folder / f"b{seed}-{gc:d}"
+                    work.mkdir()
+                    exe = build(work, project, None, args.lib, gc_stress=gc)
+                    trace = work / "run.dsy"
+                    run = subprocess.run([exe, cart, trace, str(FRAMES), "", "0"], env=env, timeout=120,
+                                         cwd=work, capture_output=True, text=True)
+                    if run.returncode:
+                        raise ValueError(f"stopped: {(run.stderr or run.stdout)[-300:]}")
+                    traces.append(trace)
+                if args.explore:
+                    verify(args.deepeel, *traces, FRAMES, env=env)
+                else:
+                    pico8_golden.check(f"random/seed{seed}", traces[0])
+                print(f"seed {seed}: identical", flush=True)
+            except (ValueError, subprocess.TimeoutExpired) as exc:
+                print(f"seed {seed}: DIFFERENT {exc}", flush=True)
                 failed.append(seed)
-                print(result.stdout[-600:])
                 if args.keep:
                     args.keep.mkdir(parents=True, exist_ok=True)
                     shutil.copy(cart, args.keep / f"seed{seed}.p8")

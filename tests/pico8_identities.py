@@ -66,7 +66,7 @@ __gfx__
         # Exchange only the writes to x and y. The displayed pixels stay unchanged.
         slots = dict(re.findall(r'\{ "([xy])", &(G\d+) \}', changed))
         swap = {slots["x"]: slots["y"], slots["y"]: slots["x"]}
-        broken, count = re.subn(r'G\d+(?= = \*&R\[)', lambda m: swap.get(m[0], m[0]), changed)
+        broken, count = re.subn(r'G\d+(?= = (?:\*&)?R\[)', lambda m: swap.get(m[0], m[0]), changed)
         assert count >= 2 and broken != changed
         # Independently detect bad lexical identities and capture names even
         # when graph topology, scalar values and all external outputs agree.

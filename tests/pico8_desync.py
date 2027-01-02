@@ -1,4 +1,7 @@
-"""Integration test for P02. Requires the P01 generator and the DSY4 build."""
+"""Integration test of the captures and of `deepeel desync` on PICO-8.
+
+Requires m0recomp (see pico8_baseline.GEN) and the DSY4 build. The reference of
+each scenario is its frozen fingerprint in pico8_golden.json."""
 import argparse
 import os
 from pathlib import Path
@@ -11,6 +14,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 from pico8_baseline import CART, GEN
 from pico8_capture import build
 from pico8_compare import command, verify, SHARED, NATIVE
+import pico8_golden
 
 
 SCRIPT = "30:16:10"
@@ -551,7 +555,7 @@ while true do
 end
 __gfx__
 """
-    # Operator metamethods and raw access: one pixel per check, against femto8.
+    # Operator metamethods and raw access: one pixel per check.
     yield "operators", header + """n=0
 m={}
 function v(x) return setmetatable({x=x},m) end
@@ -584,7 +588,7 @@ function _draw()
 end
 __gfx__
 """
-    # cartdata, dget, dset: 64 fixed-point slots, against femto8.
+    # cartdata, dget, dset: 64 fixed-point slots.
     yield "cartdata", header + """n=0
 first=cartdata("p8desync")
 again=cartdata("p8desync")
@@ -601,7 +605,7 @@ function _draw()
 end
 __gfx__
 """
-    # mset, sset, fset: the cartridge data written, read back and drawn, against femto8.
+    # mset, sset, fset: the cartridge data written, read back and drawn.
     yield "writes", header + """n=0
 function _draw()
  cls(1)
@@ -620,7 +624,7 @@ function _draw()
 end
 __gfx__
 """
-    # fillp on the shapes, two colours and transparency, against femto8.
+    # fillp on the shapes, two colours and transparency.
     yield "fill", header + """n=0
 function _draw()
  cls(1)
@@ -642,7 +646,7 @@ function _draw()
 end
 __gfx__
 """
-    # peek, poke, memcpy, memset, reload and @ % $ over the memory map, against femto8.
+    # peek, poke, memcpy, memset, reload and @ % $ over the memory map.
     yield "mem", header + """n=0
 function _draw()
  cls(1)
@@ -675,7 +679,7 @@ function _draw()
 end
 __gfx__
 """
-    # split: separator, chunk size, conversion, empty fields, under collection, against femto8.
+    # split: separator, chunk size, conversion, empty fields, under collection.
     yield "split", header + """n=0
 function _draw()
  cls(1)
@@ -702,7 +706,7 @@ function _draw()
 end
 __gfx__
 """
-    # filled ellipses under clip and camera, and sqrt over its range, against femto8.
+    # filled ellipses under clip and camera, and sqrt over its range.
     yield "spans", header + """n=0
 function _draw()
  cls(1)
@@ -757,7 +761,7 @@ function _draw()
 end
 __gfx__
 """
-    # stat: the figures that do not depend on the machine, against femto8.
+    # stat: the figures that do not depend on the machine.
     yield "stat", header + """n=0
 function _draw()
  cls(1)
@@ -772,14 +776,14 @@ __gfx__
 """
     # Sound progression against femto8: which sfx and pattern each channel is at
     # (the synths are independent, so samples are not comparable).
-    sfx = "".join("00%02x0000" % speed + "18070" * 32 + "\n" for speed in (16, 16))  # femto8 uses speed+1: equal only here
+    sfx = "".join("00%02x0000" % speed + "18070" * 32 + "\n" for speed in (16, 16))  # every sound at the same speed
     yield "audiostat", header + """n=0
 function _draw()
  cls(1)
  if n==10 then music(0) end
  if n==200 then sfx(1,3) end
  if n==340 then music(-1) end
- if n!=10 and n!=200 and n!=340 then -- femto8 applies a command at the next audio render
+ if n!=10 and n!=200 and n!=340 then -- a command takes effect at the next audio render
   for i=0,3 do pset(stat(46+i)+40,i*2,7) end -- femto8's stat(50..53) is in samples
   pset(stat(54)+40,20,8)
   pset(stat(57) and 1 or 2,22,9)
@@ -854,7 +858,6 @@ def main():
     parser.add_argument("--generator", type=Path, default=GEN)
     parser.add_argument("--deepeel", type=Path, default=ROOT / "build/deepeel")
     parser.add_argument("--lib", type=Path, default=ROOT / "build/desync/libdsy4.a")
-    parser.add_argument("--femto", type=Path, default=ROOT.parent / "femto8")
     parser.add_argument("--contract-only", action="store_true",
                         help="run the mixed cartridge and DSY4 fault checks only")
     args = parser.parse_args()
@@ -867,17 +870,13 @@ def main():
         cart.write_text(sources["mixed"])
         project = folder / "game"
         subprocess.run([args.generator, cart, "--target", "desktop", "-o", project], check=True)
-        reference = build(folder, project, args.femto, args.lib)
-        script = SCRIPT
 
-        def capture(exe, name, inputs=script, restore=0, fault=None):
+        def capture(exe, name, inputs=SCRIPT, restore=0, fault=None):
             path = folder / (name + ".dsy")
             subprocess.run([exe, cart, path, "600", inputs, str(restore)], check=True,
                            env=dict(env, P8_TEST_FAULT=fault) if fault else env, timeout=30, cwd=folder)
             return path
 
-        oracle = capture(reference, "femto")
-        reference = reference.rename(folder / "reference")
         native = build(folder, project, None, args.lib, frame_wrapper=ROOT / "tests/pico8_fault.c")
         base = capture(native, "base")
 
@@ -895,11 +894,9 @@ def main():
             if domain and "only in" in result.stdout:
                 raise AssertionError(result.stdout)
 
-        for domain in ("input", "screen", "palette", "rng", "fps"):
-            compare(oracle, domain)
-        verify(args.deepeel, base, oracle, 600, shared=True, env=env)
+        pico8_golden.check("desync/mixed", base)
         short = folder / "short.dsy"
-        subprocess.run([native, cart, short, "599", script, "0"], env=env, cwd=folder,
+        subprocess.run([native, cart, short, "599", SCRIPT, "0"], env=env, cwd=folder,
                        check=True, timeout=30)
         try:
             verify(args.deepeel, base, short, 600, env=env)
@@ -908,7 +905,9 @@ def main():
                 raise
         else:
             raise AssertionError("accepted a short recording")
-        missing = subprocess.run(command(args.deepeel, base, oracle), env=env,
+        bare = capture(native, "shared-only", fault="shared-only")
+        verify(args.deepeel, base, bare, 600, shared=True, env=env)
+        missing = subprocess.run(command(args.deepeel, base, bare), env=env,
                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         if not missing.returncode or "missing" not in missing.stdout:
             raise AssertionError(missing.stdout)
@@ -917,13 +916,13 @@ def main():
         print("PICO-8 DSY4: all single-frame faults located at frame 302")
         compare(capture(native, "repeat"))
         compare(capture(native, "restored", restore=301))
-        changed = capture(native, "changed", script + ",100:16:1", 99)
+        changed = capture(native, "changed", SCRIPT + ",100:16:1", 99)
         compare(changed, "input", 101, "0000")
         compare(changed, "screen", 102, "0299")
-        alias = capture(native, "alias", script + ",100:32:1")
+        alias = capture(native, "alias", SCRIPT + ",100:32:1")
         compare(alias, "screen")
         compare(alias, "logic", 102, "")
-        effects = capture(native, "effects", script + ",100:7:1")
+        effects = capture(native, "effects", SCRIPT + ",100:7:1")
         compare(effects, "palette", 102, "0011")
         compare(effects, "rng", 102, "")
         compare(effects, "audio", 102, "")
@@ -931,28 +930,28 @@ def main():
         if args.contract_only:
             return
 
+        def generate(name, **options):
+            cart.write_text(sources[name])
+            project = folder / name
+            if not project.exists():
+                subprocess.run([args.generator, cart, "--target", "desktop", "-o", project], check=True)
+            work = folder / (name + ("-stress" if options.get("gc_stress") else "-build"))
+            work.mkdir(exist_ok=True)
+            return build(work, project, None, args.lib, **options)
+
         traces = {}
-        for name, source in sources.items():
+        for name in sources:
             if name not in ("mixed", "loop"):
-                cart.write_text(source)
-                traces[name] = capture(reference, name)
-        compare(traces["explicit"], baseline=traces["callbacks"])
+                traces[name] = capture(generate(name), name)
+                pico8_golden.check("desync/" + name, traces[name])
+        for domain in SHARED:
+            compare(traces["explicit"], domain, baseline=traces["callbacks"])
         for name in ("coroutine_cycle", "dead_resume", "nested_resume", "active_resume",
                      "error_resume", "flip_resume", "open_upvalue", "metatable", "table_index",
                      "index_chain", "function_index", "newindex", "newindex_chain", "meta_yield",
                      "meta_error", "meta_flip"):
             compare(traces[name], "screen", baseline=traces["expected_cycle"])
-        print("PICO-8 DSY4: femto8 yield, error and flip inside metamethods OK")
-        print("PICO-8 DSY4: femto8 __newindex existing keys, table, function, chain and cycle OK")
-        print("PICO-8 DSY4: femto8 function __index arguments, results and call count OK")
-        print("PICO-8 DSY4: femto8 chained __index and cycle error OK")
-        print("PICO-8 DSY4: femto8 table __index shadowing, deletion and mutation OK")
-        print("PICO-8 DSY4: femto8 metatable identity, replacement and removal OK")
-        print("PICO-8 DSY4: femto8 shared upvalue across yield and return OK")
-        print("PICO-8 DSY4: femto8 flip inside coresume OK")
-        print("PICO-8 DSY4: femto8 coroutine error after yield OK")
-        print("PICO-8 DSY4: femto8 self and parent resume rejection OK")
-        print("PICO-8 DSY4: femto8 nested coroutine states and results OK")
+        print("PICO-8 DSY4: frozen scenarios, coroutine and metamethod witnesses OK")
         cart.write_text(sources["loop"])
         loop = folder / "loop"
         subprocess.run([args.generator, cart, "--target", "desktop", "-o", loop], check=True)
@@ -962,30 +961,22 @@ def main():
             for domain in ("input", "screen", "palette", "rng", "fps"):
                 compare(frames, domain, baseline=traces["explicit"])
             compare(capture(exe, f"resume-{stress}", restore=301), baseline=frames)
-        cart.write_text(sources["phases"])
-        project = folder / "phases"
-        subprocess.run([args.generator, cart, "--target", "desktop", "-o", project], check=True)
-        exe = build(folder, project, None, args.lib)
-        frames = capture(exe, "native-phases")
-        for domain in ("input", "screen", "palette", "rng", "fps"):
-            compare(frames, domain, baseline=traces["phases"])
+        exe = generate("phases")
+        frames = traces["phases"]
         compare(capture(exe, "resume-phases", restore=301), baseline=frames)
         for name, expected in traces.items():
             if name in ("callbacks", "explicit", "phases", "expected_cycle"):
                 continue
-            source = sources[name]
-            cart.write_text(source)
-            project = folder / name
-            subprocess.run([args.generator, cart, "--target", "desktop", "-o", project], check=True)
             for stress in (False, True):
-                exe = build(folder, project, None, args.lib, gc_stress=stress)
+                cart.write_text(sources[name])
+                exe = generate(name, gc_stress=stress)
                 frames = capture(exe, f"{name}-{stress}")
                 verify(args.deepeel, expected, frames, 600, shared=True, env=env)
                 # Frame 302 ends at the internal flip for flip_resume.
                 compare(capture(exe, f"{name}-restore-{stress}", restore=302), baseline=frames)
         print("PICO-8 DSY4: coroutines, shared upvalue, metatables, GC stress and restore OK")
         print("PICO-8 DSY4: nested flip, GC stress and resume OK")
-        print("PICO-8 DSY4: femto8, replay, restore, input, screen, aliases, palette, RNG and audio OK")
+        print("PICO-8 DSY4: frozen fingerprints, replay, restore, input, screen, aliases, palette, RNG and audio OK")
 
 
 if __name__ == "__main__":

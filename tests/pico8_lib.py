@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ipairs, pack, holdframe, extcmd, stop, count, the inline natives, the C collision tests and the methods and record shapes kept in ROM on the native runtime, against femto8 for what femto8 has."""
+"""ipairs, pack, holdframe, extcmd, stop, count, the inline natives, the C collision tests and the methods and record shapes kept in ROM on the native runtime."""
 import argparse
 import subprocess
 import tempfile

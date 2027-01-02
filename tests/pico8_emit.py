@@ -1,8 +1,8 @@
-"""Compare the C of the new PICO-8 chain (p8n) with the precise C of p8c.
+"""Check the C that p8n emits against the frozen captures.
 
-Both run the same runtime: each scenario must give the same DSY4 domains, with
-and without forced collections and across a save state. Each side brings its own
-all() and foreach(): p8c the ones of femto8, p8n its own.
+Each scenario must give the DSY4 domains recorded in pico8_golden.json, and the
+same ones with forced collections and across a save state. Local cartridges
+(--cart) are frozen outside the repository, in $PICO8_WORK/golden-local.json.
 """
 import argparse
 import os
@@ -17,9 +17,9 @@ sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "tests")]
 from pico8_baseline import GEN, INPUT, WORK
 from pico8_capture import build
 from pico8_compare import verify
+import pico8_golden
 from pico8_synthetic import scenarios
 
-GENERATED = ("p8_gen.c", "p8_cart.c", "p8_gen_config.h")
 HEADER = "pico-8 cartridge // http://www.pico-8.com\nversion 8\n__lua__\n"
 
 # Metamethods that change the variables of the code that triggers them, results
@@ -211,82 +211,73 @@ def quiet(cmd, **options):
     return result.stdout
 
 
-def projects(folder, cart):
-    """The precise project of p8c, and its copy with the files of p8n."""
-    old, new = folder / "old/game", folder / "new/game"
-    old.parent.mkdir(parents=True)
-    quiet([GEN, cart, "--target", "desktop", "--meta-precise", "-o", old], cwd=old.parent)
-    shutil.copytree(old, new)
-    for name in GENERATED:
-        (new / "src" / name).unlink()
-    quiet([GEN.with_name("p8n"), cart, "-o", new / "src"])
-    return old, new
-
-
-def check(folder, name, source, cases, stress):
+def prepare(folder, name, source):
     folder.mkdir()
     png = not isinstance(source, str) and source.name.endswith(".png")
     cart = folder / (name + (".p8.png" if png else ".p8"))
     cart.write_text(source) if isinstance(source, str) else shutil.copy(source, cart)
-    old, new = projects(folder, cart)
+    project = folder / "game"
+    quiet([GEN, cart, "--target", "desktop", "-o", project], cwd=folder)
+    return cart, project
+
+
+def check(folder, name, source, cases, stress, golden):
+    """Every case against its frozen capture, then collections and save states against itself."""
+    cart, project = prepare(folder, name, source)
     lib, deepeel = ROOT / "build/desync/libdsy4.a", ROOT / "build/deepeel"
-    failures = []
+    exes = {}
     for gc in (False, True) if stress else (False,):
-        exes = []
-        for project in (old, new):
-            work = project.parent / ("stress" if gc else "plain")
-            work.mkdir()
-            exes.append(build(work, project, None, lib, gc_stress=gc, opaque_frames=True))
-        for case, frames, inputs in cases:
+        work = folder / ("stress" if gc else "plain")
+        work.mkdir()
+        exes[gc] = build(work, project, None, lib, gc_stress=gc, opaque_frames=True)
+    failures = []
+
+    def capture(exe, trace, frames, inputs, restore=0):
+        quiet([exe, cart, trace, str(frames), inputs, str(restore)], cwd=folder)
+        return trace
+
+    for case, frames, inputs in cases:
+        label = f"{name}/{case}"
+        try:
+            base = capture(exes[False], folder / f"{case}.dsy", frames, inputs)
+            pico8_golden.check(f"emit/{label}", base, golden=golden)
+            print("same", label, flush=True)
+        except (ValueError, subprocess.TimeoutExpired) as exc:
+            failures.append(label)
+            print("DIFF", label, exc, flush=True)
+            continue
+        for gc, exe in exes.items():
             # forced collections are slow: a shorter run covers them
-            frames = min(frames, 120) if gc else frames
-            for restore in (0, frames // 3):
-                label = f"{name}/{case}{'/gc' if gc else ''}{'/restore' if restore else ''}"
-                traces = []
+            count = min(frames, 120) if gc else frames
+            for restore in (0, count // 3):
+                if not gc and not restore:
+                    continue
+                run = f"{label}{'/gc' if gc else ''}{'/restore' if restore else ''}"
                 try:
-                    for exe, side in zip(exes, ("old", "new")):
-                        trace = folder / f"{side}.dsy"
-                        quiet([exe, cart, trace, str(frames), inputs, str(restore)], cwd=folder)
-                        traces.append(trace)
-                    verify(deepeel, *traces, frames)
-                    print("same", label, flush=True)
+                    want = base if count == frames else capture(exes[False], folder / f"{case}-short.dsy", count, inputs)
+                    got = capture(exe, folder / f"{run.replace('/', '-')}.dsy", count, inputs, restore)
+                    verify(deepeel, want, got, count)
+                    got.unlink()
+                    print("same", run, flush=True)
                 except (ValueError, subprocess.TimeoutExpired) as exc:
-                    failures.append(label)
-                    print("DIFF", label, exc, flush=True)
-                    for trace in traces:
-                        trace.rename(folder / f"{label.replace('/', '-')}-{trace.name}")
+                    failures.append(run)
+                    print("DIFF", run, exc, flush=True)
     return failures
 
 
 def cost(folder, name, source, cases):
-    """Mean game instructions per frame of precise p8c, specialized p8c and p8n."""
-    folder.mkdir()
-    png = not isinstance(source, str) and source.name.endswith(".png")
-    cart = folder / (name + (".p8.png" if png else ".p8"))
-    cart.write_text(source) if isinstance(source, str) else shutil.copy(source, cart)
-    precise, new = projects(folder, cart)
-    fast = folder / "fast/game"
-    fast.parent.mkdir()
-    quiet([GEN, cart, "--target", "desktop", "-o", fast], cwd=fast.parent)
-    lib, deepeel = ROOT / "build/desync/libdsy4.a", ROOT / "build/deepeel"
-    exes = {}
-    for side, project in (("precise", precise), ("fast", fast), ("new", new)):
-        work = project.parent / "count"
-        work.mkdir()
-        exes[side] = build(work, project, None, lib, instructions=True, opaque_frames=True)
+    """Mean game instructions per frame."""
+    cart, project = prepare(folder, name, source)
+    work = folder / "count"
+    work.mkdir()
+    exe = build(work, project, None, ROOT / "build/desync/libdsy4.a", instructions=True, opaque_frames=True)
     for case, frames, inputs in cases:
-        means = {}
-        for side, exe in exes.items():
-            trace = folder / f"{side}.dsy"
-            out = quiet([exe, cart, trace, str(frames), inputs, "0"], cwd=folder)
-            rows = [line.split() for line in out.splitlines()]
-            rows = [r for r in rows if len(r) == 4 and all(w.isdigit() for w in r)]
-            if len(rows) != frames:
-                raise ValueError(f"{side}: {len(rows)} counter rows for {frames} frames")
-            means[side] = sum(int(r[1]) for r in rows) / frames
-        verify(deepeel, folder / "precise.dsy", folder / "new.dsy", frames)
-        print(f"cost {name}/{case} precise {means['precise']:.0f} fast {means['fast']:.0f} "
-              f"new {means['new']:.0f} new/fast {means['new'] / means['fast']:.3f}", flush=True)
+        out = quiet([exe, cart, folder / "count.dsy", str(frames), inputs, "0"], cwd=folder)
+        rows = [line.split() for line in out.splitlines()]
+        rows = [r for r in rows if len(r) == 4 and all(w.isdigit() for w in r)]
+        if len(rows) != frames:
+            raise ValueError(f"{len(rows)} counter rows for {frames} frames")
+        print(f"cost {name}/{case} {sum(int(r[1]) for r in rows) / frames:.0f}", flush=True)
 
 
 def main():
@@ -311,7 +302,8 @@ def main():
             if args.cost:
                 cost(out / name, name, source, cases)
             else:
-                failures += check(out / name, name, source, cases, not args.no_stress)
+                golden = pico8_golden.GOLDEN if isinstance(source, str) else WORK / "golden-local.json"
+                failures += check(out / name, name, source, cases, not args.no_stress, golden)
         except (ValueError, subprocess.SubprocessError) as exc:
             failures.append(name)
             print("FAIL", name, exc, flush=True)
