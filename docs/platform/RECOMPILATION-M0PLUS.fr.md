@@ -371,6 +371,7 @@ limite technique : ce n'est pas fait.
 
 Essai du 31 décembre, retiré : une fonction native par 4 Kio de code au lieu de 1 Kio, pour que plus de sauts
 restent dans la fonction. Les fixtures du banc tiennent dans une page et ne peuvent rien montrer (Pokitto 15,76
-inchangé). **Pour avancer sur cette étape, il faut un firmware réel** (ou un compilateur `arm-none-eabi` pour
-construire un banc avec appels entre pages) ; aucun des deux n'est présent sur la machine d'essai.
+inchangé). **2 janvier 2027 : cette étape n'est pas bloquée.** Des firmwares META réels sont sur la machine : ceux que le
+portage PICO-8 construit avec PlatformIO (`firmware.elf` et `firmware.bin`, dont Celeste). Le compilateur
+`arm-none-eabi` est celui de PlatformIO (`~/.platformio/packages/`), absent du `PATH`.
 
