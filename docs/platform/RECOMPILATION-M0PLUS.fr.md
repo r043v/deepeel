@@ -16,7 +16,7 @@ usages externes restent : voir ce qui manque encore.
 **Prochaine action (2 janvier 2027) : étape 5**, suite. Le mode portage META existe et finit le TAS de Celeste
 (voir « Mode portage » en fin de page). Le son est comparé et sa dérive corrigée. Le coût des attentes est réduit (ci-dessous).
 Le portage existe aussi pour Pokitto (ci-dessous),
-non essayé sur un jeu réel. Reste AKA. Les étapes 1 à 4 sont faites, avec les
+non essayé sur un jeu réel. L’AKA est hors cible : le portage vise le PC. Les étapes 1 à 4 sont faites, avec les
 réserves notées à chacune. Cette page tient lieu de plan ; actualiser à chaque reprise la prochaine action, les
 révisions, commandes, résultats et écarts par carte.
 
