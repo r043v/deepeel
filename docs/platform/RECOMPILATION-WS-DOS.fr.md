@@ -460,10 +460,26 @@ Avec `--pad-reads port12.5.read --pad-ram port12.5.ram`, `bash compare port12.5`
 confirme par desync 234 919 lectures et autant d’empreintes RAM identiques
 au fidèle, sans orphelin.
 
-**Reprise après l’étape 12.** Profiler port12 avec `perf annotate` et
-mesurer le coût du retournement horizontal des tuiles. Tester une inversion
-unique sur 64 bits avant la séparation des deux moitiés. Refaire le contrôle
-RGB et les deux timelines sur le film.
+**Étape 13 — retournement horizontal, 2 janvier 2027.** Bases m0boy
+`76b82bdd` et deepeel `91b62dd1`. Dans `build/ws-opt6`, le profil de port12
+(`perf annotate -i prof13 --stdio ws_render_line_rgb`) montre les inversions
+et sélections séparées des deux demi-tuiles. Sur GCC et Clang 64 bits,
+`tile_row` inverse désormais les huit pixels avec `__builtin_bswap64`.
+Les autres configurations gardent le chemin précédent.
+
+`bash test13` recompile la vidéo et refait le lien avec port10 et l’audio
+port11. `objdump -d port13/video.o` confirme les inversions 64 bits.
+Sur 3199M sans sortie audio, `instructions:u` passe de 99 419 189 186 à
+97 487 885 160 (−1,94 %), empreintes finales `3d212151` et `365c15c85c0c6fd0`.
+`bash pixels13` confirme 100 000 lignes RGB identiques à port12 par compilateur
+(GCC et Clang). Avec `--pad-reads port13.5.read --pad-ram port13.5.ram`,
+`bash compare port13.5` confirme par desync 234 919 lectures et autant
+d’empreintes RAM identiques au fidèle, sans orphelin.
+
+**Reprise après l’étape 13.** Profiler la boucle de `draw_screen` sur port13.
+Tester le traitement séparé des tuiles entières hors fenêtre pour éviter
+les calculs de découpage à chaque tuile. Contrôler les bords et les fenêtres
+avec la sonde RGB, puis mesurer le film et vérifier les deux timelines.
 
 **Critère de sortie.** Sur les 78 461 trames, même suite d'états de RAM aux points de synchro choisis (image logique du
 jeu, pas numéro de trame) entre fidèle et portage, prouvée par `deepeel desync`. Toute divergence se traque avec
