@@ -1657,3 +1657,12 @@ Mesures sur META, Celeste en jeu sans plafond d'images (`sg_menu_fast` mis à 1 
 Décision : hors ligne. La flash repasse 37,6 et 36,1 Ko sous `p8c` rapide ; le coût est de 3,5 % d'images par seconde sur `p8c` rapide, avec encore 45 % de marge sur les 30 images par seconde du jeu. Le tri par les boucles est abandonné : les lectures chaudes de Celeste sont dans les méthodes des objets, il perdait autant pour ne gagner que 15 Ko. La console garde le firmware `p8n` compact de `celeste`.
 
 Contrôle passé : scénario `semantics` et `celeste`, 0 différence sur bureau.
+
+<a id="f9a"></a>
+## 2 janvier 2027 — F9a, des projets sans femto8
+
+`p8n` n'écrivait que les sources générées ; le projet venait de `m0recomp`, qui passait par `p8c` et donc par femto8. La ligne de commande de `p8n` est devenue une fonction de bibliothèque (`p8n_run.c`) que `generate()` appelle : `m0recomp --p8n` la choisit, et un m0boy construit sans femto8 n'a qu'elle. L'avis de licence de femto8 reste dans les projets : le runtime n'est pas encore entièrement réécrit (F8).
+
+Contrôle passé : m0boy construit avec `FEMTO8_DIR` inexistant ; pour `celeste`, les projets `desktop` et `meta` ainsi écrits sont identiques fichier par fichier à ceux que les essais assemblent (projet précis de `p8c`, fichiers de `p8n` par-dessus) ; le projet hôte tourne 300 images, le firmware META fait 174 576 octets comme celui mesuré. Les parseurs (`pico8_parse.py`) passent avec ce binaire.
+
+Reste de F9 : `pico8_emit.py`, `pico8_api.py`, `pico8_random.py`, `pico8_desync.py` et le banc prennent encore femto8 ou `p8c` comme référence ; il leur faut des empreintes figées.
