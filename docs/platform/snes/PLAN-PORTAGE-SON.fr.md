@@ -138,9 +138,9 @@ Reste : l'IPL `$FFC0+` et les instructions dont l'opérande est réécrit (boucl
 saut statiques, opérandes de port. Les autres opérandes sont lus en RAM à l'exécution. Part interprétée sur 1 800
 trames : Actraiser 1,0 → 0,2 %, Illusion of Time 3,0 → 2,1 %, Terranigma 0,3 → 0,2 % ; empreintes identiques, et
 `test_snes_spx_random.py` conforme sur les trois (300 trames). Reste : l'IPL `$FFC0+`. Sur Illusion of Time, les
-adresses les plus interprétées (`$0D3F-$0DE1`) sont absentes de l'export : manque de couverture, pas de traduction.
-`$0B3F` y est et repasse pourtant par l'interpréteur, cause non relevée. Prochaine action : relever sa garde à
-l'exécution (octets en RAM contre export).
+adresses les plus interprétées (`$0DB0-$0DE1`, `$0D3F-$0D4C`) sont toutes absentes de
+l'export : manque de couverture, pas de traduction. Prochaine action : refaire l'export de ce jeu sur une exploration
+plus longue et remesurer.
 
 Avec couverture, le portage joue le son plus tôt que le fidèle (attendu sans comptage de cycles) : le témoin du pilote
 traduit est alors le même portage sans `--spx`.
