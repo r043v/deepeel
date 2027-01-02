@@ -139,8 +139,9 @@ saut statiques, opérandes de port. Les autres opérandes sont lus en RAM à l'e
 trames : Actraiser 1,0 → 0,2 %, Illusion of Time 3,0 → 2,1 %, Terranigma 0,3 → 0,2 % ; empreintes identiques, et
 `test_snes_spx_random.py` conforme sur les trois (300 trames). Reste : l'IPL `$FFC0+`. Sur Illusion of Time, les
 adresses les plus interprétées (`$0DB0-$0DE1`, `$0D3F-$0D4C`) sont toutes absentes de
-l'export : manque de couverture, pas de traduction. Prochaine action : refaire l'export de ce jeu sur une exploration
-plus longue et remesurer.
+l'export : manque de couverture, pas de traduction. Avec un export pris
+sur 2 946 trames au lieu de 587 (`deepeel snes explore ROM --spx F --max-total 100000000`), la part interprétée tombe
+de 2,1 à 0,2 %, empreintes identiques. Les trois jeux sont à 0,2 % : la traduction du SPC700 n'est plus le frein.
 
 Avec couverture, le portage joue le son plus tôt que le fidèle (attendu sans comptage de cycles) : le témoin du pilote
 traduit est alors le même portage sans `--spx`.
