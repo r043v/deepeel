@@ -152,15 +152,19 @@ void *controller_main(void *arg) {
 
 // generic time limits: --min-time S (no stagnation stop before), --max-time S (hard stop),
 // --stall-time S (stop after S seconds without a newly covered ROM byte).  All optional, all platforms.
+#define LIMITS_SUSPENDED_SECS 5   // a tick lasts 0.2 s: a longer gap means the process was not running
 void *limits_main(void *arg) {
     Shared *sh = arg;
     const DpCoreConfig *cfg = sh->cfg;
-    time_t t0 = time(NULL), last_gain = t0;
+    time_t t0 = time(NULL), last_gain = t0, tick = t0;
     size_t seen = 0;
     while (!__atomic_load_n(&sh->stop_monitor, __ATOMIC_RELAXED)) {
         struct timespec ts = {0, 200000000};
         nanosleep(&ts, NULL);
         time_t now = time(NULL);
+        // A process suspended from outside (the campaign stops forks under IO pressure) did not run: that time counts for neither limit.
+        if (now - tick > LIMITS_SUSPENDED_SECS) { t0 += now - tick; last_gain += now - tick; }
+        tick = now;
         size_t n = 0;
         if (cfg->stall_secs) for (size_t i = 0; i < sh->out->rom_size; i++) {
             uint8_t flags = __atomic_load_n(&sh->out->flags[i], __ATOMIC_RELAXED);

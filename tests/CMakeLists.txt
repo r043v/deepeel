@@ -34,6 +34,13 @@ add_executable(test_registry test_registry.c)
 target_link_libraries(test_registry PRIVATE deepeel_sega)
 add_test(NAME registry COMMAND test_registry)
 
+if(NOT WIN32)   # suspends a real process
+  add_executable(test_limits test_limits.c)
+  target_link_libraries(test_limits PRIVATE deepeel_core)
+  target_include_directories(test_limits PRIVATE ${CMAKE_SOURCE_DIR}/src/explore)
+  add_test(NAME core_limits_suspended COMMAND test_limits)
+endif()
+
 add_executable(test_platforms test_platforms.c)
 target_link_libraries(test_platforms PRIVATE deepeel_core)
 add_test(NAME platforms_registry COMMAND test_platforms)
