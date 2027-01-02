@@ -1612,3 +1612,10 @@ Contrôle passé : suite complète, 43 cartouches, 0 différence ; les deux Cele
 `targets/pico8/runtime/fix32.h` est réécrit d'après les règles du 16.16 de PICO-8 (retour à zéro des débordements, saturation de la division, `x % 0`, cas de `0x8000`) ; les fonctions que rien n'appelait sont retirées et les opérations sont désormais définies en C (plus de décalage de 32 bits ni de débordement signé). L'ancien fichier, porté de `z8::fix32`, avait été affiché en entier avant la réécriture : les comportements à conserver sont les mêmes, et ce n'est pas une écriture en salle blanche.
 
 Contrôle passé : comparaison ponctuelle de l'ancien et du nouveau sur 30 millions d'entrées, bornes comprises, 0 différence (hors les cas que l'ancien laissait indéfinis : rotation de 0 bit, `0x8000 % 0x0000.0001`) ; `tests/pico8_fix32.py`, 35 cas aux bornes sous UBSan ; les deux Celeste identiques. Aucun flash.
+
+<a id="f8b"></a>
+## 2 janvier 2027 — F8b, police officielle
+
+La FAQ de Lexaloffle (<https://www.lexaloffle.com/pico-8.php?page=faq>, lue ce jour) dit : « The palette and font are both available under a CC-0 license. » `p8_font.h` est désormais écrit par `m0boy/targets/pico8/tools/font.py` à partir de la planche officielle `/gfx/pico-8_font_022.png`, qui n'est pas mise dans le dépôt.
+
+Contrôle passé : la table produite est identique octet pour octet à l'ancienne (8192 octets, 0 différence) ; scénario `semantics` identique. Aucun flash.
