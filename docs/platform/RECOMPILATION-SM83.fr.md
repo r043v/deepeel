@@ -1,6 +1,6 @@
 # SM83 — recompilation GB et GBC, contexte permanent et plan de reprise
 
-**Prochaine action — HLE (2 janvier 2027)** : films TAS CGB sans fichier (H2), essai mesuré et non retenu ([HLE.fr.md](gbc/HLE.fr.md)) : la coupure de trame du film doit d’abord pouvoir tomber dans le boot simulé. H1 reste à relire ; S1 à S5 sont faits (journaux en fin de document).
+**Prochaine action — HLE (2 janvier 2027)** : films TAS CGB sans fichier (H2), essai mesuré et non retenu ([HLE.fr.md](gbc/HLE.fr.md)) : la coupure de trame du film doit d’abord pouvoir tomber dans le boot simulé. H1 relu le 2/01 (voir son état) ; S1 à S5 sont faits (journaux en fin de document).
 
 Audit du 28 décembre 2026 sur deepeel `514f5c3c` et `../m0boy` `6af54083`. Arbres locaux avec modifications, notamment le noyau et les tests de deepeel. Les révisions identifient les sources consultées. Les binaires locaux ont été utilisés sans reconstruction.
 
@@ -90,6 +90,11 @@ registres de passation (le programme CGB1 avec animation relève de H2), les fil
 fichier du boot ROM (`dp_tas_find_cgb_bios` conservé), et les films, DMG compris, partent de l'état de l'enregistreur
 (`gbl_skip_boot`). Les films DMG Gambatte avec `GB_Firmware` ne sont pas démarrés par le HLE. L'animation n'est pas
 affichée.
+
+**Relecture du 2 janvier 2027** (m0boy `07399b33`) : le paragraphe ci-dessus est en partie périmé. `gbl_reset` passe
+désormais par `gbl_boot_reset`, qui exécute le programme de boot réécrit, DMG comme CGB (sans image ; test
+`meta_boot_variants` passé), et l'exploration deepeel démarre par ce chemin (`dp_mach_reset`). Restent les films : ils
+partent de `skip_boot` ou du fichier du boot ROM CGB (`dp_tas_find_cgb_bios` conservé). Ce reste dépend de H2.
 
 ### Étapes
 
