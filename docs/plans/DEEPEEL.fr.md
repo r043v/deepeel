@@ -164,7 +164,7 @@ est construit dès qu'il y a du code et reconstruit quand la couverture grandit 
 - [x] Demander au worker un état frais à la prochaine limite de trame sûre. Conserver l’identité de la trame demandée et celle réellement obtenue. Prévoir annulation, expiration, fin du worker et état incompatible. En cas d’indisponibilité, proposer explicitement le dernier état compatible. Ne pas injecter les entrées humaines dans le rejeu de référence. (2027-01-01 : un clic sur une session qui publie ses images demande l’état à la prochaine image, sur son chemin naturel ; identité de la trame obtenue affichée, expiration à 2 s, repli annoncé sur le dernier état. Essayé par script sur Mega Drive : Play part du fichier demandé. Restent : trame demandée conservée, état incompatible, fourches sans image.) (2027-01-01 : la trame montrée au clic est conservée ; une session reprise sur un état plus ancien affiche les deux.) (Terminé le 2027-01-01 : l’état frais reçu est vérifié avant ouverture, refusé il laisse la place au dernier état ; un clic sur une session qui suit des fourches le dit et prend le dernier état. Les deux cas, que l’on ne peut pas provoquer à volonté, sont forcés par `DEEPEEL_TEST_ASK` dans `play_state_id`.)
 - [x] Conserver le masque des entrées, les changements de périphérique et la cadence réelle du profil. Référence fixe de 60 Hz remplacée le 2026-12-31 (`frame_ns` par machine ; PAL fait pour SNES, à faire ailleurs). Distinguer vitesse invitée et fréquence de présentation. (Hors SNES, les cœurs n’émulent que le NTSC : 60 Hz est juste pour ce qu’ils calculent ; le PAL demande d’abord le timing PAL dans le cœur. Hors focus le masque vaut 0 ; débranchement et rebranchement d’une manette essayés avec une manette virtuelle dans `play_view`, 2027-01-01. La perte de focus elle-même n’est pas simulée.) Neutraliser les touches à la perte de focus, tester déconnexion et reconnexion. (Terminé le 2027-01-01 : perte de focus essayée dans `play_view` — bouton de manette virtuelle tenu, le clavier passe à une autre fenêtre, le masque retombe à 0. Le PAL des autres cœurs relève de leur timing, pas de cette fenêtre.)
 - [x] Accuser réception de F5 et F9 après réussite de la machine (2026-12-31 : « saved » / « not saved », « loaded » / « load failed »). Signaler les erreurs, conserver la sauvegarde précédente si l’écriture échoue. Ajouter pause, avance d’une trame, retour à l’état initial et enregistrement/rejeu générique. (Pause P et avance d’une trame N faites le 2026-12-31 ; retour à la mise sous tension par Origine fait aussi ; rejeu R de la session en cours fait le 2026-12-31 — manettes par numéro de trame depuis le lancement ou le dernier chargement ; écrit dans `play/session.rec` depuis le 2027-01-01, précédent gardé en `.prev`, relu avec `DEEPEEL_PLAY_REPLAY=fichier`.)
-- [ ] Tester que la session humaine peut fournir des états productifs à la pile sans transformer une origine forcée en preuve naturelle. Refaire le bilan final si le joueur continue après l’arrêt des workers. (2027-01-01 : rapport refait si le joueur a ajouté des octets ; une sauvegarde rapide F5 entre dans la pile comme état de départ — tirages et fourches —, la session partant d’états naturels et tournant avec `--observe`. Aucun des deux essayé avec un joueur réel. Essai automatisé du même jour, par `DEEPEEL_CAMPAIGN_SCRIPT` (`10 tile 0`, `16 key F5`, `22 key Escape`) : Play s’ouvre, F5, l’état entre dans la pile, des lancements en partent, Play se referme et la campagne finit. Restent non essayés le bilan refait et le gain apporté par des entrées humaines.)
+- [x] Tester que la session humaine peut fournir des états productifs à la pile sans transformer une origine forcée en preuve naturelle. Refaire le bilan final si le joueur continue après l’arrêt des workers. (2027-01-01 : rapport refait si le joueur a ajouté des octets ; une sauvegarde rapide F5 entre dans la pile comme état de départ — tirages et fourches —, la session partant d’états naturels et tournant avec `--observe`. Aucun des deux essayé avec un joueur réel. Essai automatisé du même jour, par `DEEPEEL_CAMPAIGN_SCRIPT` (`10 tile 0`, `16 key F5`, `22 key Escape`) : Play s’ouvre, F5, l’état entre dans la pile, des lancements en partent, Play se referme et la campagne finit. Restent non essayés le bilan refait et le gain apporté par des entrées humaines.) (2027-01-02 : les deux essayés par rejeu de manette, voir le relevé « joueur » en fin de plan.)
 
 ### P3 — Composition Vulkan complète dans le superviseur
 
@@ -495,3 +495,20 @@ lancement, prenait les créneaux avant les films en attente, et le film interrom
 Les passes natives laissent désormais libres les créneaux que les films en attente peuvent occuper.
 
 Non couvert : les mêmes chronologies sur une autre plateforme que la Game Boy.
+
+### 2027-01-02 — P2 : joueur simulé, état productif et bilan refait
+
+Test `campaign_player` (environ 150 s, sans écran) : une cartouche Game Boy n'ouvre un menu de 16 routines qu'après
+240 trames avec les quatre boutons tenus, par des sauts calculés. Les entrées du joueur viennent d'un enregistrement
+rejoué par la vraie session Play (`DEEPEEL_PLAY_REPLAY`).
+
+- joueur inactif : aucune routine n'est une observation naturelle ; les fourches ne la rendent pas naturelle ;
+- boutons pressés après l'arrêt des workers : 24 octets crédités au joueur, rapport et carte réécrits ;
+- menu ouvert puis F5 pendant que les workers tournent : l'état entre dans la pile, et les runs qui en partent
+  observent 9 routines que le joueur n'a pas choisies (valeurs d'un essai).
+
+Play ne part que d'instantanés, écrits seulement sur des chemins naturels (ni fourche ni état fabriqué).
+Défaut de test corrigé : les commandes de `DEEPEEL_CAMPAIGN_SCRIPT` n'étaient plus lues une fois la campagne
+terminée avec Play ouvert.
+
+Non essayé : un joueur humain avec une vraie manette sur un vrai affichage, et le gain sur un jeu commercial.

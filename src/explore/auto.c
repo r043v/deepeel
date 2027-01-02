@@ -2157,6 +2157,35 @@ static void play_tick(const char *exe, const char *rom, const char *outdir, Unio
         play_stop(un);
     }
 }
+// Test control: the scripted window commands that are due, in the supervision loop and once the campaign has finished.
+static void script_tick(CampScript *script) {
+    CampCommand command;
+    while (dp_script_due(script, &command)) {
+        int done = 1;
+        if (command.kind == CAMP_CMD_RESIZE) dp_livewin_resize(command.a, command.b);
+        else if (command.kind == CAMP_CMD_KEY) dp_livewin_push_key(command.name);
+        else if (command.kind == CAMP_CMD_CLOSE) dp_livewin_push_close();
+        else if (command.kind == CAMP_CMD_CLICK) dp_livewin_push_click(command.a, command.b);
+        else if (command.kind == CAMP_CMD_BUTTON) {
+            int bx = 0, by = 0;
+            done = camp_view_play_button(&bx, &by) && !g_pl.on;
+            if (done) { dp_trace("button_click", NULL); dp_livewin_push_click(bx + 13, by + 8); }
+        }
+        else if (command.kind == CAMP_CMD_TILE) {   // tried again, tile after tile, until one has a state to play from
+            static double clicked; static size_t tried;
+            done = g_pl.on;
+            if (!done && camp_view_tiles() && dp_trace_ms() - clicked >= 1000) {
+                const CampTile *h = camp_view_tile(((size_t)command.a + tried++) % camp_view_tiles());
+                clicked = dp_trace_ms();
+                dp_trace("tile_click", NULL);
+                dp_livewin_push_click(h->x + h->w / 2, h->y + h->h / 2);
+            }
+        }
+        if (!done) break;
+        dp_trace("command", "\"cmd\":\"%s\",\"arg\":\"%s\",\"a\":%d,\"b\":%d", dp_script_name(command.kind), command.name, command.a, command.b);
+        dp_script_done(script);
+    }
+}
 
 // The machine this campaign builds, as its states describe it (state_id.h): platform profile, BIOS, machine options.
 static void set_state_config(const char *platform) {
@@ -3087,34 +3116,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             int delay = g_pl.on ? 16 : CAMP_WINDOW_MS;
             usleep(delay * 1000);
             sl += delay;
-            if (win_on) {   // test control: scripted window commands
-                CampCommand command;
-                while (dp_script_due(&script, &command)) {
-                    int done = 1;
-                    if (command.kind == CAMP_CMD_RESIZE) dp_livewin_resize(command.a, command.b);
-                    else if (command.kind == CAMP_CMD_KEY) dp_livewin_push_key(command.name);
-                    else if (command.kind == CAMP_CMD_CLOSE) dp_livewin_push_close();
-                    else if (command.kind == CAMP_CMD_CLICK) dp_livewin_push_click(command.a, command.b);
-                    else if (command.kind == CAMP_CMD_BUTTON) {
-                        int bx = 0, by = 0;
-                        done = camp_view_play_button(&bx, &by) && !g_pl.on;
-                        if (done) { dp_trace("button_click", NULL); dp_livewin_push_click(bx + 13, by + 8); }
-                    }
-                    else if (command.kind == CAMP_CMD_TILE) {   // tried again, tile after tile, until one has a state to play from
-                        static double clicked; static size_t tried;
-                        done = g_pl.on;
-                        if (!done && camp_view_tiles() && dp_trace_ms() - clicked >= 1000) {
-                            const CampTile *h = camp_view_tile(((size_t)command.a + tried++) % camp_view_tiles());
-                            clicked = dp_trace_ms();
-                            dp_trace("tile_click", NULL);
-                            dp_livewin_push_click(h->x + h->w / 2, h->y + h->h / 2);
-                        }
-                    }
-                    if (!done) break;
-                    dp_trace("command", "\"cmd\":\"%s\",\"arg\":\"%s\",\"a\":%d,\"b\":%d", dp_script_name(command.kind), command.name, command.a, command.b);
-                    dp_script_done(&script);
-                }
-            }
+            if (win_on) script_tick(&script);
             const char *native = scout.state == 3 ? "exporting profile" : scout.state == 2 ? "ready" :
                                  scout.state == 0 ? "waiting" : scout.failed ? "failed (scout.log)" :
                                  scout.dry >= CAMP_SCOUT_DRY ? "finished" : "off";
@@ -3273,6 +3275,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
         while (g_pl.on && !g_stop && win_on) {
             usleep(16000);
             if (g_pl.live[0] && time(NULL) != t_log) { t_log = time(NULL); credit_player(&un, g_pl.live); }
+            script_tick(&script);
             play_tick(exe, rom, outdir, &un);
         }
     }
