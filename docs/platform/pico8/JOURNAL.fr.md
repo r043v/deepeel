@@ -1713,3 +1713,52 @@ m0boy : `p8c.c` et `p8c_main.c` supprimés, plus de `FEMTO8_DIR` ni d'avis de li
 
 Incident : le disque Windows s'est rempli pendant ces essais (travaux d'un autre agent) ; seules mes sorties régénérables y ont été supprimées, et le travail a continué sous `/home/m/.cache/memscan-dr/pico`.
 
+<a id="f6bcd"></a>
+## 2 janvier 2027 — F6b à F6d, nombres prouvés, locales C et appels directs
+
+Depuis deepeel bfbc08a7 et m0boy 346744c4. Trois passes dans `p8_emit.c`, une aide `p8_results` dans le runtime.
+
+- **F6b, nombres prouvés** (dans la fonction) : constantes, résultats d'opérateurs (une cartouche qui ne nomme jamais `setmetatable` n'a pas de métaméthodes), compteurs de `for`, premières valeurs des primitives mathématiques jamais redéfinies, et jonctions dont toutes les entrées le sont, jusqu'au point fixe. Les opérations sur deux nombres prouvés s'écrivent `fix32_add(...)` ou `a < b`, sans test d'étiquette.
+- **F6c, locales `fix32_t`** : seulement quand tous les usages prennent le nombre brut. Jamais dans une cartouche à coroutines ou `flip` (l'instantané ne les verrait pas).
+- **F6d, appel direct** d'une primitive jamais redéfinie qui ne peut pas suspendre (tout sauf `flip`, `coresume`, `yield`, `error`) : ni écriture de la fonction dans la case, ni aiguillage de `p8_call` ; le rangement des résultats est hors ligne.
+
+Gains mesurés, instructions de jeu x86 par image (600 images, traces identiques partout), flash et images par seconde sur la console META (Celeste, titre et niveau sans plafond) :
+
+| forme essayée | Celeste | Practice | flash Celeste | titre | niveau | verdict |
+|---|---:|---:|---:|---:|---:|---|
+| référence | 237 030 | 240 176 | 175 032 | 56,78 | 45,69 | |
+| opérations typées seules | 236 794 | 239 930 | 174 348 | 56,35 | 45,75 | |
+| + locales pour toute valeur prouvée | 237 987 | 241 312 | | | | rejeté, reboîtages |
+| + locales à usages tous bruts | 236 267 | 239 478 | 170 884 | 56,09 | 45,75 | gardé |
+| + appel direct tout en ligne | 232 829 | 235 950 | 177 036 | | | rejeté, +2 004 o |
+| + appel de primitive factorisé (indirect) | 234 988 | 238 148 | 171 208 | | | rejeté, moitié du gain |
+| + appel direct, résultats hors ligne | 234 103 | 237 248 | 172 840 | 56,05 puis 56,09 | 45,75 | **retenu** |
+| appel direct seul, sans types | | | 176 884 | 56,50 | 45,60 | |
+| lecture de tableau en ligne (clé prouvée, sur l'appel en ligne) | 232 540 | 235 746 | +240 o | | | rejeté, -0,12 % |
+
+Bilan retenu : -1,2 % d'instructions, flash -2 192 o (Practice -3 004 o, 190 012), RAM statique inchangée (30 544 et 30 736 o). Sur console, le niveau est inchangé (45,69 à 45,75) et 30,02 images par seconde avec plafond ; le titre baisse de 1,2 % (56,78 à 56,09). Toutes les formes essayées bougent le titre de -0,5 à -1,2 %, y compris sans types : cela ressemble à la disposition du code en flash, mais la cause n'est pas prouvée. Le gain x86 ne se retrouve donc pas en images par seconde sur Cortex-M0+.
+
+Banc `bench_pico8` (x86 par opération Lua) : 31,42 avant (calc 26,33, table 36,50), 18,21 après (calc 1,67, table 34,75). L'écart de +1,6 % contre 30,92 est levé ; la référence passe à 18,21.
+
+Passages pondérés par les visites (arithmétique et `<`, `<=`, 600 images, compteurs ajoutés au C généré) : Celeste 86 sites prouvés et 346 testés, 107 311 passages prouvés contre 376 704 testés (22 %) ; Practice 118 et 440 sites, 92 639 contre 376 475 (20 %). Les tests réussissent à 100 %, aucun passage générique.
+
+Plafonds mesurés en retirant des tests à la main (dangereux, mesure seule), Celeste : tous les tests arithmétiques -0,86 %, comparaisons -0,26 %, test de champ -1,7 %, les trois -3,0 %. Ramasse-miettes : environ 1,1 % des instructions de jeu (callgrind).
+
+Budgets F6, protocole F0c.4e (gm0, 120 images, sans entrée) appliqué aux firmwares actuels :
+
+| | F0 fast / precise | p8n avant | retenu |
+|---|---|---:|---:|
+| Celeste pile C / marge | 984 / 1 368 | 788 / 1 436 | 776 / 1 448 |
+| Celeste pic Val | 27 | 33 | 26 |
+| Celeste collectes | 17 | 17 | 17 |
+| Celeste pic après collecte | 4 276 / 5 184 | 4 276 | 4 276 |
+| Practice pile C | 1 352 / 1 400 | 1 440 | 1 392 |
+| Practice marge | 808 / 760 | 592 | 640 |
+| Practice pic Val | 54 | 58 | 49 |
+| Practice collectes | 41 / 48 | 41 | 41 |
+| Practice pic après collecte | 6 444 / 8 576 | 7 112 | 7 112 |
+
+Les pics Val dépassaient F0 avant ce travail et repassent dessous. Restent au-delà du mode fast de F0, dans Practice seulement : pic après collecte (+668 o, sous precise), pile C (+40 o, sous precise) et marge de pile (640 o contre 808 et 760).
+
+Non écrit : résumés interprocéduraux (paramètres, retours, champs, tuples, constantes, plages), booléens scalaires, forme des tables, suppression d'allocations sans échappement, appel direct des fonctions Lua, cadres de reprise par fonction (utile aux seules cartouches à coroutines ou `flip`). Rien de cela n'est impossible ; les plafonds ci-dessus bornent ce que les tests restants rapporteraient.
+

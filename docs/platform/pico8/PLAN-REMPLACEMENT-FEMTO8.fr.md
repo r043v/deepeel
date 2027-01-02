@@ -1,6 +1,6 @@
 # PICO-8 — Plan de remplacement total de femto8 (Lua → C direct)
 
-Décidé par le propriétaire le 1er janvier 2027. État : **F0 figée sur le corpus disponible, F1 validée sur le corpus disponible, F2 et F3 validées sur hôte, F4 et F5 validées sur hôte, F6a et F6e faites, F7, F8, F9 et F10 faites le 2 janvier 2027**. Les deux dépôts se construisent sans femto8. Restent ouverts les approfondissements de F6 (F6b types réels, F6c C scalaire, F6d données et appels), qui ne conditionnent pas le remplacement. Voir [audit du C émis, mesures et tests](AUDIT-FEMTO8.fr.md).
+Décidé par le propriétaire le 1er janvier 2027. État : **F0 figée sur le corpus disponible, F1 validée sur le corpus disponible, F2 et F3 validées sur hôte, F4 et F5 validées sur hôte, F6a et F6e faites, F7, F8, F9 et F10 faites le 2 janvier 2027**. Les deux dépôts se construisent sans femto8. F6b à F6d sont faites le 2 janvier dans leur partie rentable ([F6b-d](JOURNAL.fr.md#f6bcd)) ; le reste, plafonné par la mesure, n'est pas écrit. Voir [audit du C émis, mesures et tests](AUDIT-FEMTO8.fr.md).
 
 Le jeu actuel est déjà compilé en C sans interpréteur. La nouvelle chaîne doit aussi supprimer le coût dynamique évitable dans le jeu. Les deux objectifs se vérifient séparément.
 
@@ -160,6 +160,19 @@ Vérifier l’inventaire de provenance de l’audit et les projets régénérés
 ## Bilan du 2 janvier 2027
 
 [F8](JOURNAL.fr.md#f8), [F9b](JOURNAL.fr.md#f9b) et [F10](JOURNAL.fr.md#f10) : le dessin, la bibliothèque et l'audio sont réécrits en salle blanche, les essais comparent à des empreintes figées, l'ancienne chaîne est retirée. Les écarts voulus avec l'ancien runtime sont listés dans l'entrée F8.
+
+[F6b à F6d](JOURNAL.fr.md#f6bcd) : nombres prouvés dans chaque fonction, locales `fix32_t`, appel direct des primitives. -1,2 % d'instructions, flash -2 192 o sur META, cadence du niveau inchangée, titre -1,2 % ; `bench_pico8` 31,42 -> 18,21 (l'écart de +1,6 % est levé). Pics Val sous F0.
+
+| reste de F6 | plafond mesuré | état |
+|---|---|---|
+| types interprocéduraux, paramètres et retours bruts | environ 1,1 % (tous les tests arithmétiques et de comparaison) | non écrit |
+| forme et type des champs | 1,7 % ; une garde coûte le test actuel, seule une preuve sur tout le tas gagnerait | non écrit |
+| tableaux denses | 0,12 % pour 240 o de flash | essayé, rejeté |
+| allocations sans échappement | ramasse-miettes environ 1,1 % | non écrit |
+| appel direct des fonctions Lua | non isolé (`p8_call` : 4,7 % avant, primitives comprises) | non écrit |
+| cadres de reprise par fonction | aucune cartouche locale à coroutines | non mesuré |
+
+Budgets F6 mesurés : nombre de collectes égal à F0, pics Val sous F0 ; dans Practice, pic après collecte 7 112 o et marge de pile 640 o restent moins bons que le mode fast de F0 (6 444 et 808), comme avant ce travail.
 
 ## Risques
 
