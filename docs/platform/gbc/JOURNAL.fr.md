@@ -1599,3 +1599,9 @@ paire deepeel + m0boy : bon le 14 décembre à 13 h, cassé à 21 h. La table «
 Corrigé dans m0boy (`gbl_cycles.h`), phase du diviseur au démarrage recalibrée (`0xD9D8`, boot de 23 384 564
 cycles) ; l'option `gbl_sync_vba_cycles`, devenue sans effet, et `DEEPEEL_TAS_HWTIMING` sont retirés.
 `tests/gbconform.c` gagne `GBC_SER` (texte série) et `GBC_SKIP` (démarrage sans boot).
+
+## 2027-01-02 — coût du DMA OAM CGB au repos
+
+Sur CGB, chaque accès mémoire du natif appelait `cgb_dma_conflict` puis `cgb_dma_sync`, même sans transfert (26 des
+58 instructions x86 par instruction d'origine du banc). `gbl_core.c` sort désormais sans appel quand aucun transfert
+n'est en cours ni en attente (`CGB_DMA_LIVE`). `bench_gbc` : 58,68 → 36,83.

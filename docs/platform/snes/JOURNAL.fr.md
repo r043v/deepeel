@@ -747,3 +747,11 @@ sans avoir été revérifié.
 
 `desync ports` signale désormais seul ce cas : la trace `DEEPEEL_SNES_APU_TRACE` écrit `L f= p= v=` quand `$F1`
 efface un port que le S-SMP n'a pas lu. Sur la capture, sans avance : `L f=393 p=0 v=ff` ; avec l'avance : rien.
+
+## 2027-01-02 — reprise après appel : M et X inversés
+
+`SNES_RESUMED` (m0boy, `snes_gen.h`, depuis le 27/12) comparait les drapeaux M et X à l'envers. La reprise après un
+JSR/JSL traduit échouait quand la largeur était la bonne (le natif rendait la main à chaque retour) et réussissait
+quand le sous-programme l'avait changée (code 8 bits repris avec un accumulateur 16 bits). Corrigé ; `test_snes_port`
+couvre un sous-programme qui rend la main une fois sur deux en 16 bits (sans le correctif, il boucle sans fin).
+`bench_snes` : 66,25 → 43,79 instructions x86 par instruction d'origine.
