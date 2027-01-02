@@ -15,7 +15,8 @@ usages externes restent : voir ce qui manque encore.
 
 **Prochaine action (2 janvier 2027) : étape 5**, suite. Le mode portage META existe et finit le TAS de Celeste
 (voir « Mode portage » en fin de page). Le son est comparé et sa dérive corrigée. Le coût des attentes est réduit (ci-dessous).
-Restent Pokitto puis AKA. Les étapes 1 à 4 sont faites, avec les
+Le portage existe aussi pour Pokitto (ci-dessous),
+non essayé sur un jeu réel. Reste AKA. Les étapes 1 à 4 sont faites, avec les
 réserves notées à chacune. Cette page tient lieu de plan ; actualiser à chaque reprise la prochaine action, les
 révisions, commandes, résultats et écarts par carte.
 
@@ -453,7 +454,12 @@ trames du TAS, 19,59 → 18,07 G instructions hôte (−8 %, empreintes du banc 
 2 048 donnait 17,19 G (−12 %) mais plus de gigue sur le son, écarté. Dans le profil, `fnv` (le banc) reste à 24 %,
 puis l'échéancier de la carte (`sync`) à 7 %.
 
+Pokitto : le projet `--system pokitto` a les mêmes cibles `m0_port_headless` et `m0_port_pc` (`m0_port.c`, choix de
+carte `M0_PORT_LPC`) ; les échéances CT32 restent dues comme celles des TC. Vérifié par `test_m0plus_random` :
+4 firmwares synthétiques qui se terminent, couverture complète et amincie, même `state_hash` (RAM et registres)
+que `--interp`. Aucun jeu Pokitto réel n'a été essayé ; ni son ni image comparés.
+
 Écarts : un appel direct vers une page de flash réécrite repasse par l'interpréteur (exercé depuis le 2 janvier par
-`test_m0plus_e2e.py`, firmware synthétique, fidèle et portage égaux à `--interp`) ; pas de portage pour Pokitto, AKA ni le mode générique de deepeel ; `ctest` M0+/META relancés le 2 janvier :
+`test_m0plus_e2e.py`, firmware synthétique, fidèle et portage égaux à `--interp`) ; pas de portage pour AKA ni le mode générique de deepeel ; `ctest` M0+/META relancés le 2 janvier :
 `meta_pc_target`, en échec à la
 compilation d'un projet SG-1000 (`SG_MSX` testé avec `defined`), est corrigé ; les dix passent.
