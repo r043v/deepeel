@@ -1573,3 +1573,24 @@ Trois causes d'écart corrigées dans `p8_emit.c` (m0boy `4b4d785c`) :
 Contrôle passé : suite complète, 42 cartouches, 0 différence. La première version du repliement laissait un emplacement jamais écrit à une valeur repliée (une copie de phi sautée) ; les deux Celeste l'ont détectée à l'image 301 avant tout commit, et les valeurs repliées n'ont plus d'emplacement. Aucun flash.
 
 F6 exige au plus 1,0 : reste la fusion des lectures de champs, que `p8c` applique et pas encore `p8n`.
+
+<a id="f6a4"></a>
+## 2 janvier 2027 — F6a, trames, résultats et enchaînements
+
+Dans `p8_emit.c` :
+
+- un argument placé dans la zone d'appel ne réserve plus d'emplacement en plus, la trame raccourcit ;
+- un résultat lu avant tout autre usage de la zone d'appel y reste, sans copie ;
+- un prédécesseur d'une jonction `and`/`or` qui connaît la valeur saute directement à la suite, sans booléen intermédiaire ;
+- à l'entrée d'une fonction, aucune cellule n'est encore ouverte à fermer ; un retour d'au plus une valeur l'écrit directement.
+
+| instructions par image | `p8c` | `p8n` | rapport |
+| --- | --- | --- | --- |
+| `celeste` | 235 716 | 234 540 | 0,995 |
+| `celeste_practice_mod` | 280 079 | 280 621 | 1,002 |
+
+Contrôle passé : suite complète, 42 cartouches, 0 différence ; les deux Celeste identiques. La suite a arrêté une première version : un retour de plusieurs valeurs écrit la zone d'appel valeur par valeur et écrasait un résultat gardé là (vingt scénarios `seed` divergents à l'image 1) ; le retour est exclu.
+
+La fusion des lectures de champs (valeurs en variables C locales avant une comparaison) a été portée puis retirée : traces identiques, mais aucun gain mesuré (1,005 contre 1,004 avec au moins deux lectures par suite, 1,007 avec une seule).
+
+F6 exige au plus 1,0 : `celeste` le respecte, `celeste_practice_mod` dépasse de 542 instructions par image. La spécialisation des types (F6b) reprendra cet écart. Aucun flash.
