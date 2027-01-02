@@ -153,7 +153,7 @@ est construit dès qu'il y a du code et reconstruit quand la couverture grandit 
 - [x] Réunir Play et la grille de campagne dans la même fenêtre. Centraliser la création SDL et proposer le pilote Vulkan pour toutes les vues.
 - [x] Réunir les boucles restantes de watch, mapwin, libretro et du banc, avec un seul routage des événements et une seule table des actions. (2027-01-01 : watch, banc, mapwin, fbwatch, libretro et la grille passent leurs évènements à `dp_sdl_action` de `sdl_window.h` — Échap, q ou fermeture ; F11 ou Alt+Entrée pour le plein écran. Essais sans écran : le plein écran n'a pas été regardé sur un vrai affichage.)
 
-- [ ] Extraire modèle de vue, calcul de rectangles, textes et commandes de dessin de auto.c. Garder un seul propriétaire SDL pour événements, clavier, manettes, plein écran, filtres, instantané et rejeu. Garder la sortie sans interface. (2027-01-01 : calcul de la grille et temporisation des colonnes sortis dans `view_grid.c`, testés par `view_grid` sur tailles de fenêtre, d’image, de ROM et nombres de tuiles. Restent textes et commandes de dessin.)
+- [x] Extraire modèle de vue, calcul de rectangles, textes et commandes de dessin de auto.c. Garder un seul propriétaire SDL pour événements, clavier, manettes, plein écran, filtres, instantané et rejeu. Garder la sortie sans interface. (2027-01-01 : calcul de la grille et temporisation des colonnes sortis dans `view_grid.c`, testés par `view_grid` sur tailles de fenêtre, d’image, de ROM et nombres de tuiles. Restent textes et commandes de dessin.) (Fait le 2027-01-02 : modèle de vue, statistiques de l’union, fil de rendu de la carte, grille, tuiles, carte au survol et dessin de Play sont dans `camp_view.c` ; `auto.c` n’appelle ni SDL ni le canevas, et ne garde que les événements. Voir le relevé de fin.)
 - [x] Calculer la grille à partir de la surface physique et du contenu visible, stabiliser les emplacements par identité et réduire après temporisation. Séparer cadence du texte, de la carte et des images. Ajouter navigation au clavier, survol, détail épinglé, légende accessible sans dépendre de la couleur. (2027-01-01 : navigation au clavier faite — flèches ou Tab choisissent une tuile, la ligne de survol suit, Entrée ouvre Play. Grille calculée sur la surface, emplacements stables et réduction temporisée en place ; carte rendue dans son fil. Détail d'un carré de la carte en toutes lettres au survol, épinglé au clic, qui se passe des couleurs. Restent la cadence séparée du texte et l'épinglage au clavier.) (Épinglage au clavier : Page précédente/suivante parcourent les carrés de la carte, vérifié par script et capture le 2027-01-01.) (Cadence du texte faite le 2027-01-01 : les images suivent le pas de la fenêtre (33 ms), les légendes des tuiles et la ligne de chiffres sous la carte ne changent que toutes les 250 ms (`CAMP_TEXT_MS`), tout de suite si la tuile passe à une autre tâche ; survol et détail de carte restent immédiats. La carte est rendue dans son fil. Test `view_grid`.)
 - [x] Sortie — tests de rectangles et de coordonnées inverses sur toute la matrice, lecture de la dernière banque partielle, statistiques de carte et rapport accordées sur la même révision. (2027-01-01 : `covmap_rects` couvre la carte — 10 tailles de ROM dont banque partielle × 7 cases, rectangles dans la case, largeur annoncée, dernier octet dessiné — et a trouvé le débordement des grandes ROM dans les petites cases, corrigé. Coordonnées inverses couvertes par le même test (`dp_canvas_covmap_hit`). Reste l’accord de révision avec le rapport.) (2027-01-01 : après un rapport réécrit pour les octets du joueur, la carte PNG est réécrite depuis la même union ; elle restait sur la révision précédente.)
 
@@ -464,3 +464,19 @@ campagne avec débordement : états refusés non proposés (les siens, débordem
 Écarts : les manettes ne sont comparées que par la machine de Play (chargement), pas par la liste de navigation ;
 les machines qui écrivent les instantanés de film en `.png` ne les voient toujours pas listés (défaut antérieur) ;
 essais sur fixtures seulement, sans BIOS réel ni joueur.
+
+### 2027-01-02 — P2 : dessin de la campagne sorti de `auto.c`
+
+Révision : 0.632.0, sur `e26e989a`. `src/explore/camp_view.c` (530 lignes) contient le modèle de vue, les textes,
+les rectangles des tuiles, le fil de rendu de la carte et le dessin de la grille et de Play ; `auto.c` passe de 3 822
+à 3 338 lignes. La fenêtre reste tenue par `livewin.c` (seul propriétaire SDL) ; `auto.c` garde la boucle des
+événements et des commandes. Aucun changement visible voulu.
+
+Commandes (pilotes vidéo et audio factices, sans `DISPLAY`) : `ctest -R
+'^(camp_view|play_view|play_state_id|play_pause|view_grid|covmap_rects|stack_targets|live_buffer|map_png|logpanel|campaign_accounting|campaign_timelines|scout_reuse)$'`
+— 13/13. Nouveau test `camp_view` : grille, rectangles disjoints et dans la fenêtre, pixels des images des tâches,
+clic sur la carte et sur le bouton Play, dessin de Play avec et sans image. Campagne de 45 s avec fenêtre et script
+(`key PageDown`, `tile 0`, `key F5`, `key Escape`) sur `fix_bankwalk.gb` : Play ouvert, 604 images, un état écrit.
+
+Écarts : pilote factice seulement, donc le rendu sur un vrai affichage n’a pas été regardé ; `vectrex_bridge` non
+construit dans ce répertoire ; `campaign_fixtures` non relancé.

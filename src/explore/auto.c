@@ -53,6 +53,7 @@
 
 #include "campaign.h"
 #include "view_grid.h"
+#include "camp_view.h"
 #include "scout_sig.h"
 #include "live_buffer.h"
 #include "../core/tasdb.h"
@@ -85,55 +86,6 @@ static void rss_learn(Rss *r, size_t *est, size_t peak) {
     for (unsigned i = 0; i < CAMP_RSS_KEPT; i++) if (r->peaks[i] > most) most = r->peaks[i];
     if (r->n >= CAMP_RSS_SAMPLES) *est = most + most / 4;
     else if (most > *est) *est = most;
-}
-
-typedef struct { char path[1100]; unsigned frames; unsigned long size; char emu[48]; uint64_t input; char rom[1100]; } Movie;   // emu: the source emulator, from the TASVideos API; rom: the ROM of another version it was recorded on (empty: ours)
-static void read_phase(Task *t) {
-    if (!t->lfr[0]) return;
-    char p[1160], ph[12]; snprintf(p, sizeof p, "%s.st", t->lfr);
-    FILE *f = fopen(p, "r"); unsigned a, b; size_t q;
-    if (!f) return;
-    if (fscanf(f, "%11s %u %u %zu", ph, &a, &b, &q) == 4) { memcpy(t->ph, ph, sizeof ph); t->rnd_done = a; t->rnd_total = b; t->queued = q; }
-    fclose(f);
-}
-// the main tile's progress block: one line per technique (grey: nothing yet, white: running, green: all done)
-static void draw_phases(DpCanvas *c, int y, const Stack *s) {
-    Task *tk = s->tk;
-    size_t mt = 0, md = 0, mr = 0, ms = 0, ar = 0, bt = 0, bd = 0, br = 0, q = 0, fp = 0, sta = 0;
-    size_t reserved = 0, scouts = 0;
-    size_t run[STACK_TECHS] = { 0 }, wait[STACK_TECHS] = { 0 };
-    for (size_t i = 0; i < s->nt; i++) {
-        Task *t = &tk[i]; int on = running_task(t), att = on && !strcmp(t->ph, "attract");
-        if (t->kind == K_SCOUT) { scouts += on; continue; }
-        if (t->kind == K_MOVIE) { mt++; md += t->done && !t->cut; mr += on && !att; ar += att; ms += t->stalled; }
-        else if (t->kind == K_BOOT) { bt++; bd += t->done; br += on; }
-        else {
-            const int k = t->kind == K_RANDOM ? 0 : t->kind == K_SPLICE ? 1 : t->kind == K_IDLE ? 3 : 2;
-            run[k] += on; wait[k] += !t->pid && !t->done && !t->target_only;
-            reserved += t->target_only && !t->pid && !t->done;
-            if (!on) continue;
-            if (k == 2) { fp += t->paused; q += t->queued; sta += !strcmp(t->ph, "static"); }
-        }
-    }
-    enum { WAIT = 0, RUN = 1, DONE = 2 };
-    static const uint32_t col[3] = { 0xff808088u, 0xffffffffu, 0xff80e090u };
-    char l[200];
-    snprintf(l, sizeof l, "TAS        %zu/%zu done, %zu running, %zu stagnation", md, mt, mr, ms);
-    dp_canvas_text(c, 2, y, l, 1, col[mr ? RUN : md == mt && mt ? DONE : WAIT]);
-    snprintf(l, sizeof l, "attract    boot %s, %zu after a movie", br ? "running" : bd == bt ? "done" : "waiting", ar);
-    dp_canvas_text(c, 2, y + 10, l, 1, col[br || ar ? RUN : bd == bt ? DONE : WAIT]);
-    static const char *const name[2] = { "random ", "splices" };
-    for (int k = 0; k < 2; k++) {
-        snprintf(l, sizeof l, "%s    %zu running, %llu done, %zu queued", name[k], run[k], s->played[k], wait[k]);
-        dp_canvas_text(c, 2, y + 20 + 10 * k, l, 1, col[run[k] ? RUN : WAIT]);
-    }
-    snprintf(l, sizeof l, "forks      %zu running, %zu paused (disk), %llu done, %zu queued", run[2] - fp, fp, s->played[2], wait[2]);
-    dp_canvas_text(c, 2, y + 40, l, 1, col[run[2] ? RUN : WAIT]);
-    snprintf(l, sizeof l, "states     %zu queued in the running forks, %zu closing", q, sta);
-    dp_canvas_text(c, 2, y + 50, l, 1, col[run[2] ? RUN : WAIT]);
-    snprintf(l, sizeof l, "idle       %zu running, %llu done, %zu queued | %zu target reserve | scout %zu",
-             run[3], s->played[3], wait[3], reserved, scouts);
-    dp_canvas_text(c, 2, y + 60, l, 1, col[run[3] || scouts ? RUN : WAIT]);
 }
 
 static volatile sig_atomic_t g_stop;
@@ -230,7 +182,6 @@ static void background_priority(void) {
 }
 static int g_spawn_fg;   // 1: the next child keeps normal priority (the hands-on player must never be starved)
 // What the supervisor says goes to the common rolling log of the live window (F8: the whole history).
-#define LOG_LINES 10
 __attribute__((format(printf, 1, 2))) static void log_line(const char *fmt, ...) {
     char line[1024];
     va_list ap; va_start(ap, fmt); vsnprintf(line, sizeof line, fmt, ap); va_end(ap);
@@ -245,21 +196,11 @@ __attribute__((format(printf, 1, 2))) static void note(const char *fmt, ...) {
     if (strncmp(s, "unresolved ", 11) && !strstr(s, "static inference")) log_line("%s", s);
 }
 
+static char campaign_phase[96];
+static int phase_busy;
 static const char *kind_word(int kind) {
     return kind == K_BOOT ? "attract" : kind == K_MOVIE ? "movie" : kind == K_RANDOM ? "random" : kind == K_FORK ? "forks"
          : kind == K_SPLICE ? "splice" : kind == K_IDLE ? "idle" : "scout";
-}
-
-static void draw_log(DpCanvas *c, int x, int y, int width) {
-    const int cw = dp_canvas_text_w("M", 1);
-    const int fit = cw > 0 ? width / cw : 0;
-    const unsigned n = dp_log_count(), first = n > LOG_LINES ? n - LOG_LINES : 0;
-    for (unsigned i = first; i < n; i++) {
-        char l[DP_LOG_LINE_MAX];
-        if (!dp_log_get(i, l, sizeof l)) break;
-        if (fit >= 0 && fit < (int)sizeof l) l[fit] = 0;
-        dp_canvas_text(c, x, y + (int)(i - first) * 10, l, 1, 0xffa8b0a8u);
-    }
 }
 
 static int contains_ci(const char *s, const char *needle) {
@@ -606,11 +547,6 @@ static size_t fetch_movies(const char *exe, const char *rom, Movie **out, const 
     return n;
 }
 
-typedef struct { uint8_t *u; size_t n; uint8_t *inf, *prov, *xpo, *jt, *mode, *one, *fill, *win; uint32_t *hit, *dhit; uint64_t revision;
-    // where the observed bytes came from, and how many of the new ones ran (code) or were only read (data)
-    uint64_t from_load, from_tasks, from_player, from_reports, from_infer, code_new, data_new;
-    int guessed;   // n is the file's size: a machine may index less (NES PRG, a copier header); revisable while the union is blank
-} Union;   // observed flags, the two suspect classes, what other ROM versions showed (DP_XPOSE_*)
 // The recompiler's profile (Saturn: the SH-2 opcodes executed, .sh2; GBA: the instructions met in RAM, .ram) is merged across every child, every
 // restart (coverage.<ext> is read back) and every recompiled run (found/*.<ext>): what one run has seen is compiled in the next native build.
 static DpProfileSet *g_prof;
@@ -823,29 +759,6 @@ static void take_partials(Union *un, const char *rom, const char *outdir, const 
     note("%zu instructions first seen by generated binaries (*.partial.cov)\n", reported);
     save_union(un, cb);
 }
-// Each ROM byte counts once.  Observed while running: code (executed by a natural path), else data (read, copied,
-// decompressed).  Proven without running: code reached by direct transfers from executed code.  Suspect: forced (only
-// executed on a forced or fabricated path), code (probable walk, inferred), data (inferred data, tables), padding
-// (filler runs and the gaps against them).  known = observed, proven and other versions; classified adds the suspects.
-typedef struct { size_t code, data, proven, xcode, xdata, forced, scode, sdata, pad, known, classified; } CovStats;
-static CovStats union_stats(const Union *un) {
-    CovStats c = { 0 };
-    for (size_t i = 0; i < un->n; i++) {
-        uint8_t f = __atomic_load_n(&un->u[i], __ATOMIC_RELAXED), in = un->inf[i];
-        if (f & DP_CORE_NATURAL) c.code++;
-        else if (f & (DP_CORE_COPIED | DP_CORE_COMPRESSED | DP_CORE_DATA)) c.data++;
-        else if (f & DP_CORE_STATIC) c.proven++;
-        else if (un->xpo && un->xpo[i] == DP_XPOSE_CODE) c.xcode++;
-        else if (un->xpo && un->xpo[i] == DP_XPOSE_DATA) c.xdata++;
-        else if (f & DP_CORE_FORCED) c.forced++;
-        else if (un->prov[i] || in == DP_MAP_INF_CODE) c.scode++;
-        else if (in == DP_MAP_PAD || in == DP_MAP_INF_PAD) c.pad++;
-        else if (in) c.sdata++;
-    }
-    c.known = c.code + c.data + c.proven + c.xcode + c.xdata;
-    c.classified = c.known + c.forced + c.scode + c.sdata + c.pad;
-    return c;
-}
 // Bytes with any evidence other than forced execution: what the merges count as gained.
 static size_t observed_bytes(const Union *un) {
     size_t n = 0;
@@ -896,7 +809,7 @@ static void credit_player(Union *un, const char *path) {
     pthread_mutex_unlock(&g_merge_mu);
 }
 static void cov_line(const Union *un, char *out, size_t n) {
-    CovStats c = union_stats(un); double t = un->n ? 100.0 / (double)un->n : 0.0;
+    CovStats c = camp_union_stats(un); double t = un->n ? 100.0 / (double)un->n : 0.0;
     snprintf(out, n, "observed: code %.1f%% data %.1f%% | proven static code %.1f%% | from other versions: code %.1f%% data %.1f%% | suspect: forced %.1f%% code %.1f%% data %.1f%% padding %.1f%% | known without suspects %.1f%% of %zu bytes",
              c.code * t, c.data * t, c.proven * t, c.xcode * t, c.xdata * t, c.forced * t, c.scode * t, c.sdata * t, c.pad * t, c.known * t, un->n);
 }
@@ -1110,359 +1023,6 @@ static int write_png(const Union *un, const char *png, const char *id, const cha
 
 
 // ---- live window: one tile per view (coverage, then one per running movie replay), composed on a canvas ----
-// A tile has a fixed size: the source machine's screen (learned from the first frame a child publishes) at zoom 2 (or 1 when the
-// window would not fit the display) plus an info strip; the coverage tile spans 2x2 cells.
-typedef struct { uint32_t w, h, total; uint64_t frame; DpLiveBuffer *source; uint32_t *px;
-                 unsigned seq; long pid; } LiveFrame;   // the publication `px` holds, and whose it is
-static int read_live_frame(const char *path, LiveFrame *lf) {
-    lf->source = NULL;
-    FILE *f = fopen(path, "rb"); uint32_t hd[2]; if (!f) return 0;
-    int ok = fread(hd, 4, 2, f) == 2 && hd[0] && hd[1] && hd[0] <= DP_PICTURE_MAX && hd[1] <= DP_PICTURE_MAX / hd[0] && fread(&lf->frame, 8, 1, f) == 1 && fread(&lf->total, 4, 1, f) == 1;
-    if (ok) {
-        size_t count = (size_t)hd[0] * hd[1];
-        if (!lf->px || count != (size_t)lf->w * lf->h) {
-            free(lf->px);
-            lf->px = malloc(count * sizeof *lf->px);
-        }
-        lf->w = hd[0]; lf->h = hd[1];
-        ok = lf->px && fread(lf->px, sizeof *lf->px, count, f) == count;
-
-    }
-    fclose(f); return ok;
-}
-static void close_screen(Task *t) {
-    live_unmap(t->screen, t->screen_owner);
-    t->screen = NULL;
-    t->screen_owner = 0;
-}
-static int read_tile(Task *t, LiveFrame *lf) {
-    DpLiveBuffer *b = t->screen;
-    if (!b) return read_live_frame(t->lfr, lf);
-    if (!live_claim(b)) return lf->source == b && lf->px;
-    if (!b->ready) {
-        live_release(b);
-        return read_live_frame(t->lfr, lf);
-    }
-    const uint32_t w = b->w, h = b->h;   // the writer is another process: bound what it says before copying
-    if ((lf->px && lf->source == b && lf->pid == (long)t->pid && lf->seq == b->seq) ||
-        !w || !h || (uint64_t)w * h > DP_PICTURE_MAX) {
-        live_release(b);
-        return lf->source == b && lf->px;
-    }
-    if (!lf->px || lf->w != w || lf->h != h) {
-        free(lf->px);
-        lf->px = malloc((size_t)w * h * sizeof *lf->px);
-    }
-    if (lf->px) {
-        lf->source = b;
-        lf->seq = b->seq; lf->pid = (long)t->pid;
-        lf->w = w; lf->h = h;
-        lf->frame = b->frame; lf->total = b->total;
-        memcpy(lf->px, b->pixels, (size_t)w * h * sizeof *lf->px);
-    }
-    live_release(b);
-    return lf->px != NULL;
-}
-static double mono_ms(void) { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return ts.tv_sec * 1e3 + ts.tv_nsec * 1e-6; }
-// emulated frames per second of a child, from the frame counter it publishes, averaged over one second
-static unsigned live_fps(Task *t, uint64_t frame) {
-    struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); double now = (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
-    if (!t->fps_t || frame < t->fps_frame) { t->fps_t = now; t->fps_frame = frame; t->fps = 0; }
-    else if (now - t->fps_t >= 1.0) { t->fps = (unsigned)((double)(frame - t->fps_frame) / (now - t->fps_t) + 0.5); t->fps_t = now; t->fps_frame = frame; }
-    return t->fps;
-}
-// The rate part of a tile caption. A picture whose frame counter stopped says for how long, so that an old image
-// is not read as a running one; "wait" is a child that has published nothing yet, "paused" one the campaign suspended.
-static const char *live_rate(Task *t, const LiveFrame *lf, const char *unit, char *buf, size_t n) {
-    if (t->paused) { t->moved_ms = 0; t->fps_t = 0; return "paused"; }   // both measures start again on resume
-    if (!lf->px) return "wait";
-    const unsigned fps = live_fps(t, lf->frame);
-    const double now = mono_ms();
-    if (!t->moved_ms || lf->frame != t->moved_frame) { t->moved_ms = now; t->moved_frame = lf->frame; }
-    const double still = (now - t->moved_ms) / 1000.0;
-    if (still >= 3.0) snprintf(buf, n, "still %.0fs", still);
-    else snprintf(buf, n, "%u%s", fps, unit);
-    return buf;
-}
-// Coverage map renderer: the stats pass and the map pixels (a walk of the whole ROM) run in their own thread, so the
-// window thread only copies the last finished image.  Re-run when the union moved, the size changed, or every 5 s.
-static struct { pthread_mutex_t mu; DpCanvas *done; CovStats cs; size_t block, classified; int have, want_w, want_h, want_map; int stop; } g_map = { .mu = PTHREAD_MUTEX_INITIALIZER };
-static void *map_render_main(void *arg) {
-    const Union *un = arg; uint64_t rev = ~0ull; int lw = 0, lh = 0; time_t last = 0;
-    while (!__atomic_load_n(&g_map.stop, __ATOMIC_RELAXED)) {
-        usleep(200000);
-        if (!un->n) continue;
-        pthread_mutex_lock(&g_map.mu); int w = g_map.want_w, h = g_map.want_h, mp = g_map.want_map; pthread_mutex_unlock(&g_map.mu);
-        time_t now = time(NULL); uint64_t r = __atomic_load_n(&un->revision, __ATOMIC_RELAXED);
-        if (r == rev && w == lw && h == lh && now - last < 5) continue;
-        if (now - last < 1 && w == lw && h == lh) continue;
-        const double render0 = dp_trace_ms();
-        CovStats cs = union_stats(un); size_t block = 0; DpCanvas *c = NULL;
-        if (mp > 0 && w > 0 && h > 0 && (c = dp_canvas_new(w, h, 0xff15151au))) block = dp_canvas_covmap(c, 0, 0, mp, mp, un->u, un->n, 0x4000, un->inf, un->prov, un->xpo);
-        pthread_mutex_lock(&g_map.mu);
-        if (c) { dp_canvas_free(g_map.done); g_map.done = c; }
-        g_map.cs = cs; g_map.block = block; g_map.classified = cs.classified; g_map.have = 1;
-        pthread_mutex_unlock(&g_map.mu);
-        dp_trace_span("map_render", render0, 0.0);
-        rev = r; lw = w; lh = h; last = now;
-    }
-    return NULL;
-}
-static char campaign_phase[96];
-static int phase_busy;
-static int g_play_btn_x = -1, g_play_btn_y = -1;
-typedef struct { int x, y, w, h; const Task *task; } PlayHit;
-static PlayHit play_hits[64 * CAMP_QUADRANTS];
-static size_t play_count;
-// Captions use the shared fixed-width font. Keep the two-pixel margins.
-static void tile_caption(DpCanvas *c, int x, int y, int width, char *line, uint32_t color) {
-    if (width <= 4) return;
-    size_t limit = (size_t)((width - 4) / dp_canvas_text_w("M", 1));
-    if (strlen(line) > limit) {
-        line[limit] = 0;
-        if (limit >= 3) memcpy(line + limit - 3, "...", 3);
-    }
-    dp_canvas_text(c, x, y, line, 1, color);
-}
-// A caption under a tile, at the cadence of text (hover lines and the map detail answer the pointer at once instead).
-static void held_caption(DpCanvas *c, DpTextHold *h, const void *owner, int x, int y, int width, const char *line, uint32_t color) {
-    char shown[192];
-    snprintf(shown, sizeof shown, "%s", dp_text_hold(h, owner, line, mono_ms(), CAMP_TEXT_MS));
-    tile_caption(c, x, y, width, shown, color);
-}
-// The state Play would start from for this task: its newest snapshot, else the one it was launched from.
-// `why`: set when a newer state was passed over because it was made with another machine.
-static int task_state(const Task *t, char *out, size_t cap, unsigned long long *frame_out, time_t *when, const char **why) {
-    out[0] = 0;
-    if (why) *why = NULL;
-    char dir[1200];
-    snprintf(dir, sizeof dir, "%s/snaps", t->dir);
-    DIR *d = opendir(dir);
-    if (d) {
-        struct dirent *entry;
-        long long latest = -1;
-        while ((entry = readdir(d))) {
-            const char *file = entry->d_name;
-            unsigned long long frame;
-            const char *ext = strrchr(file, '.');
-            if (!ext || strcmp(ext, ".state") ||
-                (sscanf(file, "s%llu", &frame) != 1 && sscanf(file, "d%*u-%*u-%llu", &frame) != 1)) continue;
-            char path[1400]; struct stat st;
-            if (snprintf(path, sizeof path, "%s/%s", dir, file) >= (int)sizeof path ||
-                stat(path, &st) || st.st_size <= 0 || DP_MTIME_NS(st) <= latest) continue;
-            const char *no = state_id_refusal(path, NULL, NULL);
-            if (no) { if (why) *why = no; continue; }
-            latest = DP_MTIME_NS(st);
-            snprintf(out, cap, "%s", path);
-            *frame_out = frame;
-            if (when) *when = st.st_mtime;
-        }
-        closedir(d);
-    }
-    struct stat st;
-    const char *no = !out[0] && t->snap[0] ? state_id_refusal(t->snap, NULL, NULL) : NULL;
-    if (no && why) *why = no;
-    if (!out[0] && t->snap[0] && !no && !stat(t->snap, &st)) {
-        snprintf(out, cap, "%s", t->snap);
-        *frame_out = t->frame;
-        if (when) *when = st.st_mtime;
-    }
-    return out[0] != 0;
-}
-
-// The map's square under the pointer, said in words (the map's colours are not needed to read it); a click pins it.
-static struct { int x, y, side; size_t n, lo, hi; } g_mapv;
-static void map_detail(DpCanvas *c, const Union *un, int w) {
-    int x, y; size_t lo = g_mapv.lo, hi = g_mapv.hi, a, b;
-    if (dp_livewin_hover(&x, &y) && dp_canvas_covmap_hit(un->n, 0x4000, g_mapv.side, g_mapv.side, x - g_mapv.x, y - g_mapv.y, &a, &b)) { lo = a; hi = b; }
-    if (!hi || hi > un->n) return;
-    const Union part = { .u = un->u + lo, .n = hi - lo, .inf = un->inf + lo, .prov = un->prov + lo, .xpo = un->xpo ? un->xpo + lo : NULL };
-    const CovStats s = union_stats(&part);
-    const struct { const char *name; size_t v; } f[] = { { "code", s.code }, { "data", s.data }, { "proven", s.proven }, { "suspect code", s.scode },
-        { "suspect data", s.sdata }, { "padding", s.pad }, { "other versions", s.xcode + s.xdata }, { "unseen", part.n - s.classified } };
-    char l[240]; int k = snprintf(l, sizeof l, "0x%06zX-0x%06zX:", lo, hi - 1);
-    for (size_t i = 0; i < sizeof f / sizeof *f && k < (int)sizeof l; i++) if (f[i].v) k += snprintf(l + k, sizeof l - (size_t)k, " %s %zu", f[i].name, f[i].v);
-    dp_canvas_rect(c, g_mapv.x, g_mapv.y, w, 11, 0xff000000u);
-    tile_caption(c, g_mapv.x + 2, g_mapv.y + 2, w, l, 0xffffd060u);
-}
-
-// What a click on the tile under the pointer would do, drawn at its top.
-static void hover_line(DpCanvas *c, const Movie *mv, size_t nm) {
-    int x, y;
-    if (!dp_livewin_hover(&x, &y)) return;
-    for (size_t i = 0; i < play_count; i++) {
-        const PlayHit *r = &play_hits[i];
-        if (x < r->x || x >= r->x + r->w || y < r->y || y >= r->y + r->h) continue;
-        const Task *t = r->task;
-        char l[64], path[1400]; unsigned long long frame = 0; time_t when = 0;
-        if ((size_t)t->movie < nm && mv[t->movie].rom[0]) snprintf(l, sizeof l, "other ROM: no play");
-        else {
-            const char *why = NULL; DpStateId id;
-            if (task_state(t, path, sizeof path, &frame, &when, &why)) {
-                state_id_refusal(path, NULL, &id);
-                snprintf(l, sizeof l, "play f%llu, %lds old%s%s", frame, (long)(time(NULL) - when),
-                         !id.verified ? ", unverified" : strcmp(id.version, DEEPEEL_VERSION) ? ", v" : "",
-                         id.verified && strcmp(id.version, DEEPEEL_VERSION) ? id.version : "");
-            }
-            else if (why) snprintf(l, sizeof l, "state refused: %s", why);
-            else snprintf(l, sizeof l, "no state yet");
-        }
-        dp_canvas_rect(c, r->x, r->y, r->w, 11, 0xff000000u);
-        tile_caption(c, r->x + 2, r->y + 2, r->w, l, 0xffffd060u);
-        return;
-    }
-}
-
-static DpLiveWinStatus draw_live(const Union *un, const char *name, time_t t_start, const Stack *stk, const Movie *mv, size_t nm, long cap, uint32_t *sw, uint32_t *sh_) {
-    Task *const tk = stk->tk; const size_t nt = stk->nt;
-    enum { COVINFO = 130 + LOG_LINES * 10 + 4, GAP = 4, TILES = 64, TEXTW = 400 };   // COVINFO: the four text lines and the phases
-    typedef struct { Task *film, *q[CAMP_QUADRANTS]; } Tile;
-    static LiveFrame lf[TILES][CAMP_QUADRANTS]; static Tile tl[TILES]; size_t ns = 0;
-    unsigned active = 0;
-    // Collect films first in display order and track the high-water mark
-    // of worker slots in the same pass as phase updates.
-    static size_t slot_high;
-    static LiveFrame by_slot[TILES * CAMP_QUADRANTS], by_film[TILES]; static const Task *film_of[TILES];
-    for (size_t i = 0; i < nt; i++) {
-        Task *t = &tk[i];
-        if (!running_task(t)) continue;
-        const double phase0 = dp_trace_ms();
-        read_phase(t);
-        dp_trace_span("read_phase", phase0, 1.0);
-        active += !t->paused;
-        if (is_film(t)) {
-            if (ns < TILES) tl[ns++] = (Tile){ .film = t };
-        } else if (t->slot >= 0 && (size_t)t->slot >= slot_high) {
-            slot_high = (size_t)t->slot + 1;
-        }
-    }
-    const size_t first = ns, nq = (slot_high + CAMP_QUADRANTS - 1) / CAMP_QUADRANTS;
-    for (size_t k = 0; k < nq && ns < TILES; k++) memset(&tl[ns++], 0, sizeof tl[0]);
-    for (size_t i = 0; i < nt; i++) {
-        Task *t = &tk[i]; if (!running_task(t) || is_film(t)) continue;
-        if (t->slot >= 0 && first + (size_t)t->slot / CAMP_QUADRANTS < ns) tl[first + (size_t)t->slot / CAMP_QUADRANTS].q[t->slot % CAMP_QUADRANTS] = t;
-    }
-    for (size_t k = 0; k < ns; k++) for (int j = 0; j < CAMP_QUADRANTS; j++) {
-        Task *t = tl[k].film ? (j ? NULL : tl[k].film) : tl[k].q[j];
-        LiveFrame *kept = NULL;
-        if (tl[k].film) {   // a film's picture follows its task
-            if (!j) {
-                size_t e = TILES;
-                for (size_t v = 0; v < TILES && e == TILES; v++) if (film_of[v] == t) e = v;
-                for (size_t v = 0; v < TILES && e == TILES; v++) if (!film_of[v] || !running_task(film_of[v])) { e = v; film_of[v] = t; free(by_film[v].px); by_film[v] = (LiveFrame){0}; }
-                if (e < TILES) kept = &by_film[e];
-            }
-        } else if ((k - first) * CAMP_QUADRANTS + (size_t)j < TILES * CAMP_QUADRANTS) kept = &by_slot[(k - first) * CAMP_QUADRANTS + (size_t)j];
-        if (t && kept) {   // a failed read leaves the last picture
-            const double read0 = dp_trace_ms();
-            if (read_tile(t, kept) && !t->shown) {
-                t->shown = 1;
-                dp_trace("first_image", "\"pid\":%d,\"slot\":%d,\"ms\":%.3f", (int)t->pid, t->slot, dp_trace_ms() - t->launched_ms);
-            }
-            dp_trace_span("read_tile", read0, 1.0);
-        }
-        lf[k][j] = kept ? *kept : (LiveFrame){0};   // borrowed: the pixels belong to by_slot / by_film
-        if (!*sw && lf[k][j].px) { *sw = lf[k][j].w; *sh_ = lf[k][j].h; }
-    }
-    static DpGridHold hold;
-    const size_t lns = dp_grid_hold(&hold, ns, time(NULL), CAMP_LAYOUT_HOLD_SECS);   // tiles the layout makes room for
-    int film_tiles = 0; for (size_t k = 0; k < ns; k++) film_tiles |= tl[k].film != NULL;
-    const int INFO = film_tiles ? 32 : 13;   // text under a tile: three lines for a movie tile, one for the others
-    int aw, ah; const int imposed = dp_livewin_area(&aw, &ah);
-    const DpGrid g = dp_grid_layout(&(DpGridIn){ .area_w = aw, .area_h = ah, .imposed = imposed, .screen_w = *sw ? (int)*sw : 160,
-        .screen_h = *sh_ ? (int)*sh_ : 144, .tiles = lns, .info_h = INFO, .gap = GAP, .cover_h = COVINFO, .text_w = TEXTW, .rom = un->n });
-    const int ctw = g.tile_w, cth = g.tile_h, cw = g.cell_w, chh = g.cell_h, mapw = g.map_w, maph = g.map_h, rows = g.rows, cols = g.cols;
-    int cwid = mapw, chei = maph + COVINFO;
-    DpCanvas *c = dp_livewin_canvas(imposed ? aw : cwid + cols * cw + 2 * GAP, imposed ? ah : chei + 2 * GAP, 0xff15151au, 0); if (!c) return DP_LIVEWIN_UNAVAILABLE;
-    // coverage tile: the map is rendered by map_render_main; here only its last image is copied and the text drawn
-    int cx = GAP, cy = GAP;
-    char l[200];
-    const double map_wait = dp_trace_ms();
-    pthread_mutex_lock(&g_map.mu);
-    dp_trace_span("wait_map", map_wait, 1.0);
-    g_map.want_w = cwid; g_map.want_h = chei; g_map.want_map = maph;
-    if (g_map.done && g_map.done->w == cwid && g_map.done->h == chei)
-        dp_canvas_tile(c, cx, cy, cwid, chei, g_map.done->px, cwid, chei);
-    CovStats cs = g_map.cs; size_t block = g_map.block; int have = g_map.have;
-    pthread_mutex_unlock(&g_map.mu);
-    static DpTextHold head;
-    g_mapv.x = cx; g_mapv.y = cy; g_mapv.side = maph; g_mapv.n = un->n;
-    if (have) {
-        double pc = un->n ? 100.0 / (double)un->n : 0.0; long el = (long)(time(NULL) - t_start); int ty0 = cy + chei - COVINFO;
-        snprintf(l, sizeof l, "%s  %02ld:%02ld:%02ld  known %.1f%%", name, el / 3600, el / 60 % 60, el % 60, cs.known * pc);
-        dp_canvas_text(c, cx + 2, ty0 + 3, dp_text_hold(&head, name, l, mono_ms(), CAMP_TEXT_MS), 1, 0xff80e090u);
-        // the text carries the map's colours: each figure is drawn in the colour of its squares
-        const struct { int y; const char *fmt; uint32_t col; double v; } seg[] = {
-            {13, "code %.1f%%", 0xff5a8ff0u, cs.code * pc}, {13, "data %.1f%%", 0xff50c060u, cs.data * pc}, {13, "proven static %.1f%%", 0xff9cc4f0u, cs.proven * pc},
-            {23, "suspect code %.1f%%", 0xffe09038u, cs.scode * pc}, {23, "data %.1f%%", 0xffe0d040u, cs.sdata * pc}, {23, "padding %.1f%%", 0xff9a9aa2u, cs.pad * pc},
-            {33, "other versions: code %.1f%%", 0xffb878e8u, cs.xcode * pc}, {33, "data %.1f%%", 0xff40b8a8u, cs.xdata * pc} };
-        int sx = cx + 2, sy = -1;
-        for (size_t q = 0; q < sizeof seg / sizeof seg[0]; q++) {
-            if (seg[q].y != sy) { sy = seg[q].y; sx = cx + 2; if (sy == 33) { snprintf(l, sizeof l, "workers %u/%ld | ", active, cap); dp_canvas_text(c, sx, ty0 + sy, l, 1, 0xffc8c8d0u); sx += dp_canvas_text_w(l, 1); } }
-            snprintf(l, sizeof l, seg[q].fmt, seg[q].v); dp_canvas_text(c, sx, ty0 + seg[q].y, l, 1, seg[q].col); sx += dp_canvas_text_w(l, 1) + 8;
-            if (q == 5) { snprintf(l, sizeof l, "| 1 square %zu B", block); dp_canvas_text(c, sx, ty0 + 23, l, 1, 0xffc8c8d0u); }
-        }
-        draw_phases(c, ty0 + 46, stk);
-        draw_log(c, cx + 2, ty0 + 134, cwid - 4);
-    }
-    int phase_y = cy + chei - COVINFO + 118;
-    dp_canvas_rect(c, cx, phase_y, cwid, 13, phase_busy ? 0xff473719u : 0xff213044u);
-    dp_canvas_text(c, cx + 2, phase_y + 3, campaign_phase, 1, phase_busy ? 0xffffd060u : 0xff96c8ffu);
-    play_count = 0;
-    static DpTextHold said[TILES][CAMP_QUADRANTS + 2];   // a film tile has three lines, a group tile one a quadrant
-    // the group tiles
-    for (size_t k = 0; k < ns; ) {
-        int tx = 2 * GAP + cwid + (int)(k / (size_t)rows) * cw, ty = GAP + (int)(k % (size_t)rows) * chh, tw = ctw, th = cth;
-        Tile *g = &tl[k]; LiveFrame *f = lf[k]; k++;
-        dp_canvas_rect(c, tx, ty, tw, th + INFO, 0xff0c0c10u);
-        if (g->film) {   // the movie, or an attract run (no input): a full screen
-            play_hits[play_count++] = (PlayHit){tx, ty, tw, th, g->film};
-            Task *t = g->film; int att = !strcmp(t->ph, "attract");
-            const char *b = "power-on"; if (t->movie < (int)nm) { b = strrchr(mv[t->movie].path, '/'); b = b ? b + 1 : mv[t->movie].path; }
-            if (f[0].px) dp_canvas_tile(c, tx, ty, tw, th, f[0].px, (int)f[0].w, (int)f[0].h);
-            unsigned long long fr = f[0].px ? (unsigned long long)f[0].frame : 0; char rbuf[24]; const char *rate = live_rate(t, &f[0], " fps", rbuf, sizeof rbuf);
-            DpTextHold *h = said[k - 1];
-            snprintf(l, sizeof l, "%.40s", b); tile_caption(c, tx + 2, ty + th + 3, tw, l, 0xffc8c8d0u);
-            if (t->kind == K_BOOT) snprintf(l, sizeof l, "attract (no input)  frame %llu  %s", fr, rate);
-            else if (att) snprintf(l, sizeof l, "movie over, no input  frame %llu  %s", fr, rate);
-            else snprintf(l, sizeof l, "%llu/%u  %u%%  %s", fr, mv[t->movie].frames, mv[t->movie].frames ? (unsigned)(100ull * fr / mv[t->movie].frames) : 0u, rate);
-            held_caption(c, &h[0], t, tx + 2, ty + th + 13, tw, l, 0xff96c8ffu);
-            if (t->kind == K_MOVIE) { snprintf(l, sizeof l, "source: %.24s%s", mv[t->movie].emu, mv[t->movie].rom[0] ? " | on its own ROM" : ""); tile_caption(c, tx + 2, ty + th + 23, tw, l, 0xffd0b060u); }
-            continue;
-        }
-        int hw = CAMP_QUADRANTS > 1 ? tw / 2 : tw, hh = CAMP_QUADRANTS > 1 ? th / 2 : th;
-        for (int j = 0; j < CAMP_QUADRANTS; j++) {
-            Task *t = g->q[j];
-            if (f[j].px) dp_canvas_tile(c, tx + (j & 1) * hw, ty + (j >> 1) * hh, hw, hh, f[j].px, (int)f[j].w, (int)f[j].h);
-            if (!t) continue;
-            play_hits[play_count++] = (PlayHit){tx + (j & 1) * hw, ty + (j >> 1) * hh, hw, hh, t};
-            char from[24]; if (t->snap[0]) snprintf(from, sizeof from, "%u", t->frame); else snprintf(from, sizeof from, "boot");
-            if (t->pass) snprintf(from + strlen(from), sizeof from - strlen(from), " p%u", t->pass + 1);
-            char rbuf[24]; const char *rate = live_rate(t, &f[j], "f", rbuf, sizeof rbuf);
-            if (t->kind == K_SCOUT)
-                snprintf(l, sizeof l, "scout %lds %s", (long)(time(NULL) - t->t0), rate);
-            else if (t->targeting)
-                snprintf(l, sizeof l, "%s @%zx %s", t->kind == K_FORK ? "fork" : t->kind == K_SPLICE ? "film" : t->kind == K_IDLE ? "idle" : "rand",
-                         (t->target - 1) * CAMP_TARGET_BLOCK, rate);
-            else if (t->kind == K_FORK) snprintf(l, sizeof l, "fork %s %zuq %s", from, t->queued, rate);
-            else if (t->kind == K_IDLE) snprintf(l, sizeof l, "idle %s %s", from, rate);
-            else snprintf(l, sizeof l, "%s %s %u/%u %s", t->kind == K_SPLICE ? "film" : "rand", from, t->rnd_done < t->rnd_total ? t->rnd_done + 1 : t->rnd_done, t->rnd_total, rate);
-            held_caption(c, &said[k - 1][j], t, tx + 2 + (j & 1) * hw, ty + th + 3 + (j >> 1) * 10, hw, l, t->targeting ? 0xffe6a8ffu : t->kind == K_SPLICE ? 0xff96ffc8u : t->kind == K_FORK ? 0xffffc896u : 0xffc8c8d0u);
-        }
-    }
-    {   // the play button, top right: switches to the player view
-        const int bx = c->w - 30, by = 4;
-        dp_canvas_rect(c, bx, by, 26, 16, 0xff2c5a2cu);
-        for (int i = 0; i < 6; i++) dp_canvas_rect(c, bx + 9 + i, by + 3 + i, 1, 10 - 2 * i, 0xffe0e0e8u);
-        g_play_btn_x = bx; g_play_btn_y = by;
-    }
-    hover_line(c, mv, nm);
-    map_detail(c, un, mapw);
-    DpLiveWinStatus status = dp_livewin_show(c, "deepeel - live coverage");
-    dp_canvas_free(c);
-    return status;
-}
-
 static unsigned bitrev(unsigned v) { unsigned r = 0; for (int i = 0; i < 16; i++) { r = (r << 1) | (v & 1); v >>= 1; } return r; }
 typedef struct { unsigned frame; size_t score; char name[256]; } FilmSnapshot;
 
@@ -1580,7 +1140,7 @@ static void scout_build(Scout *sc, const char *exe, const char *rom, const char 
     sc->found = 0;
     sc->dry = 0;
     sc->built_t = time(NULL);
-    pthread_mutex_lock(&g_map.mu); sc->built_code = g_map.cs.code; pthread_mutex_unlock(&g_map.mu);
+    sc->built_code = camp_map_code();
     char out[1200], log[1200];
     snprintf(out, sizeof out, "%s/scout", outdir);
     snprintf(log, sizeof log, "%s/scout.log", outdir);
@@ -2164,25 +1724,11 @@ static long long play_save_stamp(void) {
     return g_pl.quickp[0] && !stat(g_pl.quickp, &st) && st.st_size > 0 ? (long long)DP_MTIME_NS(st) : 0;
 }
 
-// Page Up/Down: the pinned square moves to the previous or next one (the map without a mouse).
-static void map_page(int step) {
-    size_t lo = 0, hi = 0;
-    for (int y = 0; y < g_mapv.side && !hi; y++)   // the first square drawn gives the size of all of them
-        for (int x = 0; x < g_mapv.side; x++)
-            if (dp_canvas_covmap_hit(g_mapv.n, 0x4000, g_mapv.side, g_mapv.side, x, y, &lo, &hi)) break;
-    const size_t size = hi - lo, n = g_mapv.n;
-    if (!size || !n) return;
-    const size_t count = (n + size - 1) / size;
-    size_t at = g_mapv.hi ? g_mapv.lo / size : step > 0 ? count - 1 : 0;
-    at = (at + count + (size_t)(ptrdiff_t)step) % count;
-    g_mapv.lo = at * size; g_mapv.hi = g_mapv.lo + size < n ? g_mapv.lo + size : n;
-}
-
 // A click on a running session asks its worker for the state of now; the latest snapshot serves when none comes.
 static struct { char dir[1100]; unsigned want; double until; unsigned long long frame; } g_ask;   // frame: shown at the click
 static int play_fallback(const Task *t) {
     const char *why = NULL;
-    if (task_state(t, g_pl.origin, sizeof g_pl.origin, &g_pl.origin_frame, NULL, &why)) return 1;
+    if (camp_task_state(t, g_pl.origin, sizeof g_pl.origin, &g_pl.origin_frame, NULL, &why)) return 1;
     if (why) note("play: this worker's states are refused: %s\n", why);
     else note("play: no snapshot yet for this worker\n");
     return 0;
@@ -2191,8 +1737,8 @@ static int play_fallback(const Task *t) {
 static int play_test(const char *what) { const char *v = getenv("DEEPEEL_TEST_ASK"); return v && !strcmp(v, what); }
 static int play_asked(void) {   // 1: g_pl.origin is ready
     if (!g_ask.until) return 0;
-    for (size_t i = 0; i < play_count; i++) {
-        const Task *t = play_hits[i].task;
+    for (size_t i = 0; i < camp_view_tiles(); i++) {
+        const Task *t = camp_view_tile(i)->task;
         if (strcmp(t->dir, g_ask.dir)) continue;
         DpLiveBuffer *b = t->screen;
         if (b && __atomic_load_n(&b->got, __ATOMIC_ACQUIRE) == g_ask.want) {
@@ -2216,15 +1762,11 @@ static int play_asked(void) {   // 1: g_pl.origin is ready
 // Only use states belonging to the selected task. The worker keeps running.
 static int play_select(int x, int y, const Movie *mv, size_t nm) {
     g_pl.origin[0] = 0;
-    size_t lo, hi;
-    if (dp_canvas_covmap_hit(g_mapv.n, 0x4000, g_mapv.side, g_mapv.side, x - g_mapv.x, y - g_mapv.y, &lo, &hi)) {
-        const int same = lo == g_mapv.lo && hi == g_mapv.hi;   // clicked again: unpinned
-        g_mapv.lo = same ? 0 : lo; g_mapv.hi = same ? 0 : hi;
-        return 0;
-    }
-    if (x >= g_play_btn_x && x < g_play_btn_x + 26 && y >= g_play_btn_y && y < g_play_btn_y + 16) return 1;
-    for (size_t i = 0; i < play_count; i++) {
-        const PlayHit *r = &play_hits[i];
+    if (camp_view_map_click(x, y)) return 0;
+    int bx, by;
+    if (camp_view_play_button(&bx, &by) && x >= bx && x < bx + 26 && y >= by && y < by + 16) return 1;
+    for (size_t i = 0; i < camp_view_tiles(); i++) {
+        const CampTile *r = camp_view_tile(i);
         if (x < r->x || x >= r->x + r->w || y < r->y || y >= r->y + r->h) continue;
         const Task *t = r->task;
         if ((size_t)t->movie < nm && mv[t->movie].rom[0]) {
@@ -2426,7 +1968,7 @@ static void play_list(const char *outdir) {
 static void play_stop(Union *un) {
     const double span0 = dp_trace_ms();
     if (g_pl.pid > 0) { kill(-g_pl.pid, SIGKILL); waitpid(g_pl.pid, NULL, 0); g_pl.pid = 0; }   // nothing to save: its flags file has the discoveries, at once
-    close_screen(&g_pl.display);
+    camp_close_screen(&g_pl.display);
     g_pl.lf.source = NULL;
     pthread_mutex_lock(&play_live_mu);
     if (un && g_pl.live[0]) { credit_player(un, g_pl.live); unlink(g_pl.live); g_pl.live[0] = 0; }
@@ -2591,24 +2133,11 @@ static void play_tick(const char *exe, const char *rom, const char *outdir, Unio
         g_pl.pid = 0;
         if (g_pl.from_state && play_log_says(": not a state")) { g_pl.refused = 1; dp_trace("play_refused", NULL); }
     }
-    const int ready = g_pl.pid > 0 && read_tile(&g_pl.display, &g_pl.lf) && g_pl.lf.px;
+    const int ready = g_pl.pid > 0 && camp_read_tile(&g_pl.display, &g_pl.lf) && g_pl.lf.px;
     if (ready && dp_trace_on()) {
         static uint64_t seen;
         if (g_pl.lf.frame != seen) dp_trace("play_image", "\"frame\":%llu", (unsigned long long)g_pl.lf.frame);
         seen = g_pl.lf.frame;
-    }
-    enum { AW = DP_PLAYWIN_ARROW_W, FOOT = DP_PLAYWIN_FOOT };
-    int w = ready ? (int)g_pl.lf.w : 240, h = ready ? (int)g_pl.lf.h : 144;
-    if (w < 240) w = 240;
-    DpCanvas *c = dp_livewin_canvas(w + 2 * AW, h + FOOT, 0xff15151au, 1);
-    if (!c) return;
-    if (ready) dp_canvas_tile(c, AW, 0, w, h, g_pl.lf.px, (int)g_pl.lf.w, (int)g_pl.lf.h);
-    else dp_canvas_text(c, AW, h / 2, g_pl.pid > 0 ? "Starting..." : g_pl.refused ? "State refused by this machine: Origin or another snapshot." : "Player stopped. Esc to return.", 1, 0xffffd060u);
-    const int cy = h / 2;
-    for (int i = 0; i < 10; i++) {   // the arrows: a triangle on each side, dim when there is nowhere to go
-        const uint32_t col = g_pl.ns > 1 ? 0xff96c8ffu : 0xff505058u;
-        dp_canvas_rect(c, 6 + i, cy - i, 1, 2 * i + 1, col);                              // left: the tip is on the left
-        dp_canvas_rect(c, w + 2 * AW - 7 - i, cy - i, 1, 2 * i + 1, col);   // right: the tip is on the right
     }
     struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);
     const double now = ts.tv_sec + ts.tv_nsec * 1e-9;
@@ -2617,33 +2146,16 @@ static void play_tick(const char *exe, const char *rom, const char *outdir, Unio
         if (g_pl.t0 > 0 && g_pl.lf.frame >= g_pl.f0) { g_pl.emu = (double)(g_pl.lf.frame - g_pl.f0) / (now - g_pl.t0); g_pl.ui = g_pl.ticks / (now - g_pl.t0); }
         g_pl.t0 = now; g_pl.f0 = g_pl.lf.frame; g_pl.ticks = 0;
     }
-    char l[200], l2[200];
-    snprintf(l, sizeof l, "%.22s", g_pl.name);
-    snprintf(l2, sizeof l2, "f%llu %.1ffps x%.2f ui%.0f", (unsigned long long)g_pl.lf.frame, g_pl.emu, g_pl.emu * play_frame_ns() * 1e-9, g_pl.ui);
-    dp_canvas_text(c, 2, h + 12, l2, 1, 0xff9fd89fu);
-    {   // the buttons: load (a folder), save (a floppy), mute (a speaker, crossed out when muted)
-        const int bx = c->w - 3 * DP_PLAYWIN_BTN_W, by = h + 1; const uint32_t ink = 0xffd8d8e0u, dim = 0xff70707cu;
-        dp_canvas_rect(c, bx + 3, by + 3, 5, 2, ink); dp_canvas_rect(c, bx + 3, by + 5, 12, 6, ink);   // load
-        dp_canvas_rect(c, bx + 5, by + 7, 8, 2, 0xff15151au);
-        dp_canvas_rect(c, bx + DP_PLAYWIN_BTN_W + 3, by + 2, 11, 10, ink); dp_canvas_rect(c, bx + DP_PLAYWIN_BTN_W + 5, by + 2, 6, 4, 0xff15151au);   // save
-        dp_canvas_rect(c, bx + DP_PLAYWIN_BTN_W + 5, by + 8, 7, 4, 0xff15151au);
-        const int sx = bx + 2 * DP_PLAYWIN_BTN_W + 3; const uint32_t sc = g_pl.mute ? dim : ink;   // mute
-        dp_canvas_rect(c, sx, by + 5, 3, 4, sc); dp_canvas_rect(c, sx + 3, by + 3, 2, 8, sc); dp_canvas_rect(c, sx + 5, by + 1, 2, 12, sc);
-        if (g_pl.mute) for (int i = 0; i < 6; i++) { dp_canvas_rect(c, sx + 8 + i, by + 3 + i, 1, 1, 0xffff5050u); dp_canvas_rect(c, sx + 8 + i, by + 8 - i, 1, 1, 0xffff5050u); }
-        else { dp_canvas_rect(c, sx + 9, by + 4, 1, 6, sc); dp_canvas_rect(c, sx + 12, by + 2, 1, 10, sc); }
-    }
-    if (g_pl.msg[0] && (g_pl.paused || time(NULL) - g_pl.msg_t < 3)) dp_canvas_text(c, 142, h + 2, g_pl.msg, 1, 0xffffd060u);
-    dp_canvas_text(c, 2, h + 2, l, 1, 0xffc8c8d0u);
-    dp_canvas_text(c, 2, h + 23, "Esc F5/F9 M mute P pause N step R replay", 1, 0xff96c8ffu);
-    char title[160];
-    snprintf(title, sizeof title, "deepeel - play | %s", campaign_phase);
-    if (!dp_playwin_show(c, title)) g_stop = 1;
+    const int shown = camp_view_play(&(CampPlayView){ .frame = ready ? &g_pl.lf : NULL, .last_frame = g_pl.lf.frame, .name = g_pl.name,
+        .msg = g_pl.paused || time(NULL) - g_pl.msg_t < 3 ? g_pl.msg : "", .alive = g_pl.pid > 0, .refused = g_pl.refused, .mute = g_pl.mute,
+        .snaps = g_pl.ns, .emu = g_pl.emu, .ui = g_pl.ui, .frame_ns = play_frame_ns(), .phase = campaign_phase });
+    if (shown < 0) return;
+    if (!shown) g_stop = 1;
     if (!dp_playwin_open()) {
         dp_playwin_close();
         g_pl.on = g_pl.started = g_pl.paused = 0;
         play_stop(un);
     }
-    dp_canvas_free(c);
 }
 
 // The machine this campaign builds, as its states describe it (state_id.h): platform profile, BIOS, machine options.
@@ -2923,7 +2435,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     if (scout_films && !scout_reused) {
         scout_build(&scout, exe, rom, outdir, outdir, "start of the campaign");
     }
-    pthread_t mp_th; int mp_on = pthread_create(&mp_th, NULL, map_render_main, &un) == 0;
+    camp_map_start(&un);
     pthread_mutex_init(&lm.tasks, NULL);
     pthread_mutex_lock(&lm.tasks);
     pthread_t lm_th; int lm_on = pthread_create(&lm_th, NULL, live_merge_main, &lm) == 0;
@@ -2937,7 +2449,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
              cap, cores, ncpu, stk.max, win_on, CAMP_WINDOW_MS, stk.spill_new, (unsigned long long)CAMP_RAM_RESERVE_MIN, CAMP_RAM_RESERVE_DIV,
              (unsigned long long)g_child_rss_cap, (unsigned long long)CAMP_LIGHT_RSS, (unsigned long long)CAMP_HEAVY_RSS, infer_every);
     for (;;) {
-        const double tick_t0 = mono_ms();
+        const double tick_t0 = camp_mono_ms();
         double step_t0 = dp_trace_ms();
 #define STEP(name) do { dp_trace_span(name, step_t0, 0.0); step_t0 = dp_trace_ms(); } while (0)
         // 1. reap
@@ -2973,8 +2485,8 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                 collect_deep(&stk, t, t->film && SPLICES((size_t)t->movie), 1, &deep);
             }
             if (w != t->pid) { running++; paused += t->paused; run_kind[t->kind]++; continue; }
-            close_screen(t);
-            t->done = 1; t->paused = 0; read_phase(t);
+            camp_close_screen(t);
+            t->done = 1; t->paused = 0; camp_read_phase(t);
             if (t->kind == K_SCOUT) {
                 reaped_cpu += child_cpu(&ru);
                 const size_t found = eat_partial_file(&un, t->rep);
@@ -3121,7 +2633,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                 struct rusage usage;
                 pid_t killed;
                 do { killed = wait4(t->pid, NULL, 0, &usage); } while (killed < 0 && errno == EINTR);
-                close_screen(t);
+                camp_close_screen(t);
                 if (killed > 0) reaped_cpu += child_cpu(&usage);
                 t->done = 1;
                 if (t->kind == K_SCOUT) { scout.state = -1; t->gain += eat_partial_file(&un, t->rep); unlink(t->lfr); }
@@ -3426,7 +2938,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             if (t->pid > 0) log_line("start %s #%d from frame %u", kind_word(t->kind), t->slot, t->snap[0] ? t->frame : 0u);
             if (t->pid < 0) {   // not started: kept for the next run of the campaign
                 note("cannot start %s: %s\n", kind_word(t->kind), strerror(errno));
-                close_screen(t); t->pid = 0; t->done = 1; t->cut = 1; account.unstarted++;
+                camp_close_screen(t); t->pid = 0; t->done = 1; t->cut = 1; account.unstarted++;
             }
             else {
                 running++; run_kind[t->kind]++; headroom += need;
@@ -3453,7 +2965,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
         time_t now = time(NULL);
         if (lm.other_new) { other_new = 1; lm.other_new = 0; }
         if (other_new && now - t_xpose >= CAMP_XPOSE_SECS) { transpose(&un, rom, other, mv, nm); other_new = 0; t_xpose = now; }
-        pthread_mutex_lock(&g_map.mu); size_t total = g_map.classified; pthread_mutex_unlock(&g_map.mu);   // computed off-thread
+        size_t total = camp_map_classified();   // computed off-thread
         if (now - t_log >= CAMP_LOG_SECS) {
             t_log = now;
             size_t films = 0, films_n = 0, rq = 0, reserve_q = 0, idle_q = 0, sq = 0, fq = 0;
@@ -3500,7 +3012,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
         if (!stopping && !g_stop) {
             const time_t clock_now = time(NULL);
             // level: observed code gains less than 1/1024 of the ROM over the whole window (a trickle of bytes never ends)
-            pthread_mutex_lock(&g_map.mu); const size_t code = g_map.cs.code; pthread_mutex_unlock(&g_map.mu);
+            const size_t code = camp_map_code();
             if (code > grown_code + un.n / 1024) { grown_code = code; grown_t = clock_now; }
             // the movies still playing go to their end, whatever the plateau says
             int films_left = 0;
@@ -3556,7 +3068,7 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                 }
             }
         }
-        if (getenv("DEEPEEL_TICKPROF")) note("supervision step %.0f ms\n", mono_ms() - tick_t0);
+        if (getenv("DEEPEEL_TICKPROF")) note("supervision step %.0f ms\n", camp_mono_ms() - tick_t0);
         STEP("monitor");
         dp_trace_span("supervision", tick_t0, 0.0);
 #undef STEP
@@ -3574,14 +3086,15 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                     else if (command.kind == CAMP_CMD_CLOSE) dp_livewin_push_close();
                     else if (command.kind == CAMP_CMD_CLICK) dp_livewin_push_click(command.a, command.b);
                     else if (command.kind == CAMP_CMD_BUTTON) {
-                        done = g_play_btn_x >= 0 && !g_pl.on;
-                        if (done) { dp_trace("button_click", NULL); dp_livewin_push_click(g_play_btn_x + 13, g_play_btn_y + 8); }
+                        int bx = 0, by = 0;
+                        done = camp_view_play_button(&bx, &by) && !g_pl.on;
+                        if (done) { dp_trace("button_click", NULL); dp_livewin_push_click(bx + 13, by + 8); }
                     }
                     else if (command.kind == CAMP_CMD_TILE) {   // tried again, tile after tile, until one has a state to play from
                         static double clicked; static size_t tried;
                         done = g_pl.on;
-                        if (!done && play_count && dp_trace_ms() - clicked >= 1000) {
-                            const PlayHit *h = &play_hits[((size_t)command.a + tried++) % play_count];
+                        if (!done && camp_view_tiles() && dp_trace_ms() - clicked >= 1000) {
+                            const CampTile *h = camp_view_tile(((size_t)command.a + tried++) % camp_view_tiles());
                             clicked = dp_trace_ms();
                             dp_trace("tile_click", NULL);
                             dp_livewin_push_click(h->x + h->w / 2, h->y + h->h / 2);
@@ -3620,9 +3133,10 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
             }
             g_pl.seed_save = 0;
             if (win_on && !was_play) {
-                const double dl0 = mono_ms();
-                DpLiveWinStatus status = draw_live(&un, name, t_start, &stk, mv, nm, cap, &scr_w, &scr_h);
-                if (getenv("DEEPEEL_TICKPROF") && mono_ms() - dl0 > atof(getenv("DEEPEEL_TICKPROF"))) note("draw_live %.0f ms\n", mono_ms() - dl0);
+                const double dl0 = camp_mono_ms();
+                DpLiveWinStatus status = camp_view_grid(&(CampGridView){ .un = &un, .name = name, .started = t_start, .stack = &stk, .movies = mv, .nmovies = nm,
+                    .cap = cap, .phase = campaign_phase, .busy = phase_busy }, &scr_w, &scr_h);
+                if (getenv("DEEPEEL_TICKPROF") && camp_mono_ms() - dl0 > atof(getenv("DEEPEEL_TICKPROF"))) note("draw_live %.0f ms\n", camp_mono_ms() - dl0);
                 if (status == DP_LIVEWIN_CLOSED) {
                     stopping = 1;
                     win_on = 0;
@@ -3631,13 +3145,15 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
                 win_on = status == DP_LIVEWIN_SHOWN || getenv("DEEPEEL_LIVE_DUMP");
                 int x, y;
                 const int page = dp_livewin_page();
-                if (page) map_page(page);
+                if (page) camp_view_map_page(page);
                 const int step = dp_livewin_step();
-                if (step && play_count) {   // keyboard selection: the pointer goes to the middle of the next tile
+                if (step && camp_view_tiles()) {
+                    const size_t shown_tiles = camp_view_tiles();   // keyboard selection: the pointer goes to the middle of the next tile
                     static size_t sel; static int chosen;
-                    sel = !chosen ? (step > 0 ? 0 : play_count - 1) : (sel + play_count + (size_t)(ptrdiff_t)step) % play_count;
-                    chosen = 1; if (sel >= play_count) sel = 0;
-                    dp_livewin_point(play_hits[sel].x + play_hits[sel].w / 2, play_hits[sel].y + play_hits[sel].h / 2);
+                    sel = !chosen ? (step > 0 ? 0 : shown_tiles - 1) : (sel + shown_tiles + (size_t)(ptrdiff_t)step) % shown_tiles;
+                    chosen = 1; if (sel >= shown_tiles) sel = 0;
+                    const CampTile *at = camp_view_tile(sel);
+                    dp_livewin_point(at->x + at->w / 2, at->y + at->h / 2);
                 }
                 if (!films_only && dp_livewin_click(&x, &y) && play_select(x, y, mv, nm)) g_pl.on = 1;
                 if (!films_only && play_asked()) g_pl.on = 1;
@@ -3689,9 +3205,9 @@ int dp_auto_campaign(const char *exe, const char *platform, const char *rom, con
     pthread_mutex_unlock(&lm.tasks);
     if (lm_on) pthread_join(lm_th, NULL);
     pthread_mutex_destroy(&lm.tasks);
-    for (size_t i = 0; i < stk.nt; i++) close_screen(&tk[i]);
+    for (size_t i = 0; i < stk.nt; i++) camp_close_screen(&tk[i]);
     if (scout.state == 1) stop_child(scout.build, 1);
-    if (mp_on) { __atomic_store_n(&g_map.stop, 1, __ATOMIC_RELAXED); pthread_join(mp_th, NULL); mp_on = 0; }
+    camp_map_stop();
     prof_merge_found(outdir);
     for (size_t i = 0; i < stk.nt; i++) if (running_task(&tk[i])) {
         if (tk[i].kind == K_SCOUT) scout.cost.pass_cpu += dp_cpu_seconds(tk[i].pid);
