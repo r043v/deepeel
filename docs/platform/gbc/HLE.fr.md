@@ -350,9 +350,14 @@ Vérifications :
 - Passations relevées : CGB `AF=1180 BC=0000 DE=FF56 HL=000D`, cycle 13 042 320 (titre `SYNTH`), 13 046 648
   (titre de 15 lettres) ; DMG `DE=0008 HL=007C`, `B` = somme du titre quand l'éditeur est Nintendo.
 
-Non fait : l'image de l'animation (les trames du boot ne sont ni rendues ni livrées à la plateforme) ; les touches
-changées pendant le boot (le boot lit le registre `P1` à ses cycles, mais `gbl_reset` ne sonde pas la plateforme
-pendant ce temps) ; CGB0 ; films TAS CGB (le vrai boot ROM reste requis dans deepeel, `dp_tas_find_cgb_bios`).
+**Animation (2 janvier 2027).** L'hôte `_play` accepte `--boot-animation` : les trames du boot sont rendues et
+présentées dans la fenêtre commune (`gbl_boot_show`, crochet `gbl_platform_boot_vblank`), et les touches tenues
+pendant ce temps atteignent le programme de boot. La bande d'enregistrement commence toujours à la première trame de
+la cartouche. Sur une fixture DMG : état après 60 trames identique avec et sans l'option, 5,6 s de plus à l'écran,
+bandes identiques. Image non comparée à la console ni au vrai boot ROM ; pas d'essai CGB. Les grandes lettres
+« GAME BOY » du boot CGB restent absentes (données du boot ROM non reprises).
+
+Non fait : CGB0 ; films TAS CGB (le vrai boot ROM reste requis dans deepeel, `dp_tas_find_cgb_bios`).
 
 ## Plan
 
