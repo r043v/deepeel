@@ -3609,3 +3609,10 @@ BizHawk TASVideos 3204M, 1500 trames).
   reprise (`--stall-time`, `--max-time`) ;
 - moyens d'essai de la pression (E/S, swap, disque, RAM) et évènement `pause` de la trace ; test `campaign_pressure`
   et comparaison suspendre, arrêter, tuer dans [plans/DEEPEEL.fr.md](plans/DEEPEEL.fr.md).
+
+## 2027-01-02 — Fenêtre : perte de périphérique sur Vulkan
+
+Après une perte de périphérique, SDL 3.4 (sous sdl2-compat) refait le périphérique et envoie
+`SDL_RENDER_DEVICE_RESET` ; détruire ensuite les anciennes textures avec des dessins en attente plantait la fenêtre.
+Elle refait désormais tout son moteur de rendu avant le dessin suivant. Nouveau test `live_vulkan` (Xvfb, lavapipe,
+couche de validation, couche d'essai `tests/vk_probe`) : mesures et manques dans `docs/plans/DEEPEEL.fr.md`.

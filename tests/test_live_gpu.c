@@ -7,6 +7,10 @@
 #include <string.h>
 #include <time.h>
 #include "../src/gui/livewin.h"
+#ifdef DP_VK_PROBE_PATH
+#include <dlfcn.h>
+#include "vk_probe/probe.h"
+#endif
 
 #define CHECK(x) do { if (!(x)) { fprintf(stderr, "line %d: %s (%s)\n", __LINE__, #x, SDL_GetError()); return 1; } } while (0)
 enum { W = 640, H = 400, SW = 80, SH = 50 };
@@ -76,7 +80,80 @@ static int bench(void) {
     return 0;
 }
 
+#ifdef DP_VK_PROBE_PATH
+static DpProbeCount probe_count;
+static DpProbeStale probe_stale;
+static DpProbeLose probe_lose;
+
+static int draw(const char *what) {
+    DpCanvas *c = dp_livewin_canvas(W, H, 0xff000000, 0);
+    CHECK(c);
+    scene(c);
+    CHECK(dp_livewin_show(c, what) == DP_LIVEWIN_SHOWN);
+    dp_canvas_free(c);
+    return 0;
+}
+static uint64_t created(uint64_t *each) {
+    uint64_t sum = 0;
+    for (int k = DP_PROBE_MEMORY; k <= DP_PROBE_SWAPCHAIN; k++) { each[k] = probe_count(k); sum += each[k]; }
+    return sum;
+}
+// With the test layer: what Vulkan itself sees.  Nothing is created per picture in steady state, even when every
+// picture changes; an out-of-date swapchain and a lost device are recovered from.
+static int vulkan(SDL_Window *window) {
+    void *layer = dlopen(DP_VK_PROBE_PATH, RTLD_NOW | RTLD_NOLOAD);
+    CHECK(layer);
+    *(void **)&probe_count = dlsym(layer, "dp_probe_count");
+    *(void **)&probe_stale = dlsym(layer, "dp_probe_stale");
+    *(void **)&probe_lose = dlsym(layer, "dp_probe_lose_device");
+    CHECK(probe_count && probe_stale && probe_lose && probe_count(DP_PROBE_PRESENT) > 0);
+
+    uint64_t before[DP_PROBE_COUNTS], after[DP_PROBE_COUNTS];
+    for (int f = 0; f < 60; f++) { screen[f % SH] ^= 0x00ffffffu; if (draw("warm")) return 1; }
+    const uint64_t still0 = created(before), presents = probe_count(DP_PROBE_PRESENT);
+    for (int f = 0; f < 300; f++) if (draw("still")) return 1;
+    const uint64_t still1 = created(after);
+    CHECK(probe_count(DP_PROBE_PRESENT) >= presents + 300);
+    printf("300 unchanged pictures: %llu Vulkan objects created\n", (unsigned long long)(still1 - still0));
+    CHECK(still1 == still0);
+
+    // Changing pictures: SDL's renderer makes one transfer buffer and its memory for each texture it is sent.
+    const size_t sent = dp_livewin_uploads();
+    const uint64_t n0 = created(before), ns = probe_count(DP_PROBE_ALLOC_NS);
+    for (int f = 0; f < 300; f++) { screen[(f * 7) % (SH * SW)] ^= 0x00ffffffu; if (draw("steady")) return 1; }
+    const uint64_t n1 = created(after);
+    const size_t uploads = dp_livewin_uploads() - sent;
+    printf("300 changing pictures, %zu textures sent: %llu Vulkan objects created (memory %llu, buffers %llu, images %llu, views %llu, other %llu, swapchains %llu), %.1f us per picture\n",
+           uploads, (unsigned long long)(n1 - n0), (unsigned long long)(after[0] - before[0]), (unsigned long long)(after[1] - before[1]),
+           (unsigned long long)(after[2] - before[2]), (unsigned long long)(after[3] - before[3]),
+           (unsigned long long)(after[4] - before[4]), (unsigned long long)(after[5] - before[5]),
+           (probe_count(DP_PROBE_ALLOC_NS) - ns) / 300e3);
+    // nothing but that transfer buffer: no image, view, swapchain or anything else per picture
+    CHECK(uploads >= 300 && n1 - n0 <= 2 * uploads + 8);
+    for (int k = DP_PROBE_IMAGE; k <= DP_PROBE_SWAPCHAIN; k++) CHECK(after[k] == before[k]);
+
+    const uint64_t chains = probe_count(DP_PROBE_SWAPCHAIN), old = probe_count(DP_PROBE_STALE);
+    probe_stale(1);
+    for (int f = 0; f < 4; f++) if (draw("out of date")) return 1;
+    CHECK(probe_count(DP_PROBE_STALE) > old && probe_count(DP_PROBE_SWAPCHAIN) > chains);
+    if (compare("after an out-of-date swapchain")) return 1;
+
+    const uint64_t devices = probe_count(DP_PROBE_DEVICE);
+    printf("injecting a device loss\n");
+    probe_lose();
+    for (int f = 0; f < 10; f++) if (draw("lost device")) return 1;
+    CHECK(probe_count(DP_PROBE_LOST) > 0);
+    CHECK(probe_count(DP_PROBE_DEVICE) > devices);   // a new device: the window does not stay frozen
+    const uint64_t shown = probe_count(DP_PROBE_PRESENT);
+    if (compare("after a lost device (Vulkan)") || compare("and the next picture")) return 1;
+    CHECK(probe_count(DP_PROBE_PRESENT) >= shown + 2);
+    printf("swapchain out of date and lost device: recovered\n");
+    return 0;
+}
+#endif
+
 int main(void) {
+    setvbuf(stdout, NULL, _IOLBF, 0);   // kept in order with the messages of the Vulkan layers
     for (int y = 0; y < SH; y++) for (int x = 0; x < SW + 7; x++) screen[y * (SW + 7) + x] = 0xff000000u | (uint32_t)((x * 3) << 16 | (y * 5) << 8 | ((x ^ y) * 2));
     CHECK(SDL_Init(SDL_INIT_VIDEO) == 0);
     {   // the fallback has nothing to compare: it is the CPU canvas itself
@@ -123,6 +200,9 @@ int main(void) {
     SDL_SetWindowSize(window, W, H);
     SDL_PumpEvents();
     if (compare("after the desktop")) return 1;
+#ifdef DP_VK_PROBE_PATH
+    if (SDL_getenv("DP_TEST_PROBE") && vulkan(window)) return 1;
+#endif
     DpCanvas *c = dp_livewin_canvas(W, H, 0xff000000, 0);
     CHECK(c);
     scene(c);

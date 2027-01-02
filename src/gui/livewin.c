@@ -188,8 +188,12 @@ void dp_playwin_close(void) {
     memset(held, 0, sizeof held);
     pshown = pclick = pbtn = mclick = 0;
 }
+static void renew_renderer(void);
 static int prepare(const DpCanvas *c, const char *title) {
     if (!video()) return 0;
+    SDL_Event reset;   // seen before anything is drawn: the old textures must not be touched again
+    if (ren && SDL_PeepEvents(&reset, 1, SDL_GETEVENT, SDL_RENDER_DEVICE_RESET, SDL_RENDER_DEVICE_RESET) > 0) renew_renderer();
+    if (dead) return 0;
     if (!win || tw != c->w || th != c->h) {   // a new layout resizes the same window: only the texture is made again
         if (tex) { SDL_DestroyTexture(tex); tex = NULL; }
         if (!win) {
@@ -241,6 +245,7 @@ static int make_atlas(void) {
     return 1;
 }
 static void drop_textures(void);
+static void forget_textures(int destroy);
 static void flush_quads(void) {
     if (quads) SDL_RenderGeometry(ren, atlas, vertices, quads * 4, indices, quads * 6);
     quads = 0;
@@ -351,7 +356,8 @@ DpLiveWinStatus dp_livewin_show(const DpCanvas *c, const char *title) {
             else if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED)
                 dp_trace("resize", "\"w\":%d,\"h\":%d,\"age\":%u", e.window.data1, e.window.data2, SDL_GetTicks() - e.common.timestamp);
         }
-        if (e.type == SDL_RENDER_DEVICE_RESET || e.type == SDL_RENDER_TARGETS_RESET) { drop_textures(); continue; }
+        if (e.type == SDL_RENDER_DEVICE_RESET) { renew_renderer(); if (dead) return DP_LIVEWIN_UNAVAILABLE; continue; }
+        if (e.type == SDL_RENDER_TARGETS_RESET) { drop_textures(); continue; }
         const int act = dp_sdl_action(&e);
         if (act == DP_SDL_HANDLED) continue;
         if (log_event(&e)) continue;
@@ -440,14 +446,35 @@ void dp_livewin_push_close(void) {
     SDL_PushEvent(&e);
 }
 // Every texture is made again at its next use: after the renderer lost them, or before it goes.
-static void drop_textures(void) {
-    for (size_t i = 0; i < capacity; i++) { if (images[i].texture) SDL_DestroyTexture(images[i].texture); free(images[i].held); }
+static void forget_textures(int destroy) {
+    for (size_t i = 0; i < capacity; i++) { if (destroy && images[i].texture) SDL_DestroyTexture(images[i].texture); free(images[i].held); }
     free(images); images = NULL; capacity = used = 0;
-    if (atlas) SDL_DestroyTexture(atlas);
+    if (destroy && atlas) SDL_DestroyTexture(atlas);
     atlas = NULL;
-    if (tex) SDL_DestroyTexture(tex);
+    if (destroy && tex) SDL_DestroyTexture(tex);
     tex = NULL;
     quads = 0;
+}
+static void drop_textures(void) { forget_textures(1); }
+// The device was lost and SDL made a new one: its textures are gone, and destroying one with draws still queued on it
+// crashes SDL 3.4, so the whole renderer goes (it discards the queue) and one of the same kind is made on the window.
+static void renew_renderer(void) {
+    SDL_RendererInfo info;
+    int driver = -1;
+    if (!SDL_GetRendererInfo(ren, &info)) {
+        const char *name = info.name;
+        for (int i = 0; i < SDL_GetNumRenderDrivers(); i++) {
+            SDL_RendererInfo other;
+            if (!SDL_GetRenderDriverInfo(i, &other) && !strcmp(other.name, name)) { driver = i; break; }
+        }
+    }
+    forget_textures(0);
+    SDL_DestroyRenderer(ren);
+    ren = SDL_CreateRenderer(win, driver, 0);
+    if (!ren) ren = SDL_CreateRenderer(win, -1, 0);
+    if (!ren) { fprintf(stderr, "deepeel: live window lost its renderer: %s\n", SDL_GetError()); dead = 1; return; }
+    SDL_RenderSetLogicalSize(ren, tw, th);
+    SDL_Log("deepeel: renderer made again after a device reset");
 }
 void dp_livewin_close(void) {
     dp_playwin_close();
