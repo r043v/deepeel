@@ -5,9 +5,9 @@ deepeel `8ede6f2e` et m0boy `a801a6f2` (répertoire voisin `../m0boy`).
 À chaque reprise, actualiser les révisions, la dernière preuve et la prochaine
 action. L'ordre proposé ici est interne au chantier WS/DOS.
 
-## Prochaine action WS : rejouer le film 3199M en portage — 2 janvier 2027
+## Prochaine action WS : optimiser le portage en préservant le rejeu de 3199M — 2 janvier 2027
 
-**État** (m0boy `fbdbd935`, memscan `b05001b0`). Le film se rejoue en mode fidèle, interprété comme natif
+**État** (bases m0boy `ad671480`, memscan `8f9ec334`). Le film se rejoue en mode fidèle, interprété comme natif
 (« Film WonderSwan de référence » et « Étape 5 » ci-dessous). En `--ws-port` avec le relevé fidèle, les entrées sont
 désormais synchrones. Le repère IRQ est intégré à l’hôte instrumenté (étape 5). Les 234 919 empreintes RAM concordent avec le nouveau relevé. La règle du propriétaire vaut pour le portage : le TAS doit se rejouer, film inchangé ;
 une désynchro est un défaut du mode.
@@ -255,11 +255,51 @@ cartouche mono sans minuterie. Le cas audio vérifie le rejet de cette attente.
 **Reprise après compactage — pause en fin d’étape 5.** Intégration m0boy
 commise dans `ad671480`. Utiliser `sched5` pour 3199M, car `sched`
 ne contient pas le repère. Le film reste inchangé. Le rejeu dépend du relevé
-fidèle et des touches extraites dans `keys`. Prochaine action proposée :
+fidèle et des touches extraites dans `keys`. Piste de reproductibilité différée pour donner priorité aux performances :
 rendre la preuve reproductible depuis le BK2 et la ROM avec une commande
 de validation qui résout la publication via TASVideos, régénère les entrées
 et le relevé, puis vérifie les deux flux avec desync sans dépendre de
 `/tmp/ws3199poll`.
+
+**Étape 6 — coût du portage, 2 janvier 2027.** Dans
+`../m0boy/targets/wonderswan/runtime/ws_gen.h`, sous `WS_PORT`, un seul test
+de plage suffit pour lire un mot entièrement en RAM, même non aligné.
+Les autres lectures gardent le chemin octet par octet, y compris au retour
+à zéro sur 20 bits. GCC et Clang calculent la parité de l’octet bas via
+`__builtin_parity`. Le mode fidèle garde son code.
+
+- Répertoire local `P=$PWD/build/ws-opt6`, `export TMPDIR=$P` après saturation
+  du quota de /tmp. Sonde temporaire `check.c` sous GCC et Clang à -O2,
+  parité sur 65 536 valeurs et comparaison avec deux lectures 8 bits
+  (valeur, nombre et ordre des accès au bus simulé) aux 1 048 576 adresses
+  pour chacun des modes mono, couleur et BizHawk. Aucun écart.
+- `python3 tests/bench_platforms.py --work "$P/bench" --m0recomp build/bin/m0recomp --deepeel build/deepeel ws_port`
+  donne **21,11** instructions hôte par instruction V30MZ contre 26,33
+  à l’étape 5 (−19,8 %). Cinq répétitions de la différence K128−K64
+  sur les binaires produits donnent toutes 21,11 à deux décimales.
+  Ce ratio concerne uniquement la boucle synthétique.
+- Film confirmé par la même requête TASVideos qu’à l’étape 1. Depuis
+  `$P`, avec les fichiers `keys`, `sched5`, `movie.cov`, `ref.read` et
+  `ref.ram` repris de l’étape 5, `bash run5 port6` après génération
+  (`bash "$P/generate" port6` depuis memscan). Les deux comparaisons
+  desync donnent chacune 234 919 points, zéro orphelin et zéro écart.
+  Toujours 78 306 trames complètes, image `3d212151` et état portage
+  `29b96fa95649ee5d`. La synchronisation porte sur les entrées et les
+  empreintes RAM, pas sur l’état global du mode fidèle.
+- `perf stat -e instructions:u -x, "$h" --frames 80000 --pad-replay sched5 --legacy-cygne --input keys --stats`
+  depuis `$P`, SDL audio et vidéo dummy, Clang sans LTO. Pour
+  `h=/tmp/ws3199poll/fast/build/proof_host` puis `h=port6/build/proof_host`,
+  122 929 439 888 puis 120 418 901 856 instructions hôte (−2,04 %),
+  sans le coût de production des empreintes. Même source `ws_gen.c`.
+- Tests m0boy avec `CC=clang CMAKE_BUILD_PARALLEL_LEVEL=4`,
+  `test_ws_e2e.py build/bin/m0recomp` réussi, fenêtre PC comprise.
+  `test_ws_random.py build/bin/m0recomp` réussi sur les six cartouches.
+
+**Reprise après l’étape 6.** Profiler le portage sur le film sans
+empreintes, identifier les boucles et appels les plus coûteux avant le
+prochain shunt. Examiner les 479 480 passages sans entrée native et le
+coût des drapeaux aux sorties de blocs. Refaire le banc et les deux
+comparaisons desync après chaque lot.
 
 **Critère de sortie.** Sur les 78 461 trames, même suite d'états de RAM aux points de synchro choisis (image logique du
 jeu, pas numéro de trame) entre fidèle et portage, prouvée par `deepeel desync`. Toute divergence se traque avec
